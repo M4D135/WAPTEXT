@@ -22,7 +22,7 @@ fn columns(value: &Value) -> bool {
                 .all(|k| k.as_str().is_some_and(|k| name(k) && seen.insert(k)))
     })
 }
-fn layout(value: &Value) -> bool {
+pub(super) fn layout(value: &Value) -> bool {
     value.as_object().is_some_and(|fields| {
         fields.iter().all(|(key, v)| match key.as_str() {
             "order" | "hidden" => columns(v),
@@ -39,6 +39,12 @@ fn layout(value: &Value) -> bool {
             }
             "group" => v.as_str().is_some_and(|g| g.is_empty() || name(g)),
             "size" => matches!(v.as_u64(), Some(0 | 25 | 50 | 100 | 250)),
+            // Le volet d’aperçu : sa largeur reste retenue quand il est fermé.
+            "aside" => {
+                v.as_object().is_some_and(|a| a.len() == 2)
+                    && v["open"].is_boolean()
+                    && matches!(v["width"].as_u64(), Some(240..=900))
+            }
             _ => false,
         })
     })
@@ -70,7 +76,7 @@ mod tests {
     #[test]
     fn une_presentation_ne_porte_que_colonnes_largeurs_tri_groupe_et_pages() {
         let full = json!({"machine":{"order":["name","site"],"hidden":["mac_addresses"],"widths":{"name":180},
-            "sort":{"key":"contact","order":-1},"group":"site","size":0},"ad.user":{}});
+            "sort":{"key":"contact","order":-1},"group":"site","size":0,"aside":{"width":320,"open":true}},"ad.user":{}});
         assert!(check(&full).is_ok());
         assert!(check(&json!({})).is_ok());
         for bad in [
@@ -91,6 +97,10 @@ mod tests {
             json!({"machine":{"sort":{"key":"name","order":1,"value":"PC"}}}),
             json!({"machine":{"group":"par site"}}),
             json!({"machine":{"size":33}}),
+            json!({"machine":{"aside":{"width":239,"open":true}}}),
+            json!({"machine":{"aside":{"width":901,"open":true}}}),
+            json!({"machine":{"aside":{"width":300}}}),
+            json!({"machine":{"aside":{"width":300,"open":true,"host":"PC-1"}}}),
         ] {
             assert_eq!(check(&bad).unwrap_err(), BAD, "{bad}");
         }

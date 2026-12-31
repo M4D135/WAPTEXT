@@ -39,8 +39,9 @@ const {start}=require('./natif-lectures');
   await row.click({button:'right'});await t.shot('Menu-poste');
   // Le menu et le registre donnent la même liste, dans le même ordre.
   const listed=await page.evaluate(()=>[...document.querySelectorAll('#wxMenu button')].map(b=>b.dataset.command));
-  assert.deepEqual(listed,await page.evaluate(()=>wxGestes.of('host',wxSource.current().hosts[0]).map(g=>g.id)));
-  assert.deepEqual(await page.locator('#wxMenu .cx-group').allTextContents(),['Outils du poste','Annuaire et assistance']);
+  assert.deepEqual(listed,await page.evaluate(()=>wxGestes.menu('host',wxSource.current().hosts[0]).map(g=>g.id)));
+  assert.deepEqual([...listed].sort(),await page.evaluate(()=>wxGestes.of('host',wxSource.current().hosts[0]).filter(g=>g.menu).map(g=>g.id).sort()),'Aucun geste perdu en les rangeant');
+  assert.deepEqual(await page.locator('#wxMenu .cx-group').allTextContents(),['Lecture','Modification','Danger']);
   await page.keyboard.press('Escape');assert(await menu.isHidden());
   // Une fonction coupée disparaît du menu et des autres entrées.
   await page.evaluate(()=>dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:['Ping','repair']}})));

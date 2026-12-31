@@ -128,7 +128,7 @@ main{overflow:auto;min-width:0;padding:24px var(--pad) 28px}
 .counts{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;font-size:13px;color:var(--secondary)}
 .counts b{font-size:17px;font-weight:650;color:var(--ink);font-variant-numeric:tabular-nums}
 .counts span:first-child b{color:var(--teal)}
-.counts .rejected,.counts .rejected b{color:#9e4b10}
+.counts .rejected,.counts .rejected b{color:#9e4b10}.counts[data-wait]{opacity:.5}
 .list-options{display:flex;gap:10px 16px;flex-wrap:wrap}
 .list-options .check{font-size:12.5px}
 #fleetTable{width:100%;border-spacing:0;border-collapse:separate;font-size:12px;text-align:left}
@@ -2743,8 +2743,11 @@ $('accountDialog').addEventListener('close',()=>{$('password').value='';$('user'
 $('accountDialog').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();submitProfile($('saveAccount').hidden)}});
 window.addEventListener('pagehide',()=>{$('password').value=''});
 function updateList(data={}){
- converted=data.value?data:null;window.wxList?.changed(converted);
+ converted=data.value?data:null;window.wxList?.changed(converted,data);
  $('result').value=data.value||'';
+ // Le temps du calcul, l’ancien bilan reste affiché et grisé : un zéro laisserait croire à une liste vide.
+ const wait=data.invalid===undefined&&!!val('raw');$('rejectCount').parentNode.toggleAttribute('data-wait',wait);
+ if(wait){hide('column',true);sync();return}
  for(const id of ['count','duplicates','invalid'])set(id,data[id]||0);
  set('postLabel',data.count===1?'poste':'postes');set('duplicateLabel',data.duplicates===1?'doublon':'doublons');set('rejectLabel',data.invalid===1?'rejet':'rejets');
  $('rejectCount').classList.toggle('rejected',Number(data.invalid)>0);
@@ -2926,7 +2929,7 @@ function deliver(action,response,data,asked){
     if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-24'}
     if(data.engine)document.querySelector('.brand span').title='Moteur '+data.engine;
     window.wxPins?.init?.(data.pins||[],data.portablePins||[]);initialTarget=str(data.target);initialIP=str(data.ip);$('target').value=initialTarget;
-    profileData(data);show(data.page,null,false,true);notice(data.message||'Prêt.');window.wxSource?.init?.(data);
+    profileData(data);show(data.page,null,false,true);notice(data.message||'Prêt.');window.wxVues?.init?.(data.hostViews);window.wxSource?.init?.(data);
     if(data.masterRefused){
      // Le bandeau est vite remplacé par la détection du serveur. Cette carte reste.
      const alert=el('div','card master-refused',data.masterRefused);

@@ -24,6 +24,19 @@ function bridge(options){
   // Un ancien natif répond sans numéro.
   reply:(q,data={},extra={})=>natif.emit({action:q.action,ok:true,data,...(options.rid===false?{}:{rid:q.rid}),...extra}),
   named:(q,name)=>[q.op,q.form?.op,q.action].includes(name),
+  // Vues de Postes, tenues comme par Rust : on demande un changement, la réponse rend toute la liste.
+  hostViews:options.init?.hostViews||{list:[],last:''},
+  views(q){
+   const kept=natif.hostViews,{put=[],over,remove,last}=q.postes,same=(a,b)=>a.toLowerCase()===b.toLowerCase();
+   for(const v of put){
+    const i=kept.list.findIndex(x=>same(x.name,v.name));
+    if(i<0)kept.list.push(v);else if(over)kept.list[i]=v;
+    else if(kept.list[i].query!==v.query)return natif.reply(q,null,{ok:false,error:'Une vue de Postes s’appelle déjà « '+v.name+' ».'})
+   }
+   if(remove!==undefined){kept.list=kept.list.filter(x=>!same(x.name,remove));if(kept.last==='perso:'+remove)kept.last=''}
+   if(last!==undefined)kept.last=last;
+   natif.reply(q,{hostViews:structuredClone(kept),...(put.length?{message:'Vue « '+put[0].name+' » enregistrée dans votre profil Windows.'}:remove!==undefined?{message:'Vue « '+remove+' » supprimée.'}:{})})
+  },
   take(name){
    const i=natif.waiting.findIndex(q=>natif.named(q,name));
    if(i<0)throw new Error('Aucune demande en attente · '+name);
@@ -42,6 +55,7 @@ function bridge(options){
    if(q.action==='Api'&&q.op==='probe')return later({server,savedUser:options.connect===false?'':user});
    if(q.action==='Api'&&q.op==='connect')return later(natif.park());
    if(q.action==='SavePins')return later({pins:q.pins});
+   if(q.action==='SaveViews'&&q.postes&&!natif.holdViews)return setTimeout(()=>natif.views(q),4);
    if(['Copy','ApiLogout','ResetLaps'].includes(q.action))return later({});
    if(!['Stop','Decision'].includes(q.action))natif.waiting.push(q)
   }

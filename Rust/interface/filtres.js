@@ -65,7 +65,8 @@
 
  // champs : colonnes et moteur. rows : postes parmi lesquels chercher. changed(résultat) : la liste suit.
  // scope, restore : le groupe ouvert fait partie du filtre qu’on retrouve en revenant en arrière.
- function create({champs,rows,changed,scope=()=>null,restore=()=>{},ready=()=>true,leave,columnsPanel}){
+ // secret(clé) : colonne masquée. Ses valeurs ne se proposent plus, mais une recherche écrite les trouve encore.
+ function create({champs,rows,changed,scope=()=>null,restore=()=>{},ready=()=>true,secret=()=>false,leave,columnsPanel}){
   const {engine,columns,fields}=champs,byKey=new Map(fields.map(f=>[f.key,f]));
   const nothing={items:[],conditions:[],effects:[],error:'',need:''};
   let typed='',typing=0,result=nothing;
@@ -205,7 +206,7 @@
   }
   function suggest(){
    const f=fields.find(x=>x.name===field.value),part=fold(term.value),values=new Set();
-   for(const r of rows()){
+   if(!secret(f.key))for(const r of rows()){
     const value=f.extended?[].concat(f.value(r)??[]).join(', '):r.text(f.key);
     if(value&&!value.includes('"')&&fold(value).includes(part))values.add(value);
     if(values.size>=75)break
@@ -223,7 +224,7 @@
    term.value='';suggest();term.focus()
   }
   function samples(){
-   const net=rows().map(champs.usualNetwork).find(Boolean),os=rows().find(r=>/windows 1\d/i.test(r.os))?.os.match(/windows 1\d/i)?.[0];
+   const net=!secret('ip')&&rows().map(champs.usualNetwork).find(Boolean),os=rows().find(r=>/windows 1\d/i.test(r.os))?.os.match(/windows 1\d/i)?.[0];
    return [['statut:erreur','En erreur'],['connexion:"hors ligne"','Hors ligne'],['contact:>30j','Sans contact depuis 30 jours'],['inventaire:[absent]','Sans inventaire'],
     ['agent:[retard]','Agent en retard'],['ip:[inhabituelle]','Adresse hors du réseau du site'],['ip:automatique','Adresse automatique 169.254'],['utilisateur:[conflit]','Comptes différents selon le relevé'],
     ['ecart:[present]','Nom et unité en désaccord'],net&&['ip:'+net,'Réseau '+net],os&&['-os:"'+os+'"','Autre que '+os],['disque:[plein]','Disque presque plein']].filter(Boolean)
@@ -292,6 +293,7 @@
   function openColumn(key){
    if(!ready())return;
    closeColumn();
+   if(secret(key)){window.wxNotice?.('Adresses et utilisateurs masqués. Affichez-les pour filtrer cette colonne.','warn');return}
    const caption=byKey.get(key).title,conditions=result.conditions,existing=decode(conditions.filter(c=>c.key===key));
    const others=engine.matcher(conditions.filter(c=>c.key!==key)),pool=rows().filter(others),counts=new Map();
    // Une date se choisit par jour : une valeur par minute ne servirait à personne.
@@ -431,6 +433,8 @@
    renew(){for(let i=past.length-1;i>=0;i--)if(past[i].scope)past.splice(i,1)},
    close(){closeColumn();setGuide(false)},
    clear(){past.length=0;clearTimeout(typing);typing=0;typed=query.value='';closeColumn();setGuide(false);setFilters(false);for(const s of menus.values())s.replaceChildren();result=nothing;draw()},
+   // Tous les critères de ce texte sont-ils encore dans la recherche ?
+   contains:text=>engine.read(text).conditions.every(c=>result.conditions.some(x=>x.key===c.key&&x.exclude===c.exclude&&x.detail===c.detail)),
    // Ce que chaque critère cache à lui seul, pour en retirer un plutôt que tout effacer.
    removals:()=>result.conditions.map((c,i)=>({label:label(c),count:result.effects[i].without,run:()=>set(engine.without(typed,c.start))}))
   })

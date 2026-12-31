@@ -14,12 +14,13 @@
  '#machines{font-variant-numeric:tabular-nums}#machines .pc-desk{padding:10px 13px 12px;gap:8px;min-width:0}#machines .pc-desk button{font-size:12px;padding:5px 8px;min-height:31px}',
  '#machines .pc-bar{display:flex;flex-wrap:wrap;align-items:center;gap:7px;min-width:0}#machines .pc-results{min-width:0;gap:8px}',
  '#machines .pc-source{gap:6px;min-width:0}#machines .pc-source small{flex:1 1 200px;min-width:0;font-size:12px;overflow-wrap:anywhere;color:var(--secondary)}',
+ '#machines .pc-hushed{display:flex;align-items:center;gap:4px;padding:1px 3px 1px 10px;border-radius:8px;background:var(--wx-amber,#fff5e3);color:var(--wx-warn,#83470c);font-size:12px;font-weight:600}#machines .pc-hushed[hidden]{display:none}#machines .pc-favorite{color:var(--wx-4,#c98a12)}',
  '#machineScope{padding:4px 8px 4px 10px;border-left:3px solid var(--blue);border-radius:5px;background:var(--wx-soft,#eff6ff);color:var(--ink);font-size:13px;gap:8px}',
  '#machineScope .pc-scope-name{flex:1;min-width:120px;overflow-wrap:anywhere}#machineScope small{font-size:12px}#machines #machineScope button{padding:6px 9px}',
  '#machines .field span{font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:.4px}',
  '#machines select,#machines input[type=number]{font-size:12px;padding:6px 4px;min-height:32px;text-overflow:ellipsis}',
  '#machines .pc-count{font-size:13px;white-space:nowrap}#machines .pc-count strong{font-size:15px;color:var(--blue)}#machinePosition{font-size:12px;color:var(--secondary);margin-right:auto;white-space:nowrap}',
- '#machines .pc-icons{display:flex;gap:2px}#machines .pc-icons button{width:31px;padding:0;background:none;border-color:transparent;color:var(--secondary)}#machines .pc-icons button:hover:enabled{color:var(--blue);background:var(--wx-hover)}#machines .pc-icons svg{width:16px;height:16px}',
+ '#machines .pc-icons{display:flex;gap:2px}#machines .pc-icons button{width:31px;padding:0;background:none;border-color:transparent;color:var(--secondary)}#machines .pc-icons button:hover:enabled,#machineMask[aria-pressed=true]{color:var(--blue);background:var(--wx-hover)}#machines .pc-icons svg{width:16px;height:16px}',
  // La sélection et ses gestes restent sous la main quand la page défile, comme l’en-tête du tableau.
  '#machines .pc-tools{padding:5px 7px 5px 10px;background:var(--wx-soft,#eff6ff);border:1px solid var(--line);border-radius:8px;position:sticky;top:-13px;z-index:5}#machines .pc-tools .pc-states{font-size:12px;color:var(--secondary);margin-right:auto}',
  // Dans une fenêtre étroite, les deux panneaux gardent leur icône et leur nom au survol. La barre tient sur une ligne.
@@ -73,8 +74,9 @@
   if(!locked()&&accessible('names'))toggleNames($('Liste').hidden)
  });
  importNames.setAttribute('aria-controls','Liste');importNames.setAttribute('aria-expanded','false');
- const banner=box('pc-bar pc-source',stamp,importNames,refresh);
- const filters=window.wxFiltres.create({champs,rows:scopeRows,changed:apply,ready:()=>!!snapshot,scope:()=>scope,restore:to=>{scope=to;showScope()},
+ const hushedNote=identified(box('pc-hushed',node('span','','Adresses et utilisateurs masqués'),action('Unmask','Afficher','','link',()=>hush(false))),'Hushed');hushedNote.hidden=true;hushedNote.setAttribute('role','status');
+ const banner=box('pc-bar pc-source',stamp,hushedNote,importNames,refresh);
+ const filters=window.wxFiltres.create({champs,rows:scopeRows,changed:apply,ready:()=>!!snapshot,scope:()=>scope,secret:key=>secret(key),restore:to=>{scope=to;showScope()},
   leave:()=>grid.focus(),columnsPanel:key=>{if(key)grid.showColumn(key,false);else{expand(layoutBtn,layoutPanel,true);layoutPanel.querySelector('button,input')?.focus()}}});
  const scopeName=identified(node('strong','pc-scope-name'),'ScopeName'),scopeCount=node('small');
  const scopeBar=identified(box('between',window.icon('fleet'),scopeName,scopeCount,
@@ -84,11 +86,17 @@
  // --- Tableau
  const total=identified(node('div','pc-count'),'Count'),position=identified(node('span'),'Position'),blank=node('div','pc-blank');
  position.title='Lignes visibles dans le tableau';
- let target=null;
+ let target=null,following=false,hushed=false;
+ // Favoris de la session, tenus par vues.js. Ils passent en tête de la liste, quel que soit le tri.
+ const starred=new Set();
+ // Adresses et comptes masqués pour un partage d’écran : à l’écran, à la copie, à l’export et à l’impression.
+ const PRIVATE=['ip','user'],secret=key=>hushed&&PRIVATE.includes(key);
  const domains={status:'host',audit:'audit'},dates=['contact','inventory'],texts=columns.filter(c=>!domains[c.key]&&!dates.includes(c.key));
  const cells={
   name(r,td){
-   const b=action('',r.name||'Sans nom','','link',()=>{});b.title=r.fqdn||r.name;td.append(b);
+   const b=action('',r.name||'Sans nom','','link pc-name',()=>{});b.title=r.fqdn||r.name;
+   if(starred.has(r)){const s=node('span','pc-favorite','★ ');s.title='Favori de la session';s.setAttribute('aria-label',s.title);td.append(s)}
+   td.append(b);
    const issue=!scope?.reason&&identities?.reasons.has(r.host)&&window.wxUuid.describe(identities,r.host);
    if(issue){const mark=node('span','pc-uuid-issue',' ⚠');mark.title=issue;mark.setAttribute('aria-label',issue);td.append(mark)}
   },
@@ -108,7 +116,7 @@
    if(r.siteIssue)td.append(node('span','pc-gap',' ⚠'))
   }
  };
- const shown=(r,key)=>r.text(key);
+ const shown=(r,key)=>secret(key)&&r[key]?'Masqué':r.text(key);
  const plain=(r,td,key)=>{const t=shown(r,key);td.textContent=t||'–';if(t)td.title=t};
  for(const k of dates)cells[k]=(r,td)=>td.append(format.dateNode(r.host[k]));
  for(const [k,domain] of Object.entries(domains))cells[k]=(r,td)=>{if(r[k])td.append(format.stateNode(r.host[k],domain));else td.textContent='–'};
@@ -118,7 +126,7 @@
   ['Sites',['name','site','nameSite','ouSite','siteOrigin','siteIssue','siteName','siteTown','serviceCode','ou']],['Système et inventaire',['name','os','model','version','status','audit','inventory','uuid']],
   ['Tout',columns.map(c=>c.key)]];
  const grid=window.wxTableau.create({
-  id:'machine',label:'Postes WAPT',remember:true,tie:'name',sort:{key:'name',order:1},
+  id:'machine',label:'Postes WAPT',remember:true,tie:'name',sort:{key:'name',order:1},first:r=>starred.has(r),
   columns:[...columns.map(c=>({key:c.key,title:c.title,help:window.wxDefinitions?.colonne?.(c.key)||c.help,pinned:c.key==='name',hidden:!first.includes(c.key),
     value:dates.includes(c.key)?r=>r[c.key]:r=>r.text(c.key),text:r=>shown(r,c.key),cell:cells[c.key]||((r,td)=>plain(r,td,c.key)),
     sample:dates.includes(c.key)?'30/12/2026 23:59 · il y a 59 min':domains[c.key]?'✓ À mettre à jour...':c.key==='reachable'?'Joignable':undefined,extra:c.key==='site'?34:c.key==='name'?14:0})),
@@ -126,16 +134,18 @@
     td.className='pc-uuid-issue';td.textContent=window.wxUuid.describe(identities,r.host);
     if(r.fqdn&&fold(r.fqdn)!==fold(r.name))td.append(node('small','',r.fqdn));
     if(r.uuid)td.append(node('small','',r.uuid))
-   }}],
+   }},{key:'follow',title:'Motif',help:'Pourquoi ce poste est à recontacter.',only:()=>following,sample:'Hors ligne · contact il y a 12 mois · inventaire il y a 12 mois',value:r=>r.contact,text:r=>window.wxChamps.followReason(r)}],
   groups:[{key:'site',value:r=>r.site,label:(k,list)=>[k,list.find(r=>r.siteName)?.siteName].filter(Boolean).join(' · ')},{key:'ou',value:r=>r.ou},{key:'model',value:r=>r.model}],
   rowLabel:r=>r.name||'Sans nom',keepHead:()=>rows.length>0,empty:()=>{window.wxVide.into(blank,snapshot?vacancy():null);return blank},
   check:{allowed:r=>!!r.name,has:r=>selected.has(r),change:(list,on)=>modify(()=>{for(const r of list)if(on)selected.add(r);else selected.delete(r)})},
   heading:(key,th)=>filters.heading(key,th),
-  open:(r,e)=>{if(!e.target?.closest?.('.pc-account')&&!locked())window.wxSource.open(r.host)},
+  // Aperçu ouvert, un clic dans la ligne y montre le poste. Le nom, le double-clic et Entrée ouvrent toujours la fiche.
+  open:(r,e)=>{if(!e.target?.closest?.('.pc-account')&&!locked()&&(e.type!=='click'||!split.dataset.aside||e.target.closest('.pc-name')))window.wxSource.open(r.host)},
   decorate(r,tr){
    window.wxActions?.bind(tr,r.host);
    const issue=identities?.reasons.get(r.host);if(issue)tr.dataset.uuidIssue=issue;
-   if(r===target)tr.dataset.target='1'
+   if(r===target)tr.dataset.target='1';
+   tr.ondblclick=e=>{if(split.dataset.aside&&!e.target.closest('button,input')&&!locked())window.wxSource.open(r.host)}
   },
   onSort:()=>sync(),onCopy:list=>copy(list),onShape:layoutChanged,onActive:r=>tell({active:r}),onAside:(r,on)=>tell({aside:on,row:r}),
   onPosition:({first,last,total})=>{const t=total?num(first)+' à '+num(last)+' sur '+num(total):'';if(position.textContent!==t)position.textContent=t}
@@ -164,6 +174,13 @@
  const copyBtn=identified(action('Copy','','copy','',()=>copy(lines())),'','Copier les lignes'),csvBtn=identified(action('Export','','download','',exportCsv),'','Exporter en CSV'),
   printBtn=identified(action('Print','','','',print),'','Imprimer');
  printBtn.prepend(symbol('logs','M6 9V3H18V9M6 18H3V9H21V18H18M7 14H17V21H7Z'));
+ const hushBtn=identified(action('Mask','','','',()=>hush(!hushed)),'','Masquer les adresses et les utilisateurs');
+ hushBtn.prepend(symbol('scan','M3 3L21 21M10.6 5.1A10 10 0 0 1 21.5 12A13 13 0 0 1 18.4 15.9M6.2 6.6A13 13 0 0 0 2.5 12A10 10 0 0 0 15.4 18.4M9.9 9.9A3 3 0 0 0 14.1 14.1'));
+ function hush(on){
+  hushed=on&&can('hostPrivacy');hushedNote.hidden=!hushed;hushBtn.setAttribute('aria-pressed',String(hushed));
+  filters.close();clearComparison();grid.setView(filtered,{keep:true});filtered=grid.view;tell({mask:true})
+ }
+ window.addEventListener('wxFeaturesChanged',()=>{if(hushed&&!can('hostPrivacy'))hush(false)});
  // Les postes cochés s’il y en a dans la vue, sinon toute la vue. Ordre et colonnes sont ceux du tableau.
  const lines=()=>{const picked=filtered.filter(r=>selected.has(r));return picked.length?picked:filtered};
  const lineCount=list=>format.plural(list.length,'ligne');
@@ -339,7 +356,7 @@
 
  // --- Écran
  const split=box('pc-split',grid.root);
- const results=box('stack pc-results',box('pc-bar pc-line',total,position,add,batches,layoutBtn,box('pc-icons',copyBtn,csvBtn,printBtn),pager),layoutPanel,tools,hint,panel,split);
+ const results=box('stack pc-results',box('pc-bar pc-line',total,position,add,batches,layoutBtn,box('pc-icons',copyBtn,csvBtn,printBtn,hushBtn),pager),layoutPanel,tools,hint,panel,split);
  // Sans relevé, le bouton du bandeau passe dans la carte. Un seul bouton par geste.
  const absent=window.wxVide.absent('Chargez le parc pour chercher, filtrer et sélectionner des postes.',refresh,window.wxVide.demo());
  const desk=box('card pc-desk',banner,$('Liste'),warning,scopeBar,filters.root,absent,results);root.append(desk);
@@ -430,7 +447,14 @@
  function showScope(){
   scopeBar.hidden=!scope;scopeName.textContent=scope?.label||'';
   scopeCount.textContent=!scope?'':scope.closed?'0 sur '+num(rows.length)+' postes':scope.reason&&!scope.rows.length?'Aucune fiche concernée sur le dernier relevé':num(scope.rows.length)+' sur '+num(rows.length)+' postes';
-  if(snapshot)window.wxUuid.banner(warning,snapshot,'postes',scope?.reason||'')
+  if(!snapshot)return;
+  window.wxUuid.banner(warning,snapshot,'postes',scope?.reason||'');
+  const bar=warning.querySelector('.uuid-alert'),missing=identities.missing;
+  if(!bar||!missing.length)return;
+  bar.append(node('span','',missing.length>1?'Sans identifiant :':'Poste sans identifiant :'),...missing.slice(0,3).map(host=>{
+   const b=action('',clean(host.name)||clean(host.fqdn)||'Sans nom','','link',()=>window.wxSource.open(host));b.title='Ouvrir la fiche de ce poste';b.dataset.missing='1';return b
+  }));
+  if(missing.length>3)bar.append(node('span','','et '+num(missing.length-3)+(missing.length>4?' autres':' autre')))
  }
  // Ouvrir un groupe ne mélange pas ses postes à une sélection en cours : elle se met de côté et se rappelle.
  function setScope(next,preserve=false,text=''){
@@ -580,6 +604,7 @@
 
  // --- Relevé et filtre
  function apply({items}){
+  following=can('hostFollow')&&window.wxChamps.followDays.some(d=>filters.contains(window.wxChamps.followQuery(d)));
   if(fresh)grid.setData(rows,{view:items,keep:fresh.keep});else grid.setView(items);
   filtered=grid.view;found=new Set(filtered);fresh=null;
   const all=scopeRows().length;
@@ -629,6 +654,8 @@
 
  window.wxPostes={
   reach:window.wxChamps.reach,
+  // Adresses et utilisateurs masqués dans Postes : le menu et l’aperçu suivent.
+  masked:()=>hushed,
   // Postes cochés, visibles ou non. Sans relevé, il n’y a rien à compter.
   checked:()=>snapshot?selected.size:null,
   // Fiches affichées, dans l’ordre du tableau. Sert à passer d’une fiche à la suivante.
@@ -688,8 +715,10 @@
    window.show(destination);return true
   },
   // Ce que partagent les modules de cet écran : vues enregistrées, aperçu, favoris.
-  screen:Object.freeze({champs,filters,grid,desk,split,banner,results,tools,cells,shown,first,
-   watch:fn=>watchers.push(fn),rows:()=>rows,view:()=>filtered,scope:()=>scope,snapshot:()=>snapshot,issue:r=>identities?.reasons.get(r.host)||'',
+  screen:Object.freeze({champs,filters,grid,desk,split,banner,results,tools,cells,shown,first,starred,secret,above:n=>above.observe(n),
+   // Les favoris ont changé : même liste, autre ordre.
+   again(){grid.setView(filtered,{keep:true});filtered=grid.view},
+   watch:fn=>watchers.push(fn),tell,rows:()=>rows,view:()=>filtered,scope:()=>scope,snapshot:()=>snapshot,issue:r=>identities?.reasons.get(r.host)||'',
    select:list=>modify(()=>{for(const r of list)if(r.name)selected.add(r)}),whole:text=>setScope(null,true,text)})
  };
  window.addEventListener('wxData',e=>load(e.detail));

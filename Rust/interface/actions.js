@@ -8,6 +8,7 @@
  '#wxMenu{position:fixed;z-index:21000;min-width:0;width:min(298px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;overscroll-behavior:contain;border-radius:15px;background:var(--wx-raised,var(--surface,#fff));color:var(--ink);border:1px solid var(--line);box-shadow:0 12px 45px #0f24463b,0 1px 5px #142b5621;padding:6px}',
  '#wxMenu button{border:0;box-shadow:none;padding:7px 10px;width:100%;text-align:left;justify-content:start;min-height:31px;background:none;color:var(--ink);font-size:12.5px;font-weight:500;gap:11px;border-radius:7px}#wxMenu button svg{color:var(--wx-accent,var(--blue));width:16px;height:16px}',
  '#wxMenu button:is(:hover,:focus-visible){background:var(--wx-hover,#eef4ff);color:var(--wx-accent,var(--blue))}#wxMenu .cx-head{padding:9px 10px;background:var(--wx-soft,#f1f5fe);border-radius:10px;font-size:13px;font-weight:700;overflow-wrap:anywhere;margin-bottom:4px}#wxMenu .cx-group{font-size:10px;color:var(--secondary);text-transform:uppercase;letter-spacing:.06em;font-weight:700;padding:8px 10px 4px;margin-top:3px;border-top:1px solid var(--line)}',
+ '#wxMenu .cx-sub{display:block;font-size:11.5px;font-weight:500;line-height:1.45;color:var(--secondary);margin-top:3px}',
  '.cx-item.cx-active{background:var(--wx-hover,#ecf3ff)}.cx-item:focus-visible{outline:2px solid var(--wx-accent,#2767ed);outline-offset:-2px}#wxMenu .cx-none{margin:0;padding:9px 11px;color:var(--secondary);font-size:12.5px}body tr.cx-active>td{background:var(--wx-hover,#ecf3ff)!important}tr.cx-host:focus-visible{outline:2px solid var(--wx-accent,#2767ed);outline-offset:-2px}',
  '.eq-data{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:10px;align-items:start;max-height:55vh;overflow:auto;overscroll-behavior:contain;padding:2px 4px 2px 0}.eq-item{background:var(--wx-soft,#f3f7fd);border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}.eq-item summary{font-weight:650;font-size:13px;overflow-wrap:anywhere;cursor:pointer;color:var(--ink)}',
  '.eq-item dl{margin:8px 0 0}.eq-field{display:grid;grid-template-columns:minmax(0,40%) minmax(0,1fr);gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:12px}.eq-field dt,.eq-field dd{margin:0;overflow-wrap:anywhere;font-size:12px;line-height:1.45;text-transform:none;letter-spacing:normal}.eq-field dt{color:var(--secondary);font-weight:500}.eq-field dd{font-weight:600;user-select:text;white-space:pre-wrap}',
@@ -24,14 +25,16 @@
   if(returnFocus&&previous?.isConnected)previous.focus({preventScroll:true});anchor=null;previous=null
  }
  // Une ligne ouvre la liste des gestes de sa cible. Le menu se ferme dès que la liste change.
- function popup(row,on,target,{name,heads},event,keyboard){
+ // `notes` précise la cible sous son nom : son site, sa connexion, son compte.
+ function popup(row,on,target,{name,heads=[name],notes=[]},event,keyboard){
   if(window.wxFeatures?.can('context')===false)return;
   event.preventDefault();event.stopPropagation();close();
   if(locked()||!row.isConnected||!name||document.querySelector('dialog[open]'))return;
   const box=row.getBoundingClientRect();previous=keyboard?event.target:row;anchor=row;row.classList.add('cx-active');
   menu.setAttribute('aria-label','Outils de '+name);
   for(const head of heads)menu.append(el('div','cx-head',head));
-  const gestures=window.wxGestes.of(on,target).filter(g=>g.menu);
+  menu.lastChild?.append(...(notes instanceof Function?notes():notes).filter(Boolean).map(note=>el('small','cx-sub',note)));
+  const gestures=window.wxGestes.menu(on,target);
   let group='';
   for(const g of gestures){
    if(g.group!==group)menu.append(el('div','cx-group',group=g.group));
@@ -39,7 +42,7 @@
     const ok=row.isConnected&&anchor===row;close();
     if(ok)g.run(target);else notice('La liste a changé. Sélectionnez de nouveau la ligne.','warn')
    },'link');
-   b.dataset.command=g.id;b.setAttribute('role','menuitem');
+   b.dataset[g.recent?'recent':'command']=g.id;b.setAttribute('role','menuitem');
    if(g.reason){b.disabled=true;b.title=b.dataset.why=g.reason}
    menu.append(b)
   }
@@ -54,18 +57,21 @@
   (menu.querySelector('button:enabled')||menu).focus({preventScroll:true})
  }
  // Clic droit, touche Menu ou Maj + F10 sur une ligne. Entrée garde son geste habituel.
- function attach(row,on,target,{name,heads=[name],open}){
+ function attach(row,on,target,{open,...title}){
   row.tabIndex=0;row.classList.add(on==='host'?'cx-host':'cx-item');row.setAttribute('aria-haspopup','menu');row.setAttribute('aria-keyshortcuts','Shift+F10');
-  row.addEventListener('contextmenu',e=>popup(row,on,target,{name,heads},e,e.clientX===0&&e.clientY===0));
+  row.addEventListener('contextmenu',e=>popup(row,on,target,title,e,e.clientX===0&&e.clientY===0));
   row.addEventListener('keydown',e=>{
-   if(e.key==='ContextMenu'||e.key==='F10'&&e.shiftKey)popup(row,on,target,{name,heads},e,true);
+   if(e.key==='ContextMenu'||e.key==='F10'&&e.shiftKey)popup(row,on,target,title,e,true);
    // Un tableau commun ouvre aussi la ligne sur Entrée : l’appui ne sert qu’une fois.
    else if(open&&e.key==='Enter'&&e.target===row&&!locked()){e.preventDefault();open()}
   })
  }
  const called=host=>{const name=txt(host.name)||txt(host.fqdn);return {name,heads:[txt(host.fqdn)||name]}};
+ // Ce que dit le relevé de ce poste, pour ne pas se tromper de ligne. Un compte masqué ne reparaît pas ici.
+ const about=host=>[[txt(host.businessSite??host.site)&&'Site '+txt(host.businessSite??host.site),txt(host.siteName)].filter(Boolean).join(' · '),
+  (window.wxChamps.reach(host.reachable)||'Connexion inconnue')+(txt(host.contact)?' · contact '+window.wxFormat.date(host.contact):''),window.wxPostes?.masked?.()?'':txt(host.user)];
  window.wxActions={
-  attach,bind:(row,host)=>attach(row,'host',host,{...called(host),open:()=>wxSource.open(host)}),
+  attach,bind:(row,host)=>attach(row,'host',host,{...called(host),notes:()=>about(host),open:()=>wxSource.open(host)}),
   packageMenu(row,host,event,keyboard,name){
    const {name:owner,heads}=called(host);
    popup(row,'installed',{host,package:name},{name:owner,heads:[...heads,name]},event,keyboard)
@@ -75,6 +81,8 @@
  // Gestes d’un poste. Chacun ouvre un écran existant avec la cible déjà choisie.
  const visit=(target,cmd)=>host=>{if(!wxSource.selectTarget(host))return;show(target);if(cmd)$(cmd)?.click()};
  const read=host=>!!host.uuid,chosen=()=>window.wxPostes?.selected()||[];
+ // Le clic droit range chaque geste sous « Lecture », sauf ceux-ci. Un lot garde son propre titre.
+ const EFFECT={panels:'edit',repair:'edit',Ou:'edit',Renommer:'edit',Reboot:'danger'};
  for(const [on,group,gestures] of [
   ['host','',[
    ['host','Vue du poste','monitor',visit('Accueil'),{feature:'Accueil',words:['fiche','poste']}],
@@ -106,7 +114,7 @@
    ['tracking','File et journal du paquet','logs',target=>window.wxTracking.open([{...target.host,package:target.package}]),{feature:'tracking'}],
    ['repair','Débloquer ce paquet…','box',target=>window.wxRepair.open(target.host,target.package),{feature:'repair'}],
    ['copyPackage','Copier le nom du paquet','copy',target=>send('Copy',{text:target.package})]]]
- ])for(const [id,title,icon,run,more] of gestures)window.wxGestes.add(on,id,{title,icon,group,run,...more});
+ ])for(const [id,title,icon,run,more] of gestures)window.wxGestes.add(on,id,{title,icon,group,run,effect:EFFECT[id]||(group instanceof Function?'':'read'),...more});
  menu.onkeydown=e=>{
   if(e.key==='Escape'){e.preventDefault();close(true);return}
   if(e.key==='Tab'){close(true);return}

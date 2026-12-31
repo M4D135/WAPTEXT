@@ -8,7 +8,7 @@
  const num=new Intl.NumberFormat('fr-FR').format;
  const blank=v=>v===null||v===undefined||v===''||typeof v==='number'&&!Number.isFinite(v);
  const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
- const SIZES=[0,25,50,100,250],MIN=48,MAX=1600,AUTO=300,TICK=38;
+ const SIZES=[0,25,50,100,250],SIDE=[240,900],MIN=48,MAX=1600,AUTO=300,TICK=38;
  // Au-dessous de ce nombre, toutes les lignes sont dessinées : la hauteur peut alors varier d’une ligne à l’autre.
  const WHOLE=120,SPARE=10;
  class Group{constructor(key,label,rows,open){Object.assign(this,{key,label,rows,open})}}
@@ -21,6 +21,8 @@
   '.tw .tw-tick{padding:4px 0;text-align:center;overflow:visible}.tw .tw-pin{position:sticky;z-index:1}.tw th.tw-pin{z-index:3}.tw .tw-edge{box-shadow:1px 0 var(--line)}',
   '.tw tbody tr{cursor:pointer}.tw tbody tr:hover>td{background:var(--wx-soft)}.tw tbody tr.tw-on>td{background:var(--wx-hover)}',
   '.tw tbody tr:focus-visible{outline:2px solid var(--wx-accent,#2767ed);outline-offset:-2px}.tw tbody tr.tw-active>td:first-child{box-shadow:inset 3px 0 var(--wx-accent,#2767ed)}',
+  // Une cellule figée passe au-dessus du contour de sa ligne : elle le redessine.
+  '.tw{--tw-line:inset 0 2px var(--wx-accent,#2767ed),inset 0 -2px var(--wx-accent,#2767ed)}.tw tbody tr:focus-visible>.tw-pin{box-shadow:var(--tw-line)}.tw tbody tr.tw-active:focus-visible>td:first-child{box-shadow:inset 3px 0 var(--wx-accent,#2767ed),var(--tw-line)}',
   '.tw .tw-num{text-align:right}.tw .tw-fill{padding:0}.tw input[type=checkbox]{cursor:pointer;vertical-align:middle}.tw input:disabled{cursor:default}',
   '.tw .tw-head{display:flex;align-items:center;gap:4px;justify-content:space-between;min-width:0}.tw .tw-head .tw-sort{min-width:0;flex:1;justify-content:start;text-align:left;border:0;padding:0;min-height:22px;background:none;color:var(--secondary);font-size:12px;box-shadow:none}',
   '.tw .tw-sort span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tw th[aria-sort] .tw-sort{color:var(--blue)}',
@@ -46,7 +48,7 @@
  window.addEventListener('wxPrefs',({detail})=>{
   if(!detail||!Object.hasOwn(detail,'tables'))return;
   clearTimeout(timer);saved={...detail.tables};
-  for(const [id,api] of kept)api.setLayout(saved[id],true)
+  for(const [id,api] of kept)api.recall(saved[id])
  });
  window.addEventListener('wxTablesSaved',e=>{refused=!e.detail});
  let pen=null;
@@ -76,11 +78,13 @@
    const widths={};
    for(const [k,w] of Object.entries(v.widths&&typeof v.widths==='object'?v.widths:{}))
     if(keys.includes(k)&&Number.isFinite(w))widths[k]=clamp(Math.round(w),MIN,MAX);
+   const side=v.aside&&Number.isFinite(v.aside.width)?{aside:{width:clamp(Math.round(v.aside.width),SIDE[0],SIDE[1]),open:v.aside.open===true}}:{};
    const key=usable(v.sort?.key)&&!hidden.includes(v.sort.key)?v.sort.key:keys.includes(o.sort?.key)&&!hidden.includes(o.sort.key)?o.sort.key:order.find(k=>!hidden.includes(k));
    return {order,hidden,widths,sort:{key,order:key===v.sort?.key&&v.sort.order===-1?-1:key!==v.sort?.key&&o.sort?.order===-1?-1:1},
-    group:groups.has(v.group)?v.group:'',size:SIZES.includes(v.size)?v.size:SIZES.includes(o.size)?o.size:0}
+    group:groups.has(v.group)?v.group:'',size:SIZES.includes(v.size)?v.size:SIZES.includes(o.size)?o.size:0,...side}
   }
-  let layout=normal(o.layout||o.remember&&saved[id]),data=[],view=[],entries=[],page=1,active=-1,anchor=null,rowHeight=30;
+  // own : la présentation de l’utilisateur, mise de côté tant qu’une vue prête la sienne.
+  let layout=normal(o.layout||o.remember&&saved[id]),own=null,data=[],view=[],entries=[],page=1,active=-1,anchor=null,rowHeight=30;
   let shown={a:0,b:0,from:0},drawn=new Map(),auto=new Map(),ranks=new Map(),closed=new Set(),frame=0,sized=new Map(),room=0;
   const root=node('div','tw'),holder=name(node('div','tw-holder'),'Holder'),table=name(node('table'),'Table');
   const cols=node('colgroup'),thead=node('thead'),head=node('tr'),body=node('tbody'),empty=node('div','tw-empty');
@@ -98,7 +102,7 @@
   const bounds=()=>layout.size?[(page-1)*layout.size,Math.min(entries.length,page*layout.size)]:[0,entries.length];
   const pages=()=>layout.size?Math.max(1,Math.ceil(entries.length/layout.size)):1;
   const save=()=>{
-   const clean=structuredClone(layout);
+   const clean=structuredClone(own||layout);
    if(!keys.includes(clean.sort.key))clean.sort=normal({...clean,sort:null}).sort;
    if(o.remember)remember(id,clean);
    o.onLayout?.(clean)
@@ -123,8 +127,9 @@
   }
   function arrange(){
    const main=rank(columns.get(layout.sort.key)),tie=columns.get(o.tie||keys[0]),second=tie.key===layout.sort.key?null:rank(tie);
-   const order=layout.sort.order;
+   const order=layout.sort.order,top=o.first?new Set(view.filter(o.first)):null;
    view.sort((a,b)=>{
+    if(top?.size&&top.has(a)!==top.has(b))return top.has(a)?-1:1;
     const x=main.get(a)??null,y=main.get(b)??null;
     // Une valeur absente reste en fin de liste dans les deux sens : elle ne vaut ni zéro ni le plus ancien.
     if(x===null||y===null){if(x!==y)return x===null?1:-1}
@@ -456,7 +461,18 @@
     layout.sort={key,order:order===-1?-1:1};page=1;holder.scrollTop=0;refill();save();o.onSort?.(key,layout.sort.order)
    },
    setLayout(next,quiet=false){layout=normal(next);page=1;refill();if(!quiet)save();shape()},
-   resetLayout(){api.setLayout({size:layout.size})},
+   resetLayout(){api.setLayout({size:layout.size,aside:layout.aside})},
+   // Une vue prête ses colonnes le temps d’être affichée. Ce qu’on y règle ne remplace pas celles de l’utilisateur,
+   // que lend(null) rend telles quelles.
+   lend(next){
+    if(!next&&!own)return false;
+    if(next){own??=layout;layout=normal({...next,aside:own.aside})}else{layout=own;own=null}
+    closed.clear();page=1;refill();shape();return true
+   },
+   get lent(){return !!own},
+   recall(next){if(own)own=normal(next);else api.setLayout(next,true)},
+   // Le volet d’à côté appartient à l’écran : une vue ne l’ouvre ni ne le ferme.
+   side(width,open){layout.aside={width:clamp(Math.round(width),SIDE[0],SIDE[1]),open};if(own)own.aside=layout.aside;save()},
    resetWidths(){layout.widths={};auto.clear();redraw();save();shape()},
    showColumn(key,on){
     if(!columns.has(key)||columns.get(key).pinned)return false;

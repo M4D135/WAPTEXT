@@ -92,7 +92,7 @@ body>header .target-wrap:focus-within{border-color:var(--wx-accent);box-shadow:0
 #pageModes button:hover{color:var(--wx-accent)}
 #pageModes button:focus-visible,#navBack:focus-visible{outline:2px solid var(--wx-accent);outline-offset:1px}
 .headline:has(#pageModes:not([hidden])){flex-wrap:wrap}
-.headline .head-tools:has(>[hidden]+[hidden]){display:none}
+.headline .head-tools:not(:has(>:not([hidden]))){display:none}
 #Interventions .pe-work{gap:12px}
 #Interventions .pe-toolbar{gap:9px 16px;flex-wrap:wrap}
 #Interventions .pe-tabs{padding:3px;gap:3px;border-radius:11px;background:var(--wx-soft)}

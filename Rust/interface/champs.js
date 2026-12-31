@@ -173,5 +173,5 @@
  // Pourquoi un poste est à recontacter. La recherche décide, ceci ne fait que le dire.
  const followQuery=days=>'connexion:"hors ligne" contact:>'+days+'j inventaire:[absent]|>'+days+'j';
  const followReason=(r,now=Date.now())=>['Hors ligne','contact '+age(r.contact,now),r.inventory===null?'aucun inventaire':'inventaire '+age(r.inventory,now)].join(' · ');
- window.wxChamps=Object.freeze({create,columns,reach,time,conflict,followQuery,followReason})
+ window.wxChamps=Object.freeze({create,columns,reach,time,conflict,followDays:Object.freeze([7,30,90]),followQuery,followReason})
 })();
