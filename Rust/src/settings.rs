@@ -600,19 +600,21 @@ fn defaults(current: &Value, owner: Option<&Value>, choices: Choices) -> Data {
     prefs::check_display(owner, &next)
 }
 
-#[cfg(windows)]
+#[cfg(all(windows, not(test)))]
 fn import() -> Result<String, String> {
     crate::desktop::import(&crate::native::pick("portable")?)
 }
-#[cfg(not(windows))]
+#[cfg(not(any(windows, test)))]
 fn import() -> Result<String, String> {
-    // Fichier choisi par un essai isolé, voir `master::dossier_portable`.
-    #[cfg(test)]
-    if let Some(dir) = std::env::var_os("WX_TEST_PORTABLE") {
-        return std::fs::read_to_string(std::path::Path::new(&dir).join("import.json"))
-            .map_err(|e| e.to_string());
-    }
     Err("Import disponible sous Windows.".into())
+}
+/// Fichier choisi par un essai isolé, voir `master::dossier_portable`. Un essai qui
+/// ouvrirait la boîte de Windows attendrait un clic sans fin.
+#[cfg(test)]
+fn import() -> Result<String, String> {
+    let dir = std::env::var_os("WX_TEST_PORTABLE").ok_or("Import disponible sous Windows.")?;
+    std::fs::read_to_string(std::path::Path::new(&dir).join("import.json"))
+        .map_err(|e| e.to_string())
 }
 struct Preview {
     key: String,

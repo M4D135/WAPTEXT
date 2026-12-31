@@ -240,7 +240,10 @@ pub(crate) fn dossier_portable(test: &str, maitre: &str) -> Option<std::path::Pa
     if let Some(dir) = std::env::var_os("WX_TEST_PORTABLE") {
         return Some(dir.into());
     }
-    let dir = std::env::temp_dir().canonicalize().unwrap().join(format!(
+    let temp = std::env::temp_dir().canonicalize().unwrap();
+    // Windows rend « \\?\C:\… », une forme refusée pour un profil.
+    let temp = temp.to_str().unwrap().trim_start_matches(r"\\?\");
+    let dir = std::path::Path::new(temp).join(format!(
         "wx-portable-{}-{}",
         std::process::id(),
         test.replace(':', "-")

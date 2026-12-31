@@ -159,7 +159,12 @@
   // Une lecture d’annuaire a pu finir derrière le rideau. Sa valeur ne s’affiche pas au retour.
   unread();root.classList.remove('wx-masked');cover.close();arm();
   window.dispatchEvent(new Event('wxUnmask'));
-  if(cancelled&&!locked())notice('Le masquage a annulé la demande en attente. Rien n’a été envoyé. Refaites l’aperçu.','warn')
+  if(cancelled&&!locked())dropped('Le masquage a annulé la demande en attente.')
+ }
+ // L’écran relu se termine par « Prêt. ». L’explication passe après.
+ function dropped(cause){
+  if(locked()||window.wxReads.busy('annuaire')){setTimeout(()=>dropped(cause),100);return}
+  cancelled=false;notice(cause+' Rien n’a été envoyé. Refaites l’aperçu.','warn')
  }
  // Rust donne les écrans dont l’aperçu vient d’être annulé. Celui qui est ouvert
  // se relit tout de suite, les autres à leur prochaine ouverture.
@@ -172,7 +177,12 @@
  function result(action,response){
   const data=response.data||{};
   // La réponse suit la dernière lecture. Un secret arrivé entre-temps part aussi.
-  if(action==='Mask'){wipe();redraw(data.refresh);return}
+  if(action==='Mask'){
+   wipe();redraw(data.refresh);
+   // L’aperçu se préparait encore quand la protection a été demandée. L’écran est déjà revenu.
+   if(cancelled&&!masked)setTimeout(()=>dropped('La protection de la fenêtre a annulé l’aperçu en préparation.'));
+   return
+  }
   if(!response.ok||typeof data.on!=='boolean'){notice(response.error||'Changement non confirmé. La lecture seule n’a pas changé.','error');return}
   // Un choix non enregistré ne vaut que pour cette fenêtre. Le dire tant qu’il dure.
   warning.textContent=str(data.warning);setReadOnly(data.on);

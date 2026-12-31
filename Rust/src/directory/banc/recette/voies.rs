@@ -71,10 +71,20 @@ fn proteger_la_fenetre_annule_l_apercu_prete_a_une_lecture() {
         assert_eq!(recus[0]["rid"], protection);
         assert_eq!(recus[0]["ok"], true, "{recus:?}");
         c.reprendre();
-        assert_eq!(c.relever().len(), 1);
+        let recus = c.relever();
+        // La lecture montre encore cet aperçu. La page apprend qu’il ne vaut plus rien.
+        assert_eq!(recus.len(), 2, "{recus:?}");
+        assert_eq!(recus[1], json!({"action":"Mask","ok":true,"data":{"refresh":["Annuaire"]}}));
         c.dire(json!({"action":"ReadOnly","on":false}));
         ecritures();
         assert!(c.demander(json!({"op":"directoryEdit"})).is_err());
         assert!(ecritures().is_empty());
+        // Sans aperçu à annuler, la lecture rend seulement son résultat.
+        c.retenir();
+        c.envoyer(Console::studio(json!({"op":"open"})));
+        c.envoyer(json!({"action":"Mask"}));
+        c.relever();
+        c.reprendre();
+        assert_eq!(c.relever().len(), 1);
     }
 }
