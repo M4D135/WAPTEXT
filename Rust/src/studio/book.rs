@@ -451,7 +451,7 @@ fn classify(op: Operation, data: Option<&Value>) -> (Outcome, String) {
         SessionMessage if d["message"].is_string() => (Sent, "Message transmis. Lecture non confirmée."),
         CloseSession if d["message"].is_string() => (Verified, "Session absente de la liste relue."),
         PlanRestart if d["message"].is_string() => (Sent, "Compte à rebours accepté. Retour du poste à vérifier."),
-        CancelRestart if d["message"].is_string() => (Verified, "Annulation acceptée par le poste."),
+        CancelRestart if d["message"].is_string() => (Verified, "Aucun redémarrage n’attend plus sur le poste."),
         RefreshPolicies if d["verified"] == true => (Verified, "Nouveau traitement observé sur le poste."),
         RefreshPolicies if d["verified"] == false => (Sent, "Demande acceptée. Traitement non observé."),
         SeriesRestart => return series(d).unwrap_or_else(fallback),
@@ -872,6 +872,7 @@ mod tests {
             (Operation::CloseSession, told.clone(), Outcome::Verified),
             (Operation::SessionMessage, told.clone(), Outcome::Sent),
             (Operation::PlanRestart, told.clone(), Outcome::Sent),
+            (Operation::CancelRestart, told.clone(), Outcome::Verified),
             (Operation::ChangeService, json!({"effect":"partial"}), Outcome::Unknown),
             (Operation::CloseSession, json!({"effect":"uncertain"}), Outcome::Unknown),
             (Operation::DropPrintJob, json!({"effect":"refused"}), Outcome::Failed),
@@ -886,6 +887,8 @@ mod tests {
             assert_eq!(outcome, expected, "{data}");
             assert!(!detail.contains(PRIVATE), "{detail}");
         }
+        // Windows répond aussi bien « annulé » que « rien n’était prévu » : le reçu ne tranche pas.
+        assert_eq!(classify(Operation::CancelRestart, Some(&told)).1, "Aucun redémarrage n’attend plus sur le poste.");
     }
     #[test]
     fn account_receipts_use_the_final_card_check_and_never_export_identity() {

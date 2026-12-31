@@ -99,12 +99,15 @@ const fqdn=n=>'pc-lab-'+String(n).padStart(4,'0')+'.wxdemo.local',uuid=n=>'00000
  await direct('Restart',{},{message:'Demande de redémarrage acceptée.'},{effect:'uncertain'});
  await direct('CloseSession',{key:'x'},{},{ok:false,error:'Accès refusé.',effect:'refused'});
  await direct('ChangeService',{service:'Spooler'},{},{ok:false,error:'Opération annulée.',effect:'none'});
+ // Un message ou un délai transmis n’est pas un fait constaté.
+ await direct('SessionMessage',{key:'x',text:'Bonjour'},{message:'Message transmis au poste.'});
+ await direct('PlanRestart',{delay:15,force:false},{minutes:15,message:'Redémarrage prévu dans 15 minutes.'});
  await direct('Studio',{module:'Annuaire',form:{op:'accountDisable'}},{message:'Compte désactivé.'});
  await direct('Admin',{op:'DeployConfirm',token:'jeton'},{op:'install',label:'Installer le paquet',package:'outil-z',message:'Demandes acceptées.',rows:[
   {uuid:uuid(1),name:'PC-LAB-0001',fqdn:fqdn(1),status:'sent',emitted:true,detail:'Demande acceptée par WAPT.'},{uuid:uuid(2),name:'PC-LAB-0002',fqdn:fqdn(2),status:'unknown',emitted:true,detail:'Réponse non concluante.'},{uuid:uuid(3),name:'PC-LAB-0003',fqdn:fqdn(3),status:'skipped',emitted:false,detail:'Arrêt avant l’envoi.'}]});
  await direct('Admin',{op:'ImagingConfirm',uuids:[uuid(2)]},{confirmed:true,message:'Réinstallation planifiée.'});
  const gestes=async()=>(await lines()).filter(l=>l[2]==='Gestes WAPTEXT').map(l=>l[1]);
- assert.deepEqual((await gestes()).sort(),['Fermeture de la session · refusé · Accès refusé.','Installer le paquet outil-z · accepté · Demande acceptée par WAPT.','Redémarrage du service · vérifié · Service relancé et relu.','Redémarrage · accepté · Demande de redémarrage acceptée.']);
+ assert.deepEqual((await gestes()).sort(),['Annonce du redémarrage · accepté · Redémarrage prévu dans 15 minutes.','Envoi du message · accepté · Message transmis au poste.','Fermeture de la session · refusé · Accès refusé.','Installer le paquet outil-z · accepté · Demande acceptée par WAPT.','Redémarrage du service · vérifié · Service relancé et relu.','Redémarrage · accepté · Demande de redémarrage acceptée.']);
  await open(1);await settle();assert.deepEqual((await gestes()).sort(),['Demande WADS · vérifié · Réinstallation planifiée.','Installer le paquet outil-z · résultat à vérifier · Réponse non concluante.']);
  await open(2);await settle();assert.deepEqual(await gestes(),[]);
  // Deux fiches portent le même nom : la ligne garde le nom visé, faute de savoir laquelle a reçu le geste.
@@ -119,6 +122,11 @@ const fqdn=n=>'pc-lab-'+String(n).padStart(4,'0')+'.wxdemo.local',uuid=n=>'00000
  assert.deepEqual(labels,['Afficher la suite','Afficher aussi le plus ancien','Afficher la suite']);assert(await count()>=400);
  await page.locator('[data-jours="7"]').click();assert(await count()<80);assert.equal(await page.getAttribute('[data-jours="7"]','aria-pressed'),'true');assert.match(await t.text('.hs [role=status]'),/^\d+ lignes · \d+ autres hors du filtre$/);
  await page.locator('[data-jours="0"]').click();await page.check('#hsDoubt');assert.equal(await count(),9);assert.deepEqual([...new Set((await lines()).map(l=>l[1].split(' · ')[0]))],['Fermeture de la session','Installation en erreur']);
+
+ // Une date à venir garde son jour : sans lui, l’heure seule ne dirait rien.
+ await page.uncheck('#hsDoubt');await chip('packages').click();
+ await t.answer('host',{uuid:uuid(1),packages:[{name:'outil-demain',version:'1.0-1',status:'OK',audit:'',date:iso(-2*DAY-90*MIN)}]});await settle();
+ assert.equal((await titles()).at(-1),'Dates à vérifier');assert.deepEqual((await lines()).at(-1),['09:30','Paquet installé · outil-demain 1.0-1 · daté du 14/10/2026','Paquets WAPT']);
 
  // Rien à reprendre : le bouton le dit au lieu de rester muet.
  await page.evaluate(()=>{const h=wxSource.current().hosts[5];h.contact=h.inventory=''});await page.uncheck('#hsDoubt');await open(5);await settle();
