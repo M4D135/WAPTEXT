@@ -427,7 +427,7 @@
      }else matches.set(p.id,window.wxMatch.report(hostIndex,data.columns,data.values))
     }
     const m=matches.get(p.id);
-    const area=box('pw-body'),meta=el('small','',(kind==='report'?'Rapport '+p.id:window.wxProjection.label(kind))+(data?' · '+data.stamp:' · À charger'));
+    const area=box('pw-body'),source=kind==='report'?'Rapport '+p.id:window.wxProjection.label(kind),meta=el('small','',source+(data?'':' · À charger'));
     const card=box('card',box('between pw-headrow',el('h3','',pinHeading(p)),meta));
     card.dataset.pinId=p.id;card.dataset.size=p.size||'normal';
     if(editing)card.append(arrange(card,p,views));
@@ -468,7 +468,8 @@
      if(check.checked)checked.add(p.id);else checked.delete(p.id);
      update()
     };
-    if(data)card.append(tableFor(data,p.title));
+    if(data)card.append(tableFor(data,p.title),window.wxFraicheur.note({source,time:window.wxFormat.instant(data.stamp)?.time??NaN,
+     scope:m.supported?window.wxFormat.plural(m.hosts.length,'poste'):window.wxFormat.plural(data.values.length,'ligne')}));
     card.append(box('pw-match',label,desc),box('actions pw-actions',
      btn('Actualiser','rotate','outline',()=>loadWidget(p,false)),
      btn(kind==='report'?'Ouvrir le rapport':'Ouvrir la requête','logs','link',()=>launch(kind,kind==='report'?p.id:p.param||'',true)),

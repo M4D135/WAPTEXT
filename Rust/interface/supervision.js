@@ -82,8 +82,9 @@
  const first=()=>({active:'b1',boards:[preset('overview','b1')]});
  const uid=(prefix,list)=>{let i=1;while(list.some(o=>o.id===prefix+i))i++;return prefix+i};
  const clone=v=>JSON.parse(JSON.stringify(v));
- // `shown` retient le tableau consulté quand le support a refusé de l’enregistrer.
- let doc=null,prior=null,owner=null,demo=null,busy=null,pending=false,edit=false,visible=false,shown='';
+ // `prior` est la version enregistrée. `shown` retient le tableau consulté quand le support a refusé de
+ // l’enregistrer. `apart` signale des tableaux gardés ici alors qu’une autre fenêtre a enregistré les siens.
+ let doc=null,prior=null,owner=null,demo=null,busy=null,pending=false,edit=false,visible=false,shown='',apart=false;
  let readings=[],context=null,history=[],future=[];
  const active=()=>doc.boards.find(b=>b.id===doc.active);
  function native(action,args){
@@ -140,20 +141,56 @@
   }).catch(err=>{stopAD();if(!inspector)refresh();notice(err.message||'Opération impossible.',err.stopped?'warn':'error')}).finally(planAD)
  }
  function fail(e){notice(e.message||'Opération impossible.','error')}
- function commit(next,step='change'){
+ const remember=board=>{history.push(board);if(history.length>20)history.shift();future=[]};
+ // Rend « kept » quand le changement reste dans cette fenêtre et « reloaded » quand il a cédé la place.
+ async function commit(next,step='change'){
   const before=doc,snap=owner;
-  if(pending||!snap)return Promise.reject(Error('Le relevé n’est plus disponible.'));
+  if(pending||!snap)throw Error('Le relevé n’est plus disponible.');
   pending=true;
-  const save=demo?Promise.resolve({supervision:next}):native('SaveSupervision',{previous:prior,supervision:next,revision:snap.revision});
-  return save.then(data=>{
+  try{
+   // Des tableaux gardés à part ne remplacent les autres que par « Enregistrer mes tableaux ».
+   const local=apart&&step!=='store';
+   const data=demo||local?{supervision:next}:await native('SaveSupervision',{previous:prior,supervision:next,revision:snap.revision});
    if(snap!==owner)throw Error('Le relevé a changé.');
+   if(data.conflict){
+    prior=snap.supervision=data.supervision;
+    const keep=await collision();
+    if(snap!==owner)throw Error('Le relevé a changé.');
+    if(!keep){reload(next);return 'reloaded'}
+   }
    if(step==='undo'){future.push(before);history.pop()}
    else if(step==='redo'){history.push(before);future.pop()}
-   else{history.push(before);if(history.length>20)history.shift();future=[]}
-   doc=data.supervision;prior=doc;
-   if(!demo){snap.supervision=doc;shown=''}
-   draw()
-  }).finally(()=>{pending=false})
+   else if(step==='change')remember(before);
+   doc=data.conflict?next:data.supervision;apart=local||!!data.conflict;
+   if(!demo&&!apart){prior=snap.supervision=doc;shown=''}
+   draw();
+   return apart?'kept':''
+  }finally{pending=false}
+ }
+ // Rien n’a été écrit. Fermer la fenêtre garde les tableaux affichés, sans rien perdre.
+ function collision(){
+  return new Promise(resolve=>{
+   let keep=true;
+   const dialog=el('dialog','sv-modal'),theirs=btn('Recharger','rotate',()=>{keep=false;dialog.close()}),mine=btn('Continuer','ok',()=>dialog.close(),'gradient');
+   theirs.id='svTheirs';mine.id='svMine';dialog.setAttribute('aria-label','Tableaux modifiés dans une autre fenêtre');
+   dialog.append(box('dialog-content stack',el('h2','','Tableaux modifiés dans une autre fenêtre'),
+    el('p','','Votre changement n’est pas enregistré. Les tableaux de l’autre fenêtre sont intacts.'),
+    el('p','','Recharger affiche ces tableaux et retire votre changement. « Annuler », dans Personnaliser, le remet.'),
+    el('p','','Continuer garde vos tableaux dans cette fenêtre. L’en-tête rappelle qu’ils ne sont pas enregistrés.'),
+    box('sv-tools sv-end',theirs,mine)));
+   dialog.onclose=()=>{dialog.remove();resolve(keep)};
+   document.body.append(dialog);dialog.showModal();mine.focus()
+  })
+ }
+ function reload(mine){
+  remember(mine);doc=prior||first();shown='';apart=false;draw();
+  notice('Tableaux de l’autre fenêtre affichés. Votre changement n’est pas enregistré.','warn')
+ }
+ // L’en-tête de toutes les pages rappelle ce qui n’est pas enregistré ici.
+ function flag(){
+  const go=()=>{show('Supervision');window.wxFraicheur.point(apart?$('sv-apart'):$('sv-board'))};
+  window.wxFraicheur.work('supervision',apart?{text:'Les tableaux de Supervision ne sont pas enregistrés.',show:go}:
+   shown?{text:'Le tableau affiché dans Supervision n’est pas retenu pour la prochaine session.',show:go}:null)
  }
  function change(fn,done){
   if(pending||!doc)return;
@@ -206,7 +243,8 @@
  function read(w,s,now){
   const rows=filtered(s.rows,w.filter,s.days,now),m=w.metric;
   const color=({error:'#c13453',upgrade:'#b65d00',online:'#008475',offline:'#7255bd',auditError:'#c13453'})[m]||palette[0];
-  const base={...w,color,caption:'',value:null,points:[],hosts:[]};
+  const base={...w,color,caption:'',value:null,points:[],hosts:[],
+   from:{source:demo?'Données fictives':'Relevé WAPT',scope:window.wxFormat.plural(rows.length,'poste'),...(demo?{time:window.wxFormat.instant(owner.stamp)?.time}:{})}};
   const c=s.criteria||{};
   // Le filtre peut garder toutes les fiches du jour et en exclure hier.
   const scoped=rows.length!==owner.hosts.length||w.filter!=='all'||s.group||c.site||c.status||c.version||
@@ -226,6 +264,7 @@
      const fresh=expired?'Expiré · à actualiser':'Valide · '+num(item.ttlMinutes||60)+' min';
      base.color=isAd?'#315ab8':'#087c81';
      base.expired=expired;
+     base.from={source:clean(item.sourceLabel)||(isAd?'Annuaire':'Sonde'),time:item.at*1000,until:item.expiresAt*1000,scope:clean(item.scope)};
      if(w.type==='line'){
       const hist=(item.history||[]).filter(pt=>Number.isFinite(pt?.value))
        .map(pt=>({label:clean(pt.label),value:pt.value,hosts:[]}));
@@ -247,8 +286,11 @@
   else if(m.startsWith('pin-')){
    Object.assign(base,demo?{missing:'Épingle indisponible en démonstration.'}:pinData(w,new Set(rows.map(r=>r.h)),scoped));
    if(!demo){
-    const stamp=window.wxPins.supervision().find(p=>'pin-'+p.pin.id===m)?.data?.stamp;
-    if(stamp)base.caption+=' · '+clean(stamp)
+    const pinned=window.wxPins.supervision().find(p=>'pin-'+p.pin.id===m),stamp=pinned?.data?.stamp;
+    if(stamp){
+     base.caption+=' · '+clean(stamp);
+     base.from={source:pinned.kind==='report'?'Rapport '+pinned.pin.id:window.wxProjection.label(pinned.kind),time:window.wxFormat.instant(stamp)?.time??NaN,scope:base.caption.split(' · ')[0]}
+    }
    }
   }
   else if(m.startsWith('trend-')){
@@ -256,7 +298,7 @@
    const points=(owner.insights?.history||[]).filter(t=>Number.isFinite(t.time)&&Number.isFinite(t[metric]))
     .map(t=>({label:new Date(t.time).toLocaleString('fr-FR'),value:t[metric],hosts:[]}));
    if(scoped||points.length<2)base.missing=scoped?'L’historique porte sur le parc entier.':'Deux relevés sont nécessaires.';
-   else Object.assign(base,{points,raw:true,value:points.at(-1).value,caption:num(points.length)+' relevés de la session'})
+   else Object.assign(base,{points,raw:true,value:points.at(-1).value,caption:num(points.length)+' relevés de la session',from:{source:'Relevés de la session',scope:'parc entier'}})
   }else if(Object.hasOwn(fieldNames,m)||defs[m]?.[1]){
    const count=Object.hasOwn(fieldNames,m);
    const subset=count?filtered(rows,m,s.days,now):rows;
@@ -551,8 +593,10 @@
   const check=()=>{if(!actual(snap)||active().id!==b.id)throw Error('Le relevé a changé. Rouvrez la présentation.')};
   wxPresentation.open({...data,slides:clone(b.slides),onSave:async slides=>{
    check();const next=clone(doc);
-   next.boards.find(t=>t.id===b.id).slides=slides;await commit(next);
-   return demo?'Composition conservée pour cette démonstration.':'Présentation enregistrée.'
+   next.boards.find(t=>t.id===b.id).slides=slides;
+   const end=await commit(next);
+   if(end==='reloaded')throw Error('Tableaux rechargés. Cette composition n’est pas enregistrée.');
+   return demo?'Composition conservée pour cette démonstration.':end?'Composition conservée dans cette fenêtre. Elle n’est pas enregistrée.':'Présentation enregistrée.'
   },onExport:async(format,slides)=>{
    check();
    const ids=new Set(slides.flatMap(s=>s.items.map(i=>i.id)));
@@ -641,7 +685,14 @@
  });
  const links=box('sv-tools',btn('Tableau de bord','fleet',()=>show('Parc'),'link'),reset);
  filters.append(filterLabel,filterBody,links);
- const ready=box('sv-stack',controls,summary,filters,stage),welcome=box('card');
+ // Les tableaux gardés à part attendent un choix explicite, sans gêner la lecture.
+ const aside=box('sv-apart note warning',el('span','','Une autre fenêtre a enregistré ses tableaux. Ceux affichés ici ne le sont pas.'),
+  btn('Enregistrer mes tableaux','ok',()=>commit(doc,'store').then(end=>{if(!end)notice('Vos tableaux sont enregistrés.','ok')},fail)),
+  btn('Recharger','rotate',()=>reload(doc),'link'));
+ aside.id='sv-apart';aside.hidden=true;aside.children[1].id='sv-store';aside.children[2].id='sv-reload';
+ aside.children[1].title='Remplacer les tableaux enregistrés par ceux de cette fenêtre';aside.children[2].title='Afficher les tableaux enregistrés par l’autre fenêtre';
+ const fresh=window.wxFraicheur.badge('svFresh');
+ const ready=box('sv-stack',controls,aside,summary,filters,stage),welcome=box('card');
  const reloadHosts=()=>wxSource.hosts(()=>{},true);
  const action=(title,fn,cls='outline')=>btn(title,'',fn,cls);
  async function illustrate(){
@@ -659,7 +710,7 @@
  root.append(welcome,ready);
  const hideDialog=()=>{window.wxPresentation?.close();document.querySelectorAll('dialog.sv-modal').forEach(n=>n.close())};
  function clear(){
-  stopAD();hideDialog();owner=doc=prior=demo=context=null;shown='';readings=[];history=[];future=[];edit=false;
+  stopAD();hideDialog();owner=doc=prior=demo=context=null;shown='';apart=false;readings=[];history=[];future=[];edit=false;flag();
   delete stage.dataset.board;
   stage.replaceChildren();controls.replaceChildren();summary.replaceChildren();ready.hidden=true;welcome.hidden=false;
   filterLabel.textContent='Filtres'
@@ -668,9 +719,13 @@
   const {snapshot}=scope();
   if(!snapshot){clear();return}
   if(snapshot!==owner){
+   // Un relevé rapporte la version enregistrée. Il n’efface pas les tableaux gardés à part.
+   const mine=apart&&owner.server===snapshot.server&&owner.user===snapshot.user?{doc,history,future}:null;
    hideDialog();owner=snapshot;prior=snapshot.supervision??null;
-   doc=prior||first();history=[];future=[];edit=false;
-   if(!demo&&doc.boards.some(b=>b.id===shown))doc={...doc,active:shown}
+   doc=prior||first();history=[];future=[];edit=apart=false;
+   if(mine&&JSON.stringify(mine.doc)!==JSON.stringify(prior)){({doc,history,future}=mine);apart=true}
+   else if(!demo&&doc.boards.some(b=>b.id===shown))doc={...doc,active:shown};
+   flag()
   }
   if(visible)draw()
  }
@@ -705,6 +760,7 @@
     body.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();body.click()}}
    }
   }
+  if(!w.missing)n.append(window.wxFraicheur.note(w.from));
   if(edit){
    n.draggable=true;
    n.ondragstart=e=>{drag=w.id;e.dataTransfer.setData('text/plain',w.id);e.dataTransfer.effectAllowed='move'};
@@ -730,7 +786,7 @@
   if(window.wxFeatures?.can('editBoard')===false)edit=false;
   inspector?.close();
   const changed=stage.dataset.board!==b.id,refocus=document.activeElement?.id;
-  stage.dataset.board=b.id;
+  stage.dataset.board=b.id;flag();aside.hidden=!apart;
   ready.hidden=false;welcome.hidden=true;filters.hidden=!!demo;
   const board=select('Tableau de supervision',Object.fromEntries(doc.boards.map(b=>[b.id,b.title])),b.id);
   board.id='sv-board';
@@ -780,7 +836,9 @@
   const warnings=readings.filter(w=>w.alert).length;
   const source=el('span','sv-source',context.source),date=el('span','',context.date);
   const count=demo?el('span','',num(s.rows.length)+' postes'):action(num(s.rows.length)+' / '+num(owner.hosts.length)+' postes',()=>drill(s.rows.map(r=>r.h),b.title),'link');
-  summary.replaceChildren(source,date,count);
+  const held=document.activeElement===fresh;
+  summary.replaceChildren(source,...(demo?[]:[fresh]),date,count);
+  if(held)fresh.focus({preventScroll:true});
   if(warnings){
    let cursor=0;
    const jump=btn(warnings===1?'1 seuil atteint':warnings+' seuils atteints','alert',()=>{
@@ -834,7 +892,8 @@
  window.addEventListener('wxAutoRefresh',e=>{
   if(!visible||!edit)return;
   e.preventDefault();e.detail.reason='Un tableau est en cours de modification.';
-  e.detail.mark=[doc?.active,history.length,future.length].join(' ')
+  e.detail.mark=[doc?.active,history.length,future.length].join(' ');
+  e.detail.montrer=()=>window.wxFraicheur.point($('sv-edit'))
  });
  window.addEventListener('wxReportsChanged',refresh);
  window.addEventListener('wxFeaturesChanged',()=>{if(!canAdWidgets()||window.wxFeatures?.can('auto')===false)stopAD();refresh()});
@@ -920,6 +979,7 @@
 .sv-card[data-alert=true]{border-color:#e4a4b0;box-shadow:inset 3px 0 #cb3b59}
 .sv-alarm,.sv-error{color:var(--danger);font-weight:600;overflow-wrap:anywhere}
 .sv-stale{color:var(--wx-warn,#b65d00);font-weight:600;overflow-wrap:anywhere}
+.sv-apart{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.sv-apart[hidden]{display:none}.sv-apart span{flex:1 1 260px;min-width:0}.sv-apart button{font-size:12px;min-height:30px}
 .sv-card[data-drop]{outline:2px dashed var(--wx-accent)}
 .sv-card[data-width=normal]{grid-column:span 2}
 .sv-card[data-width=wide]{grid-column:1/-1}

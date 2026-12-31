@@ -1360,7 +1360,7 @@ for(const event of ['wxData','wxClear'])window.addEventListener(event,()=>unread
 window.addEventListener('wxAutoRefresh',e=>{
  const last=[...unread.values()].at(-1);
  if(!e.detail.ready||!last)return;
- e.preventDefault();e.detail.reason='Un résultat attend votre lecture · '+last.label+'.';e.detail.mark=last.rid
+ e.preventDefault();e.detail.reason='Un résultat attend votre lecture · '+last.label+'.';e.detail.mark=last.rid;e.detail.montrer=()=>reopen(last)
 });
 const check=id=>$(id).checked;
 const setChoice=(first,second,secondOn)=>{$(first).setAttribute('aria-pressed',String(!secondOn));$(second).setAttribute('aria-pressed',String(secondOn))};
@@ -2173,7 +2173,8 @@ const studioView=(()=>{
    e.preventDefault();e.detail.reason=preview?'Un aperçu attend votre décision.':'Une saisie n’est pas envoyée.';
    // L’empreinte distingue un travail repris après la demande d’un travail resté tel quel.
    e.detail.mark=[page,preview?.closest('.ws-alert,.ad-edit-plan,.ad-group-plan,form')?.textContent,
-    ...fields.map(f=>[f.name,/^(checkbox|radio)$/.test(f.type)?f.checked:f.value].join('='))].join('\n')
+    ...fields.map(f=>[f.name,/^(checkbox|radio)$/.test(f.type)?f.checked:f.value].join('='))].join('\n');
+   e.detail.montrer=()=>window.wxFraicheur.point(preview?.closest('.ws-alert,.ad-edit-plan,.ad-group-plan,form')||preview||fields[0])
   }
   // Ces résultats ne se retrouvent pas en rouvrant la vue. Un relevé prêt attend qu’ils soient lus.
   if(!e.detail.ready)return;
@@ -2181,7 +2182,7 @@ const studioView=(()=>{
   if(fleeting&&(page==='Annuaire'||unseen())){
    e.preventDefault();
    e.detail.reason=unseen()?'Un résultat de l’annuaire attend votre lecture.':'Un résultat ponctuel de l’annuaire est affiché.';
-   e.detail.mark=fleeting
+   e.detail.mark=fleeting;e.detail.montrer=()=>show('Annuaire')
   }
  });
  function current(n){

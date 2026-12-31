@@ -8,6 +8,8 @@ const MODULES: &[&str] = &[
     "tableau",
     "recherche",
     "source",
+    "bulle",
+    "fraicheur",
     "barre",
     "picker",
     "matching",

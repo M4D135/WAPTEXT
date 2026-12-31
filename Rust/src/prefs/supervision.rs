@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 const INVALID: &str =
     "Composition de supervision invalide. Vérifiez les tableaux et les diapositives.";
-const STALE: &str =
+pub(crate) const STALE: &str =
     "La supervision a changé dans une autre fenêtre. Rechargez les tableaux avant d’enregistrer.";
 const CORRUPT: &str = "Supervision mémorisée illisible. Aucun changement enregistré.";
 type Owner<'a> = (&'a str, &'a str);
@@ -213,18 +213,33 @@ pub(crate) fn save_supervision(v: &Value, identity_value: &Value) -> Data {
     let next = &v["supervision"];
     check_supervision(next)?;
     let previous = v.get("previous").ok_or(STALE)?;
-    if master::portable_for_save()? {
-        master::save_supervision(previous, next)?;
+    let saved = if master::portable_for_save()? {
+        master::save_supervision(previous, next)
     } else {
-        let _guard = storage::lock(Entry::Supervision)?;
-        let entries = profiles(storage::read(Entry::Supervision)?.as_deref())?;
-        let text = replace(entries, owner, previous, next)?.to_string();
-        storage::write(Entry::Supervision, &text)?;
-        if storage::read(Entry::Supervision)?.as_ref() != Some(&text) {
-            return Err(REG_ERROR.into());
-        }
+        store(owner, previous, next)
+    };
+    settle(saved, next, || export_supervision(Some(identity_value)))
+}
+
+fn store(owner: Owner<'_>, previous: &Value, next: &Value) -> Result<(), String> {
+    let _guard = storage::lock(Entry::Supervision)?;
+    let entries = profiles(storage::read(Entry::Supervision)?.as_deref())?;
+    let text = replace(entries, owner, previous, next)?.to_string();
+    storage::write(Entry::Supervision, &text)?;
+    if storage::read(Entry::Supervision)?.as_ref() != Some(&text) {
+        return Err(REG_ERROR.into());
     }
-    Ok(json!({"supervision":next}))
+    Ok(())
+}
+
+// Une autre fenêtre a enregistré entre-temps. Rien n’est écrit. Sa version revient avec le
+// refus : la page peut la reprendre ou garder la sienne, sans relire le parc.
+fn settle(saved: Result<(), String>, next: &Value, current: impl FnOnce() -> Data) -> Data {
+    match saved {
+        Ok(()) => Ok(json!({"supervision":next})),
+        Err(e) if e == STALE => Ok(json!({"conflict":true,"supervision":current()?})),
+        Err(e) => Err(e),
+    }
 }
 
 #[cfg(test)]
@@ -237,6 +252,17 @@ mod tests {
             {"id":"w1","metric":"pin-hosts-1","title":"Effectif","section":"Parc","type":"number",
              "size":"normal","filter":"all","limit":6,"threshold":null}
         ],"slides":[{"title":"Activité","items":[{"id":"w1","x":0.1,"y":95,"w":99.9,"h":5}]}]}]})
+    }
+
+    #[test]
+    fn un_conflit_rend_la_version_de_l_autre_fenetre() {
+        let (mine, other) = (document(), json!({"active":"b2","boards":[]}));
+        let kept = settle(Ok(()), &mine, || panic!("rien à relire")).unwrap();
+        assert_eq!(kept, json!({"supervision":mine}));
+        let refused = settle(Err(STALE.into()), &mine, || Ok(other.clone())).unwrap();
+        assert_eq!(refused, json!({"conflict":true,"supervision":other}));
+        // Un support refusé reste un échec. Il n’est pas présenté comme un conflit.
+        assert_eq!(settle(Err(REG_ERROR.into()), &mine, || Ok(Value::Null)).unwrap_err(), REG_ERROR);
     }
 
     #[test]

@@ -115,13 +115,14 @@
   read:()=>{
    const again=()=>page==='Annuaire'&&document.querySelector('#Annuaire [data-studio] button[data-op=refresh]:not(:disabled)');
    return again()?.checkVisibility()?{label:'Relire la fiche',run:()=>again()?.click()}:null
-  }
+  },
+  work:(request,text)=>can('showWork')&&window.wxFraicheur?.blocked(text)?{label:'Voir le travail',run:()=>window.wxFraicheur.reveal(text)}:null
  };
  // Les messages écrits par la page suivent les mêmes familles.
- const families=[['feature',/^Fonction désactivée|désactivée dans la configuration/],['connect',/(?:^|\s)(?:Rec|C)onnectez-vous/],
+ const families=[['work',/^Actualisation automatique reportée\./],['feature',/^Fonction désactivée|désactivée dans la configuration/],['connect',/(?:^|\s)(?:Rec|C)onnectez-vous/],
   ['reload',/Actualisez (?:le parc|le relevé|Postes)/]];
  const family=text=>families.find(([,pattern])=>pattern.test(text))?.[0];
- const step=(name,request)=>name&&Object.hasOwn(steps,name)?steps[name](request):null;
+ const step=(name,request,text)=>name&&Object.hasOwn(steps,name)?steps[name](request,text):null;
 
  const asked=new Map();
  let last=null,shown=null,expired=false,job=null,clock=0;
@@ -154,7 +155,7 @@
   const text=clean(message)||'Prêt.';
   if(kind==='busy')return {text,kind,action:null};
   // Une lecture automatique remet la phrase précédente. Elle retrouve son bouton.
-  if(!last||text!==last.reason)return shown=shown?.text===text?{...shown,kind}:{text,kind,action:step(family(text))};
+  if(!last||text!==last.reason)return shown=shown?.text===text?{...shown,kind}:{text,kind,action:step(family(text),null,text)};
   const {ok,request,effect,decision,next}=last,doubt=effect==='partial'||effect==='uncertain';
   // Annuler est un choix. Laisser passer le délai n’est pas une panne.
   if(decision)return shown={text,kind:decision==='cancelled'?'info':'warn',action:null};

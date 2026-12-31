@@ -93,10 +93,10 @@ impl Snapshot {
         let warning = string(&data["warning"]);
         // Le lecteur WAPT signale une réponse tronquée, y compris si le serveur
         // plafonne silencieusement les lignes. Les UUID communs restent comparables.
-        sample.incomplete = hosts.is_empty()
-            || warning.contains("Réponse partielle")
+        let partial = warning.contains("Réponse partielle")
             || warning.contains("lignes renvoyées.")
             || warning.contains("Périmètre réduit");
+        sample.incomplete = hosts.is_empty() || partial;
         let (mut online, mut offline, mut error, mut upgrade, mut audit) = (0, 0, 0, 0, 0);
         for h in hosts {
             let status = state(&h["status"], false);
@@ -149,8 +149,12 @@ impl Snapshot {
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_millis() as u64;
-        let point = json!({"time":time,"total":hosts.len(),"online":online,"offline":offline,
+        let mut point = json!({"time":time,"total":hosts.len(),"online":online,"offline":offline,
             "error":error,"upgrade":upgrade,"audit":audit});
+        // Une baisse de la courbe peut venir de la lecture, pas du parc.
+        if partial {
+            point["partial"] = json!(true);
+        }
         (sample, point)
     }
     fn absent(&self, key: &str, name: &str) -> bool {
@@ -319,7 +323,11 @@ mod tests {
         let mut partial = json!({"server":"https://serveur.invalid","user":"compte-test","hosts":[{"uuid":"1","name":"A"}],"warning":"Réponse partielle du serveur WAPT (1 ligne reçue)."});
         inv.process(&mut partial);
         assert_eq!(partial["insights"]["changes"], json!([]));
-        assert_eq!(sample(&mut inv, clear)["changes"], json!([]));
+        let point = |d: &Value| d["history"].as_array().unwrap().last().unwrap().clone();
+        assert_eq!(point(&partial["insights"])["partial"], true);
+        let complete = sample(&mut inv, clear);
+        assert_eq!(complete["changes"], json!([]));
+        assert!(point(&complete).get("partial").is_none());
     }
 
     #[test]

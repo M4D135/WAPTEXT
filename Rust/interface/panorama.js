@@ -55,7 +55,10 @@
  retry.id='pa-retry';retry.hidden=true;
  retry.title='La vue est disponible. Réessayer d’enregistrer son affichage dans la configuration.';
  tabs.append(retry);
- window.addEventListener('wxPanelSaved',e=>{retry.hidden=!!e.detail});
+ // Un support en lecture seule garde l’affichage pour la session. L’en-tête le rappelle.
+ const session=on=>{retry.hidden=!on;window.wxFraicheur.work('panorama',on?{text:'L’affichage des graphiques n’est pas enregistré.',show:()=>window.wxFraicheur.point(retry)}:null)};
+ window.addEventListener('wxPanelSaved',e=>session(!e.detail));
+ const age=info=>window.wxFraicheur.note(info),visible=()=>window.wxFormat.plural(rows.length,'poste');
  function select(map,value,label,fn){
   const n=el('select');n.setAttribute('aria-label',label);
   for(const [id,title] of Object.entries(map))n.add(new Option(title,id));n.value=value;n.onchange=()=>fn(n.value);return n
@@ -145,7 +148,7 @@
    const info=el('small','pa-note','Site métier selon le profil d’entreprise. Le site AD brut reste dans Personnaliser.');
    card.append(info)
   }
-  return card
+  card.append(age({scope:visible()}));return card
  }
  function timeline(){
   const titles={error:'En erreur',online:'Joignables',offline:'Hors ligne',upgrade:'À mettre à jour',audit:'Audits en erreur',total:'Postes visibles'};
@@ -155,7 +158,8 @@
   const last=series.at(-1),first=series[0];
   const note=el('div','pa-note','Parc entier à chaque actualisation, avant filtres. Jusqu’à 96 relevés dans cette session.');
   if(last)card.append(nx('pa-top',el('div','pa-reading',fmt(last[metric])+' · '+titles[metric]),el('span','pa-note',dt(last.time))));
-  if(series.length<2){card.append(el('small','','Actualisez le parc pour comparer deux relevés réels.'),note);return card}
+  const read=age({source:'Relevés de la session',scope:'parc entier'});
+  if(series.length<2){card.append(el('small','','Actualisez le parc pour comparer deux relevés réels.'),note,read);return card}
   const width=800,high=Math.max(1,...series.map(p=>p[metric])),points=series.map((p,i)=>[8+i*(width-16)/(series.length-1),126-114*p[metric]/high]);
   const plot=svg('svg',{viewBox:'0 0 800 134',preserveAspectRatio:'none',role:'img','aria-label':titles[metric]+', '+series.length+' relevés'});
   for(let i=0;i<4;i++)plot.append(svg('line',{x1:8,x2:792,y1:12+i*38,y2:12+i*38,stroke:'var(--wx-grid,#dde7f4)','stroke-width':1}));
@@ -168,7 +172,7 @@
   });
   const detail=el('details'),data=el('summary','','Voir les '+series.length+' relevés');detail.append(data);
   for(const p of series)detail.append(el('div','pa-note',new Date(p.time).toLocaleString('fr-FR')+' · '+fmt(p[metric])+' / '+fmt(p.total)));
-  card.append(plot,nx('pa-top',el('span','pa-note',dt(first.time)),summary,el('span','pa-note',dt(last.time))),note,detail);return card
+  card.append(plot,nx('pa-top',el('span','pa-note',dt(first.time)),summary,el('span','pa-note',dt(last.time))),note,detail,read);return card
  }
  function widgets(){
   const info=el('span','pa-note',fmt(rows.length)+' postes · Cochez les catégories pour filtrer les postes. Cliquez sur leur nom pour les ouvrir dans Postes.');
@@ -208,7 +212,7 @@
    b.append(el('span','',name),el('small','',why),el('strong','',fmt(result.length)));
    b.onclick=()=>focus(result,name);container.append(b)
   }
-  block.append(nx('card',nx('pa-top',el('h3','','Points à traiter'),el('span','pa-note','Sur '+fmt(rows.length)+' postes filtrés. Les groupes peuvent se recouper.')),container))
+  block.append(nx('card',nx('pa-top',el('h3','','Points à traiter'),el('span','pa-note','Sur '+fmt(rows.length)+' postes filtrés. Les groupes peuvent se recouper.')),container,age({scope:visible()})))
  }
  function changes(){
   const data=snap.insights||{},items=data.changes||[],title=el('h3','','Depuis la dernière actualisation');
@@ -235,7 +239,7 @@
     tr.append(name,el('td','',labels[x.kind]),detail);body.append(tr)
    }
   }
-  card.append(el('div','pa-note','Comparaison du parc entier par UUID. Un changement de droits peut modifier le périmètre visible.'),nx('pa-top',scope,input,count),out,more);list()
+  card.append(el('div','pa-note','Comparaison du parc entier par UUID. Un changement de droits peut modifier le périmètre visible.'),nx('pa-top',scope,input,count),out,more,age({scope:'parc entier'}));list()
  }
  function draw(){
   block.replaceChildren();tabs.hidden=!snap;block.hidden=!snap||pane==='none';
@@ -248,7 +252,7 @@
   // Jamais choisi : les graphiques s’ouvrent. Une fermeture voulue s’enregistre avec sa liste de graphiques.
   if(p.charts===null){charts=defaults();if(p.pane==='none')pane='charts'}
   else if(Array.isArray(p.charts)&&p.charts.length&&p.charts.every(c=>Object.hasOwn(definitions,c.id)))charts=p.charts.map(c=>({...c}));
-  if(Object.hasOwn(p,'pane')||Object.hasOwn(p,'charts')){retry.hidden=true;editing=false;draw()}
+  if(Object.hasOwn(p,'pane')||Object.hasOwn(p,'charts')){session(false);editing=false;draw()}
  });
  window.addEventListener('wxClear',()=>{snap=null;rows=[];editing=false;draw()});
  window.wxPanorama={definitions,auditError,render(data,selection,threshold){snap=data;rows=selection;days=threshold;draw()}};

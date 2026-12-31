@@ -257,14 +257,7 @@ mod tests {
                     json!({"http_status":status,"content":{"success":false,"msg":"PRIVE","result":empty()}}),
                 )
             };
-            let err = load(
-                &mut Reader {
-                    get: &mut get,
-                    warnings: vec![],
-                },
-                "H",
-            )
-            .unwrap_err();
+            let err = load(&mut Reader::new(&mut get), "H").unwrap_err();
             assert!(!err.contains("PRIVE"));
             if status == 401 {
                 assert_eq!(err, EXPIRED);

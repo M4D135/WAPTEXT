@@ -32,6 +32,8 @@
  '#dashboard .card{padding:14px 16px;gap:12px}',
  '#dashboard .db-banner.between{padding:6px 12px;gap:8px}',
  '#dashboard .db-banner .small{overflow-wrap:anywhere}',
+ '#dashboard .db-headline{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px}#dashboard .db-headline h2{margin:0}',
+ '#dashboard .db-declared{margin:0;font-size:12.5px;line-height:1.45;color:var(--muted)}#dashboard .db-declared b{color:var(--ink2)}',
  '#dashboard .db-refresh{color:#123c59;background:#c9faef;border-color:#a6f7e1;flex:none}',
  '#dashboard .db-refresh:hover{background:#a7f5e1}',
  '#dashboard .db-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}',
@@ -156,7 +158,8 @@
   api.hosts(data=>{if(data&&data!==snapshot)load(data)},true)
  });
  refresh.id='dash-refresh';
- const banner=box('between db-banner',box('title-row fill',box('icon-box',ico('fleet')),box('fill',node('h2','','Inventaire WAPT'),sub)),refresh);
+ const banner=box('between db-banner',box('title-row fill',box('icon-box',ico('fleet')),
+  box('fill',box('db-headline',node('h2','','Inventaire WAPT'),window.wxFraicheur.badge('dashFresh')),sub)),refresh);
  const warning=node('div','note warning');warning.hidden=true;
  const grid=label(attr(box('db-grid'),'role','group'),'Indicateurs de tout le parc'),panels=new Map();
  const percentFormat=new Intl.NumberFormat('fr-FR',{style:'percent',maximumFractionDigits:1});
@@ -180,6 +183,8 @@
   n.append(heading,value,share,attr(box('db-meter',bar),'aria-hidden',true));
   grid.append(n);panels.set(key,{n,value,caption,bar,share,hint})
  }
+ // Le serveur compte parfois des postes que ce compte ne voit pas. L’écart se lit sous les totaux.
+ const declared=node('p','db-declared');declared.id='dashDeclared';declared.hidden=true;
  const bands=box('db-bands'),keys=box('db-version-keys'),versionCount=node('strong');
  const versions=node('details','db-versions'),versionSummary=node('summary');
  versionSummary.append(ico('right'),versionCount,bands);versions.append(versionSummary,keys);
@@ -231,7 +236,7 @@
  const explorer=box('card db-explorer',groupBar,filters,views,create,actions,foot,empty);
  // Sans relevé, le bouton du bandeau passe dans la carte. Un seul bouton par geste.
  const absent=box('card',window.wxVide.absent('Chargez le parc pour afficher ses indicateurs, ses graphiques et son inventaire.',refresh,window.wxVide.demo()));
- root.append(css,banner,warning,absent,grid,tools,explorer);
+ root.append(css,banner,warning,absent,grid,declared,tools,explorer);
  let snapshot=null,rows=[],filtered=[],saved=[],pendingViews=null;
  let groupFilter=null,siteCount=0;
  const missing='—';
@@ -330,7 +335,10 @@
   dropGroups(true);
   snapshot=data;rows=data.hosts.filter(h=>h&&typeof h==='object').map(normalize);
   const stamp=clean(data.stamp);
-  sub.textContent=[clean(data.server),clean(data.user),stamp&&'Actualisé le '+stamp].filter(Boolean).join(' · ')||'Données du serveur WAPT';
+  sub.textContent=[num(rows.length)+(rows.length>1?' postes':' poste'),stamp&&'lu le '+stamp.replace(' ',' à '),data.revision&&'relevé n° '+data.revision,
+   clean(data.server),clean(data.user)].filter(Boolean).join(' · ');
+  const counted=window.wxFraicheur.declared();
+  declared.hidden=!counted?.gap;declared.replaceChildren(node('b','','Postes gérés déclarés'),' · '+(counted?.text||''));
   refresh.lastElementChild.textContent='Actualiser';banner.append(refresh);absent.hidden=true;
   wxUuid.banner(warning,data,'dashboard');
   grid.hidden=explorer.hidden=tools.hidden=false;versions.hidden=legend.hidden=!rows.length;
@@ -357,7 +365,7 @@
   sub.textContent='Accédez aux postes visibles avec votre compte WAPT.';
   refresh.lastElementChild.textContent='Charger le parc';absent.querySelector('.actions').prepend(refresh);absent.hidden=false;
   warning.textContent=count.textContent=foot.textContent=versionCount.textContent='';
-  warning.hidden=grid.hidden=tools.hidden=versions.hidden=explorer.hidden=true;versions.open=false;
+  warning.hidden=grid.hidden=declared.hidden=tools.hidden=versions.hidden=explorer.hidden=true;versions.open=false;
   bands.replaceChildren();keys.replaceChildren();
   distribution(0,0,0);
   count.dataset.count='0';
@@ -425,7 +433,8 @@
   if(first)run({days:previous.days});else filter()
  }
  function reset(){dropGroups(true);run({days:validDays(days.value)})}
- function closeSave(){create.hidden=true;newTitle.value='';saveError.textContent=''}
+ function closeSave(){create.hidden=true;newTitle.value='';saveError.textContent='';typed()}
+ const typed=()=>window.wxFraicheur.work('filter',newTitle.value.trim()&&!create.hidden?{text:'Le filtre « '+clean(newTitle.value)+' » n’est pas enregistré.',show:()=>window.wxFraicheur.point(newTitle)}:null);
  function showViews(){
   views.replaceChildren();views.hidden=!saved.length;
   for(const item of saved){
@@ -556,7 +565,7 @@
   if(e.key==='Escape')closeSave();
   if(e.key==='Enter'){e.preventDefault();save()}
  };
- query.oninput=filter;
+ newTitle.oninput=typed;query.oninput=filter;
  for(const control of [site,version,status,scope])control.onchange=filter;
  days.onchange=()=>{days.value=String(validDays(days.value));filter()};
  days.onkeydown=e=>{if(e.key==='Enter')days.blur()};
@@ -564,7 +573,8 @@
  window.addEventListener('wxAutoRefresh',e=>{
   if(!groupFilter||groupFilter.expired)return;
   e.preventDefault();e.detail.reason='Un groupe est coché dans les graphiques.';
-  e.detail.mark=groupFilter.label+' '+groupFilter.included.size
+  e.detail.mark=groupFilter.label+' '+groupFilter.included.size;
+  e.detail.montrer=()=>window.wxFraicheur.point(groupBar)
  });
  // wxPage précède la mise à jour des attributs hidden. Attendre la fin
  // du changement de vue pour présenter une seule fois le nouveau relevé.
