@@ -241,6 +241,7 @@ impl Session {
     /// l’avancement de la campagne restent lisibles.
     pub(crate) fn cancel_plans(&mut self) {
         self.pending = None;
+        self.purge = None;
         self.permissions.cancel();
         self.imaging.cancel();
     }
@@ -1400,8 +1401,15 @@ mod tests {
         assert!(ask(&mut s, &ids).unwrap_err().contains("Relisez d’abord"));
         assert!(ask(&mut s, &json!({"op":"SendsPurgeConfirm"})).is_err());
         crate::clock::avancer(Duration::from_secs(8 * 24 * 3600));
-        let purge = ask(&mut s, &ids).unwrap();
-        let accord = json!({"op":"SendsPurgeConfirm","token":purge["token"],"answer":purge["question"]});
+        let accord = |s: &mut Session| {
+            let purge = ask(s, &ids).unwrap();
+            json!({"op":"SendsPurgeConfirm","token":purge["token"],"answer":purge["question"]})
+        };
+        // Masquer l’écran ou passer en lecture seule abandonne aussi ce retrait.
+        let dropped = accord(&mut s);
+        s.cancel_plans();
+        assert_eq!(ask(&mut s, &dropped).unwrap_err(), "Choisissez d’abord les reçus à retirer.");
+        let accord = accord(&mut s);
         s.sends_off = true;
         for request in [&ids, &accord, &json!({"op":"SendsRead"})] {
             assert_eq!(ask(&mut s, request).unwrap_err(), "Fonction désactivée dans la configuration.");

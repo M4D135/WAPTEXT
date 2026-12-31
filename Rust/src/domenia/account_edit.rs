@@ -534,13 +534,14 @@ impl State {
                 return;
             }
             let op = field(&d.request, "operation");
-            let Ok(question) = edits::question(&d.request) else {
+            let (Ok(question), Ok(rows)) = (edits::question(&d.request), changes::account(&d.request)) else {
                 return;
             };
             let _ = write!(
                 out,
-                r#"<section class="card ad-edit-plan ad-{op}"><h2>Vérifier avant confirmation</h2><p>{}</p><small>La confirmation expire après deux minutes. Aucune écriture à ce stade.</small><div class="actions"><button class="outline" data-op="cancelEditPlan">Annuler</button><button class="danger{}" data-op="{op}">Confirmer…</button></div></section>"#,
+                r#"<section class="card ad-edit-plan ad-{op}"><h2>Vérifier avant confirmation</h2><p>{}</p>{}<small>La confirmation expire après deux minutes. Aucune écriture à ce stade.</small><div class="actions"><button class="outline" data-op="cancelEditPlan">Annuler</button><button class="danger{}" data-op="{op}">Confirmer…</button></div></section>"#,
                 e(&question),
+                changes::table(&rows),
                 if self.technical_plan() {
                     " ad-technical-edit"
                 } else {

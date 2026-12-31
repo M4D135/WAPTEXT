@@ -9,6 +9,24 @@ Les mentions « Disponible » et « Partiel » décrivent le périmètre du logi
 La validation sur votre domaine, avec les droits du compte utilisé, reste
 nécessaire avant une mise en production.
 
+TRAVAIL DANS LA CONSOLE
+
+Lectures en tâche de fond                                        | Disponible
+  La fenêtre reste utilisable pendant une lecture du parc, d’un poste
+  ou de l’annuaire. Chaque lecture a son bouton d’arrêt. Les écritures
+  restent seules, une par une, et sont relues.
+
+Lecture seule et masquage                                        | Disponible
+  Un bouton en haut coupe toutes les écritures, y compris par la console
+  de commandes et les raccourcis. Le masquage cache l’écran à la main ou
+  après un délai. Ce n’est pas un verrou. Windows garde la main sur la
+  session ouverte.
+
+Reçus et journal des envois                                      | Disponible
+  Chaque envoi direct laisse un reçu chiffré dans le profil Windows. Après
+  une coupure, WAPTEXT relit l’état sans renvoyer la demande. Le journal
+  garde ce qui a été préparé, confirmé, annulé ou refusé.
+
 RÉGLAGES ET DONNÉES TRANSFÉRABLES
 
 Détection de l’organisation                                     | Disponible

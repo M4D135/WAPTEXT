@@ -133,7 +133,7 @@ function bridge(views){
   await edit.locator('[name=value]').fill('Nouvelle');
   const prepare={op:'prepareDirectoryEdit',field:'extensionAttribute3',value:'Nouvelle'};
   await command(prepare,()=>action('prepareDirectoryEdit').click());
-  assert.match(await app.locator('.ad-edit-plan p').textContent(),/Avant · Test opale\nAprès · Nouvelle/);
+  assert.deepEqual(await app.locator('.ad-edit-plan .wx-changes tbody td').allTextContents(),['Test opale','Nouvelle']);
   assert(await action('cancelEditPlan').evaluate(n=>n===document.activeElement));
 
   // L’interrupteur technique ferme aussi un aperçu déjà prêt.

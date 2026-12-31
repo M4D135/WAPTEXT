@@ -497,6 +497,17 @@ mod tests {
         assert!(!valid_time("2026-02-31T12:00:00+02:00"));
         assert!(!valid_time("2026-01-31T12:00:00+99:99"));
     }
+    /// Un programme lancé au même moment par un autre essai hérite un instant du
+    /// journal ouvert et de son verrou. L’ajout refusé n’a rien écrit : il se refait.
+    fn add(base: &Path, text: &str, limit: u64) {
+        for _ in 0..200 {
+            if append(base, text, limit).is_ok() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        append(base, text, limit).unwrap()
+    }
     #[test]
     fn rotation_and_export() {
         let base = scratch();
@@ -506,7 +517,7 @@ mod tests {
         let raw = line(DATE, "init", "start", 0, None).unwrap();
         let cap = (MAGIC.len() + raw.len() + 4) as u64;
         for i in 0..3 {
-            append(&base, &line(DATE, "init", "start", i, None).unwrap(), cap).unwrap()
+            add(&base, &line(DATE, "init", "start", i, None).unwrap(), cap)
         }
         let text = recent(&dir).unwrap();
         assert_eq!(text.lines().count(), 2);
@@ -520,7 +531,7 @@ mod tests {
         drop(f);
         assert_eq!(recent(&dir).unwrap(), text);
         for n in 0..520 {
-            append(&base, &line(DATE, "hosts", "ok", n, None).unwrap(), LIMIT).unwrap()
+            add(&base, &line(DATE, "hosts", "ok", n, None).unwrap(), LIMIT)
         }
         let now = OffsetDateTime::now_utc();
         let first = copy_text(&dir, now).unwrap();

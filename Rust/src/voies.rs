@@ -118,14 +118,11 @@ mod tests {
                 "annuaire":{"actions":["RefreshAdMetrics"],"confirmations":CONFIRMATIONS,"fichiers":FICHIERS}})
         );
     }
-    /// La page embarque sa propre copie des listes, comparée ici mot à mot. Une page
-    /// qui ne classe pas ses demandes laisse Rust décider seul.
+    /// La page embarque sa propre copie des listes, comparée ici mot à mot.
     #[test]
     fn la_page_range_ses_demandes_comme_rust() {
         let page = include_str!("../interface/index.html");
-        if !page.contains("function laneOf(") {
-            return;
-        }
+        assert!(page.contains("function laneOf("));
         let apres = |texte: &'static str, debut: &str, fin: char| {
             let (_, suite) = texte.split_once(debut).unwrap_or_else(|| panic!("{debut} absent"));
             suite.split_once(fin).expect("fin de liste").0

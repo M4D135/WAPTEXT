@@ -4,6 +4,39 @@
 
 [Reprendre dans Claude Code](../RELAIS-CLAUDE-CODE.md) avec le contexte, les limites et les commandes de recette.
 
+## Vérifier la 3.5-25
+
+La console ne se fige plus pendant une lecture. Le [guide de la console](CONSOLE.md) décrit ce que voit le technicien. Avant toute modification, connaître ces quatre points d’entrée.
+
+- **Voies de lecture.** `Rust/src/controller/moteur.rs` range chaque demande numérotée. Trois lectures WAPT, quatre lectures de poste et une lecture d’annuaire avancent ensemble. Écritures, connexion, réglages et boîtes de fichiers restent exclusifs. Les listes fermées sont dans `Rust/src/voies.rs`, `Rust/interface/voies.json` et `const lanes` de `index.html`. Une nouvelle lecture s’ajoute aux trois endroits. Une nouvelle écriture d’annuaire entre dans `CONFIRMATIONS`, sinon elle est refusée.
+- **Lecture seule.** `Rust/src/garde.rs` tient la liste de ce qui reste permis. Toute action, opération ou commande absente est refusée, y compris en tâche de fond. `garde.js` porte les mêmes refus et `Rust/src/garde/tests.rs` compare les deux.
+- **Confirmation.** `Rust/src/effects.rs` écrit ce qui va se passer, ce qui ne se fera pas et l’état réel de l’envoi. Une nouvelle écriture y déclare son texte et appelle `effects::sending()` juste avant de partir. Sans texte, la confirmation est refusée. Une lecture ne l’appelle jamais.
+- **Interrupteurs.** Chaque fonction a sa case dans `features.js` et son refus dans Rust avec `Controller::off`. Le nombre de cases se lit dans `wxFeatures.size`, il n’est écrit nulle part ailleurs.
+
+| Comportement à conserver | Test |
+| --- | --- |
+| Une recherche d’annuaire avance pendant la lecture du parc. La quatrième lecture WAPT attend et le dit. | `controller::moteur::tests` |
+| Un résultat arrivé après une déconnexion ou un changement de compte est jeté | `un_resultat_apres_la_deconnexion_est_jete`, `test-lectures.js` |
+| Un relevé prêt n’est affiché qu’au moment où il ne gêne ni une saisie ni une confirmation. L’ancienne révision vaut jusque-là. | `un_releve_pret_ne_change_rien_avant_d_etre_affiche`, `test-lectures.js` |
+| Une panne pendant une lecture rend la console utilisable. Pendant une écriture, WAPTEXT s’arrête. | `une_panique_`, `seule_une_lecture_peut_echouer_sans_arreter_waptext` |
+| La barre et la cloche ne montrent aucun secret et se vident à la déconnexion | `test-barre.js` |
+| Masquer la fenêtre passe devant tout, annule la question ouverte et efface les valeurs relues, même arrivées pendant le masquage | `test-masque.js`, `directory::banc::recette::garde` |
+| La confirmation expire à la même heure dans la page et dans Rust. « Rien n’a été envoyé » vient toujours de Rust. | `effects::tests`, `directory::banc::recette::pannes`, `test-confirmations.js` |
+| Le reçu d’un envoi est écrit avant la première demande. Après une coupure, les mêmes postes attendent une relecture. | `admin::direct::tests`, `test-recus.js` |
+| Le journal garde un accord avant l’opération. Un arrêt brutal laisse « Fin inconnue ». Aucun nom n’est exporté. | `studio::book::journal`, `test-journal.js` |
+| Le test de lecture d’un serveur n’envoie ni compte, ni cookie, ni enregistrement | `http::cause_tests`, `admin::opening_tests`, `test-connexion-etapes.js` |
+| Un écran vide donne sa cause et un geste. Un zéro n’est jamais confondu avec une donnée absente. | `test-ecrans-vides.js` |
+| Un bouton grisé explique pourquoi, à la souris et au clavier | `test-boutons-grises.js` |
+
+À qualifier sur un PC de recette, car seuls les types Windows sont vérifiés ailleurs.
+
+- Fermeture réelle pendant plusieurs lectures, puis arrêt brutal pendant un envoi. Au redémarrage, le bandeau doit proposer la relecture.
+- Deux fenêtres WAPTEXT ouvertes ensemble. Le masquage de l’une ne protège pas l’autre.
+- Icône de la barre des tâches, Ctrl Maj M, Narrateur, presse-papiers et échelles de 125 % et 150 %.
+- Trois lectures simultanées avec la même session sur un serveur WAPT de recette, en 2.6.1 puis en 2.7.
+
+**Revenir à la 3.5-24.** Désactiver d’abord la lecture seule et le délai de masquage. La 3.5-24 refuse un fichier portable qui contient ces deux réglages.
+
 ## Vérifier la 3.5-24
 
 - Rejouer les onze contrôles AD avec `cargo test --locked directory::banc::recette` puis `node Tests/test-recette-ad.js`. Le [guide de l’annuaire](ANNUAIRE.md#rejouer-les-onze-contrôles-sur-un-annuaire-fictif) donne les variables et ce que chaque parcours prouve.

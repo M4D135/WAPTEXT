@@ -85,13 +85,17 @@ impl OptionFlag {
         })
     }
     /// Passage affiché avant toute confirmation, sans valeur numérique.
-    pub(crate) fn transition(&self) -> String {
+    fn passage(&self) -> (&'static str, &'static str, &'static str) {
         let (from, to) = if self.protective() {
             ("Non", "Oui")
         } else {
             ("Oui", "Non")
         };
-        format!("{} · {from} → {to}", self.title)
+        (self.title, from, to)
+    }
+    pub(crate) fn transition(&self) -> String {
+        let (title, from, to) = self.passage();
+        format!("{title} · {from} → {to}")
     }
 }
 
@@ -112,6 +116,9 @@ pub(super) fn labels(keys: &str) -> Result<Vec<&'static str>> {
         .iter()
         .map(|option| Ok(option.correction?.1))
         .collect()
+}
+pub(super) fn passages(keys: &str) -> Result<Vec<(&'static str, &'static str, &'static str)>> {
+    Ok(selected(keys)?.iter().map(|option| option.passage()).collect())
 }
 pub(super) fn describe(keys: &str) -> Result<(&'static str, String)> {
     let choices = selected(keys)?;

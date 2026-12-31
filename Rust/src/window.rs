@@ -3,7 +3,7 @@
 use std::{
     cell::{Cell, RefCell},
     path::{Path, PathBuf},
-    sync::mpsc::{self, Receiver, SyncSender, TryRecvError},
+    sync::mpsc::{self, Receiver, Sender, SyncSender, TryRecvError},
     time::{Duration, Instant},
 };
 
@@ -240,7 +240,7 @@ fn trusted(view: &ICoreWebView2) -> bool {
 fn configure(
     web: &Path,
     controller: &ICoreWebView2Controller,
-    incoming: SyncSender<String>,
+    incoming: Sender<String>,
 ) -> WinResult<ICoreWebView2> {
     unsafe {
         controller
@@ -354,7 +354,7 @@ fn configure(
                         let json = read_string(|p| event.WebMessageAsJson(p))?;
                         // Un message texte ne peut pas imiter le signal de fermeture natif.
                         if json.trim_start().starts_with('{') {
-                            let _ = incoming.try_send(json);
+                            let _ = incoming.send(json);
                         }
                     }
                 }
@@ -399,7 +399,8 @@ pub fn run(
     OWNER.store(hwnd.0 as isize, std::sync::atomic::Ordering::Release);
     let started = Instant::now();
     let ready = start(hwnd, &profile).map_err(runtime_error)?;
-    let (incoming, requests) = mpsc::sync_channel(24);
+    // Aucune demande n’est perdue : le reste attend le passage suivant.
+    let (incoming, requests) = mpsc::channel();
     let mut core = None;
     let mut initialized = false;
     let mut closing = false;

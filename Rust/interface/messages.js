@@ -189,9 +189,18 @@
   if(job){job.asks=false;job.since=performance.now();tick()}
  }
 
- // Confirmation native : deux listes et un délai, tous écrits par Rust.
+ // Confirmation native : avant et après, compte utilisé, deux listes et un délai, tous écrits par Rust.
  function facts(data){
-  const blocks=[];
+  const blocks=[],rows=(Array.isArray(data?.changes)?data.changes:[]).filter(r=>['label','before','after'].every(k=>clean(r?.[k])));
+  if(rows.length){
+   const table=el('table','wx-changes'),head=el('tr'),body=el('tbody'),top=el('thead');
+   const cell=(tag,text,scope)=>{const node=el(tag,'',text);if(scope)node.scope=scope;return node};
+   head.append(...['Élément','Avant','Après'].map(text=>cell('th',text,'col')));top.append(head);
+   body.append(...rows.map(r=>{const line=el('tr');line.append(cell('th',r.label,'row'),cell('td',r.before),cell('td',r.after));return line}));
+   table.append(top,body);
+   const frame=el('div','ws-scroll');frame.append(table);blocks.push(frame)
+  }
+  if(clean(data?.operator))blocks.push(el('p','wx-who','Compte utilisé · '+clean(data.operator)));
   for(const [title,list,name] of [['Ce qui va se passer',lines(data?.effects),'does'],['Ce qui ne se fera pas',lines(data?.untouched),'spares']]){
    if(!list.length)continue;
    const items=el('ul'),block=el('div','wx-fact');
@@ -514,6 +523,11 @@
  .wx-fact[data-fact=spares]{border-left-color:var(--wx-axis)}
  .wx-fact h3{font-size:13px}
  .wx-fact ul{margin:5px 0 0;padding-left:17px;display:grid;gap:3px;font-size:13px;line-height:1.45;color:var(--ink)}
+ .wx-changes{width:100%;font-size:13px}
+ .wx-changes :is(th,td){vertical-align:top;text-align:left;white-space:pre-line;overflow-wrap:anywhere}
+ .wx-changes tbody th{font-weight:600}
+ .wx-changes td:last-child{font-weight:650}
+ .wx-who{margin:0;font-size:12.5px;color:var(--secondary)}
  .wx-delay{font-variant-numeric:tabular-nums;margin-right:auto;align-self:center}
  /* Dans une petite fenêtre, la question défile. Le délai et les boutons restent sous les yeux, sans cacher le champ actif. */
  dialog:has(.wx-delay) :is(input,summary){scroll-margin-bottom:64px}

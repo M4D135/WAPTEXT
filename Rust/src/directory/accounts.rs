@@ -244,6 +244,12 @@ fn restore(row: &Value) -> Result<Credential> {
 fn restore(_: &Value) -> Result<Credential> {
     Err(WINDOWS.into())
 }
+#[cfg(any(windows, test))]
+use system::windows_user as session_user;
+#[cfg(not(any(windows, test)))]
+fn session_user() -> String {
+    String::new()
+}
 impl Directory {
     // Les restrictions du carnet concernent la résolution des profils.
     // Elles ne changent ni l'identité ni les privilèges du processus local.
@@ -281,6 +287,21 @@ impl Directory {
             .find(|r| Scope::Directory.matches(r))
             .map(|r| field(r, "id"))
             .unwrap_or(&self.active)
+    }
+    /// Compte qui fera l’écriture, affiché avant l’accord. Son mot de passe n’est
+    /// pas lu. Vide si cet usage est bloqué : l’envoi sera refusé.
+    pub(crate) fn operator(&self) -> String {
+        if self.bindings.unreadable {
+            return String::new();
+        }
+        if let Some(row) = self.bindings.profiles.iter().find(|r| Scope::Directory.matches(r)) {
+            return format!("{} · profil « {} »", field(row, "user"), field(row, "label"));
+        }
+        match &self.account {
+            _ if self.bindings.default_blocked => String::new(),
+            Some(c) => format!("{} · compte commun", c.user),
+            None => format!("{} · session Windows", session_user()),
+        }
     }
     pub(super) fn with_account<T>(
         &self,

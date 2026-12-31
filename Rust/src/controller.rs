@@ -1,6 +1,6 @@
 //! Contrôleur du poste technicien. Les commandes et les confirmations restent
 //! dans le même thread. Seules les mises à jour d'interface traversent le canal.
-use crate::{admin, diagnostics, directory, effects, ops, prefs, string, Launch};
+use crate::{admin, diagnostics, directory, domenia::changes, effects, ops, prefs, string, Launch};
 use serde_json::{json, Value};
 use std::path::Path;
 use std::sync::{
@@ -527,6 +527,8 @@ impl<'a> Controller<'a> {
                 &mut result,
                 p.left(self.studio.directory.plan_left(string(&request["operation"]))),
             );
+            result["changes"] = json!(changes::account(&request)?);
+            result["operator"] = json!(self.directory.operator());
             p.recovery = Some(request);
             self.pending = Some(p);
             return Ok(Some(result));
@@ -558,6 +560,10 @@ impl<'a> Controller<'a> {
             .filter(|_| matches!(action.as_str(), "Move" | "Rename"));
         effects::host(v, plan.is_some_and(|(_, movement)| movement))?
             .join(&mut result, p.left(plan.map(|(left, _)| left)));
+        if let Some(proposed) = plan.and(self.directory.proposed()) {
+            result["changes"] = json!(changes::machine(string(&v["target"]), &proposed)?);
+            result["operator"] = json!(self.directory.operator());
+        }
         self.pending = Some(p);
         Ok(Some(result))
     }

@@ -87,6 +87,12 @@ Commence par rechercher les identifiants d’opération dans le code et les test
 | Question | Où suivre le parcours |
 | --- | --- |
 | Qui valide la demande, conserve l’état et demande une confirmation ? | [Contrôleur](Rust/src/controller.rs), [studio](Rust/src/studio.rs), [messages de la WebView](Rust/interface/index.html), [fenêtre](Rust/src/window.rs) |
+| Qui décide qu’une lecture avance pendant une autre ? | [Moteur des voies](Rust/src/controller/moteur.rs), [listes fermées](Rust/src/voies.rs), [relevé en deux temps](Rust/interface/source.js), [barre d’état](Rust/interface/barre.js) |
+| Qui refuse une écriture en lecture seule ? | [Garde native](Rust/src/garde.rs), [balayage de toutes les opérations](Rust/src/garde/tests.rs), [garde de la page](Rust/interface/garde.js) |
+| D’où viennent les textes d’une confirmation, le tableau avant et après et l’état réel d’un envoi ? | [Effets](Rust/src/effects.rs), [valeurs avant et après](Rust/src/domenia/changes.rs), [messages](Rust/interface/messages.js) |
+| Comment retrouver un envoi direct après une coupure ? | [Reçus](Rust/src/admin/direct.rs), [journal daté](Rust/src/studio/book/journal.rs), [vue](Rust/interface/recus.js) |
+| Où ajouter un geste au clic droit ou un panneau sur un poste ? | [Registre des gestes](Rust/interface/gestes.js), [menu](Rust/interface/actions.js), [panneau commun](Rust/interface/panneau.js) |
+| Où garder une donnée chiffrée dans le profil Windows ? | [Coffre local](Rust/src/coffre.rs) |
 | Comment la console parle-t-elle au serveur ? | [HTTP](Rust/src/http.rs), [SSO](Rust/src/http/sso.rs), [tests SSO](Rust/src/http/sso_tests.rs), [requêtes](Rust/src/queries.rs), [transport](Rust/src/transport.rs) |
 | Comment reproduire un filtre et conserver une sélection ? | [Sélection](Rust/src/selection.rs), [postes](Rust/interface/postes.js), [qualité des identités](Rust/interface/qualite.js), [tableau de bord](Rust/interface/dashboard.js) |
 | Où se trouvent les décisions de déploiement ? | [Déploiement](Rust/src/deploy.rs), [vagues](Rust/src/waves.rs), [campagnes](Rust/src/rollout.rs), [dépannage](Rust/src/repair.rs), [opérations](Rust/src/ops.rs), [suivi visuel](Rust/interface/tracking.js) |
@@ -109,6 +115,12 @@ Le Rust natif doit détenir les décisions métier, les droits et les contrôles
 - L’archive contient `WAPTEXT.exe`, `waptext-cli.exe`, `Config/WAPTEXT-Config.exe` et leurs ressources. Extraire le dossier entier sur disque local accessible en écriture. Le marqueur `WAPTEXT.portable` active la configuration locale. Le fichier privé `WAPTEXT-Master.json` est à côté de l’exécutable principal. Une modification validée s’y enregistre directement, sans export répété. Le chapitre 14 du cahier initial décrit une ancienne portée de ce fichier.
 - En cas de partage, lecteur réseau mappé, lien, jonction ou fichier refusé, préserver le fichier et le profil. Le panneau consulté doit rester utilisable en session. Expliquer comment repartir d’une copie locale. Tester ouverture, annulation, réouverture, export vers un autre dossier, présence et relecture réelle du fichier, puis redémarrage à froid.
 - Dans le préparateur, couvrir les sélections successives, l’annulation du second fichier, les conflits, l’export JSON et l’export ZIP de configuration, la vérification de la destination et la commande ouvrant le dossier. L’archive privée de configuration et la distribution publique sont deux objets distincts.
+
+### Lectures, coupures et envois
+
+- Une lecture en échec, arrêtée ou périmée ne vide aucun écran et ne ferme pas la session. Son résultat rejoint la vue qui l’a demandée et le poste demandé, jamais la vue affichée. Tester deux lectures croisées, un changement de cible en route et un arrêt pendant l’attente.
+- Une écriture reste seule. Elle ne part jamais d’une lecture en tâche de fond. Après une coupure, relire l’état et ne rien renvoyer.
+- Toute nouvelle opération se déclare dans les listes fermées des voies, de la garde, des effets, de la route et des fonctions. Les essais comparent ces listes entre Rust et la page. [Marche à suivre](docs/REPRISE.md#vérifier-la-35-25).
 
 ### Lieux, inventaire et carte
 

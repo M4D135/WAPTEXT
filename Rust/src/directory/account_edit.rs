@@ -176,6 +176,11 @@ pub(crate) fn corrections(keys: &str) -> Result<Vec<&'static str>> {
     options::labels(keys)
 }
 
+/// Les mêmes corrections sous la forme option, avant, après.
+pub(crate) fn passages(keys: &str) -> Result<Vec<(&'static str, &'static str, &'static str)>> {
+    options::passages(keys)
+}
+
 // Le lecteur natif ne transmet que le code. La fiche et les refus d’écriture
 // partagent ces textes, sans jamais recopier une réponse du schéma.
 pub(crate) const REFUSALS: &[(&str, &str)] = &[
@@ -333,7 +338,7 @@ pub(super) fn unit_name(name: &str) -> bool {
         && name.chars().any(char::is_alphanumeric)
         && !name.contains(['=', '\\'])
 }
-pub(super) fn unit_dn(name: &str, parent: &str) -> String {
+pub(crate) fn unit_dn(name: &str, parent: &str) -> String {
     let mut dn = String::from("OU=");
     for c in name.chars() {
         if matches!(c, ',' | '+' | ';' | '<' | '>' | '"') {
@@ -425,7 +430,7 @@ pub(crate) fn expiry(day: &str, now: OffsetDateTime) -> Result<String> {
     Ok(((until.unix_timestamp() + 11_644_473_600) * 10_000_000).to_string())
 }
 
-fn display_expiry(value: &str) -> Result<String> {
+pub(crate) fn display_expiry(value: &str) -> Result<String> {
     match value {
         "0" | "9223372036854775807" => Ok("Sans échéance".into()),
         _ => filetime(value).map(display_utc).ok_or_else(|| STALE.into()),
@@ -859,9 +864,9 @@ pub(crate) fn question(req: &Value) -> Result<String> {
         "userAccountControl" if p.normalizing=>"Exemption d’expiration active → retrait de cette seule exemption. La stratégie du domaine s’appliquera. Si le mot de passe est ancien, le changement peut être exigé immédiatement et des accès interrompus. Vérifiez la disponibilité de l’utilisateur.".into(),
         "userAccountControl"=>"Compte actif → désactivé. Les nouvelles connexions peuvent être bloquées et les services interrompus. Les sessions existantes peuvent rester ouvertes.".into(),
         "pwdLastSet"=>"Le changement de mot de passe sera obligatoire à la prochaine connexion. Vérifiez que l’utilisateur peut le changer. Les accès distants et services peuvent être bloqués.".into(),
-        "accountExpires"=>format!("Avant · {}\nAprès · {}\nUne échéance repoussée ou retirée peut rendre l’accès à un compte expiré.",display_expiry(p.before())?,display_expiry(&next)?),
-        attr if technical(attr).is_some()=>format!("Avant · {}\nAprès · {}\nVérifiez les synchronisations et les règles qui utilisent cet attribut. Une seule valeur sera modifiée.", if p.before().is_empty() {"Aucune valeur visible"} else {p.before()}, if p.clear {"Champ effacé"} else {&next}),
-        _=>format!("Avant · {}\nAprès · {}\nSeul ce champ sera modifié.",if p.before().is_empty(){"Aucune valeur visible"}else{p.before()},if p.clear{"Champ effacé"}else{&next}),
+        "accountExpires"=>"Une échéance repoussée ou retirée peut rendre l’accès à un compte expiré.".into(),
+        attr if technical(attr).is_some()=>"Vérifiez les synchronisations et les règles qui utilisent cet attribut. Une seule valeur sera modifiée.".into(),
+        _=>"Seul ce champ sera modifié.".into(),
     };
     Ok(format!(
         "{} · {} ({})\n{}\n\n{diff}",
@@ -999,6 +1004,12 @@ mod tests {
          "field":key,"value":value,"clear":false})
     }
 
+    /// Valeur annoncée après l’écriture, pour une demande que la question accepte.
+    fn proposed(req: &Value) -> String {
+        question(req).unwrap();
+        let rows = crate::domenia::changes::account(req).unwrap();
+        rows.last().unwrap()["after"].as_str().unwrap().to_owned()
+    }
     #[test]
     fn technical_attributes_are_exact_user_only_and_excluded_from_bulk_reads() {
         assert_eq!(TECHNICAL.len(), 18);
@@ -1026,7 +1037,7 @@ mod tests {
             }
             let mut clear = change("directoryEdit", name, "Essai", "");
             clear["clear"] = json!(true);
-            assert!(question(&clear).unwrap().contains("effacé"));
+            assert_eq!(proposed(&clear), "Champ effacé");
             clear["snapshot"]["before"] = json!(["a", "b"]);
             assert!(question(&clear).is_err());
         }
@@ -1345,7 +1356,7 @@ mod tests {
         req["snapshot"]["before"] = json!("01 02 03 04 05");
         assert!(question(&req).is_err());
         req["clear"] = json!(true);
-        assert!(question(&req).unwrap().contains("effacé"));
+        assert_eq!(proposed(&req), "Champ effacé");
         req["object"]["dn"] = json!("CN=Exemple,OU=Autre,DC=example,DC=test");
         assert!(question(&req).is_err());
     }
@@ -1357,7 +1368,7 @@ mod tests {
         req["snapshot"]["linkedId"] = json!(GUID);
         assert!(question(&req).is_err());
         req["snapshot"]["linkedId"] = json!(SECOND);
-        assert!(question(&req).unwrap().contains("CN=Responsable"));
+        assert!(proposed(&req).ends_with(&format!("\nCN=Responsable,{}", active().scope)));
         req["snapshot"]["link"] = json!("CN=Autre,DC=example,DC=test");
         assert!(question(&req).is_err());
     }
