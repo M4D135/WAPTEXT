@@ -227,7 +227,7 @@ fn une_valeur_masquee_n_est_ni_dite_vide_ni_completee() {
     assert_eq!(photographie(), avant);
     // Une vraie absence reste modifiable. L’aperçu ne la dit pas prouvée.
     preparer(&mut c, "company", "Entreprise fictive").unwrap();
-    assert!(c.texte().contains("Avant · Aucune valeur visible"));
+    assert!(c.texte().contains("Aucune valeur visible"));
     assert_eq!(c.confirmer("directoryEdit").unwrap()["verified"], true);
     assert_eq!(ecritures().len(), 1);
 }

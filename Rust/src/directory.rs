@@ -869,6 +869,10 @@ impl Directory {
             )
         })
     }
+    /// Plan proposé, tel que la page l’affiche.
+    pub(crate) fn proposed(&self) -> Option<Value> {
+        self.pending.as_ref().map(|p| p.plan.preview())
+    }
     fn take_plan(&mut self, v: &Value) -> Result<Plan> {
         let p = self.pending.take().ok_or(RECALC)?;
         if !p.armed.get()

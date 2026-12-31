@@ -339,9 +339,9 @@ const scenarios={
 
   // Un changement arrivé entre l’aperçu et l’envoi reste intact.
   await relire('employeeID');await s.bouton('Corriger ce champ').click();await preparer('DEMO-002');
-  assert.match(await s.lire('.ad-edit-plan'),/Avant · DEMO-001.*Après · DEMO-002/);
+  assert.match(await s.lire('.ad-edit-plan'),/Avant Après employeeID DEMO-001 DEMO-002/);
   await s.banc({op:'poser',dn:jetable,attribut:'employeeID',valeurs:['AUTRE-01']});
-  assert.match(await s.question(s.op('directoryEdit')),/Avant · DEMO-001/);
+  assert.match(await s.question(s.op('directoryEdit')),/Avant Après employeeID DEMO-001 DEMO-002 Compte utilisé · tech\.session · session Windows/);
   assert.match(await s.accepter(),/Objet, valeur ou contrôleur modifié/);
   assert.deepEqual(await s.constat(jetable,'employeeID'),['AUTRE-01']);
   assert.deepEqual(await s.ecritures(),[]);
@@ -385,7 +385,8 @@ const scenarios={
   await s.clic(s.op('cancelEditPlan'));
   assert.deepEqual(ecarts(avant,await s.photo()),[]);assert.deepEqual(await s.ecritures(),[]);
   // Accord : trois indicateurs changent, le mot de passe sans échéance reste.
-  await choisir(...trois);await s.question(s.op('accountHarden'));
+  await choisir(...trois);
+  assert.match(await s.question(s.op('accountHarden')),/Compte sensible, non délégable Non Oui Mot de passe facultatif Oui Non/);
   assert.match(await s.accepter(),/Modification vérifiée sur le contrôleur d’écriture/);
   assert.deepEqual(await s.constat(cible,'userAccountControl'),['1114624']);
   assert.deepEqual(ecarts(avant,await s.photo()),['CN=Dominique Essai userAccountControl']);
@@ -479,7 +480,7 @@ const scenarios={
   assert.match(await s.statut(),/Création bloquée. Refus explicite de supprimer les enfants absent ou invérifiable/);
   assert.deepEqual(ecarts(avant,await s.photo()),[]);
   await preparer('Groupes');
-  assert.match(await s.question(s.op('ouCreate')),/Créer l’unité « Accueil, étage 2 »/);
+  assert.match(await s.question(s.op('ouCreate')),/Créer l’unité « Accueil, étage 2 »[\s\S]*Unité Absente Accueil, étage 2 OU=Accueil\\, étage 2,OU=Groupes.*Description – Unité fictive/);
   await s.vue('creation');
   assert.match(await s.accepter(),/Unité créée/);
   const dn='OU=Accueil\\, étage 2,OU=Groupes,'+BASE;
@@ -504,7 +505,7 @@ const scenarios={
   assert.match(await preparer(),/avec 2 membre\(s\)/);
   // Un membre ajouté après l’aperçu provoque un refus, sans déplacement.
   await s.banc({op:'membre',dn:depart,objet:compte('Dominique Essai'),present:true});
-  await s.question(s.op('groupMove'));
+  assert.match(await s.question(s.op('groupMove')),/Unité Applications OU=Applications,OU=Groupes,.*? Archives OU=Archives,OU=Groupes,/);
   assert.match(await s.accepter(),/Catégorie, protection ou membres modifiés. Relisez le groupe/);
   assert.equal(await s.banc({op:'guid',dn:arrivee}),null);assert.deepEqual(await s.ecritures(),[]);
   // Une fiche fraîche reprend le nouveau membre.

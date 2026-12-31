@@ -17,6 +17,19 @@ pub(super) fn target(dn: &str) -> Option<(String, &str)> {
     if !kind.eq_ignore_ascii_case("cn") {
         return None;
     }
+    let term = plain(raw)?;
+    if term.is_empty()
+        || term.trim() != term
+        || term.chars().count() > 128
+        || term.chars().any(char::is_control)
+    {
+        return None;
+    }
+    Some((term, parent))
+}
+
+/// Valeur d’un segment de DN, échappements levés.
+pub(super) fn plain(raw: &str) -> Option<String> {
     let mut name = Vec::new();
     let mut bytes = raw.bytes();
     while let Some(b) = bytes.next() {
@@ -33,15 +46,7 @@ pub(super) fn target(dn: &str) -> Option<(String, &str)> {
             name.push(next)
         }
     }
-    let term = String::from_utf8(name).ok()?;
-    if term.is_empty()
-        || term.trim() != term
-        || term.chars().count() > 128
-        || term.chars().any(char::is_control)
-    {
-        return None;
-    }
-    Some((term, parent))
+    String::from_utf8(name).ok()
 }
 
 fn dns(value: &str) -> String {
