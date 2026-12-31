@@ -11,9 +11,10 @@ use crate::{
 const MUET: &[&str] = &["network", "timeout", "dns", "tls", "server", "unreadable"];
 const ABSENT: &str = "Aucun relevé gardé sur ce PC pour ce serveur et ce compte.";
 
-/// Ce qu’une connexion sans réponse propose à la place du serveur.
-pub(super) fn offrir(server: &str, user: &str, cause: &str) -> Option<Value> {
-    if !MUET.contains(&cause) {
+/// Ce qu’une connexion sans réponse propose à la place du serveur. Hors du réseau du
+/// domaine, Windows peut refuser le ticket avant toute demande au serveur.
+pub(super) fn offrir(server: &str, user: &str, cause: &str, sans_demande: bool) -> Option<Value> {
+    if !MUET.contains(&cause) && !(sans_demande && cause == "kerberos") {
         return None;
     }
     match releves::chercher(server, user) {
@@ -50,6 +51,10 @@ impl Session {
         self.installer(&mut data)?;
         self.dater(Cause::of("kept"), "");
         self.completer(&mut data);
+        // L’évolution de la session date un relevé de son affichage. Celui-ci vient d’un
+        // autre jour : il n’y entre pas, et la première lecture ne se compare pas à lui.
+        self.inventory = Inventory::default();
+        data["insights"]["history"] = json!([]);
         Ok(data)
     }
     /// Relevé d’un jour précédent, à comparer à celui qui est affiché.

@@ -95,7 +95,7 @@
   const data=window.wxSource?.current?.(),checked=window.wxPostes?.checked?.();
   const who=[clean(data?.server).replace(/^https?:\/\//i,'').replace(/\/+$/,''),clean(data?.user)].filter(Boolean).join(' · ');
   const lost=!!stale&&!stale.open;
-  server.write(lost?'Session fermée':who||DASH,[stale?.reason,who||'Aucune session WAPT','Gérer la connexion'].filter(Boolean).join(' · '));
+  server.write(lost?stale.kept?'Non connecté':'Session fermée':who||DASH,[stale?.reason,who||'Aucune session WAPT','Gérer la connexion'].filter(Boolean).join(' · '));
   const at=data?moment(data.stamp):NaN;
   // Un relevé périmé ou hors session le dit déjà en toutes lettres.
   old.hidden=!!stale||!(Date.now()-at>=window.wxFraicheur.limits.parc);
@@ -257,7 +257,7 @@
   if(event!=='wxSelection')stale=null;
   queueMicrotask(facts)
  });
- window.addEventListener('wxStale',e=>{stale={reason:clean(e.detail?.reason),open:e.detail?.open===true};facts()});
+ window.addEventListener('wxStale',e=>{stale={reason:clean(e.detail?.reason),open:e.detail?.open===true,kept:e.detail?.cause==='kept'};facts()});
  // Une session fermée emporte ses résultats. Leurs messages restent, sans action.
  window.addEventListener('wxLogout',()=>{for(const m of log)m.action=null;follow.hidden=true;if(!panel.hidden)draw()});
  // Une action devenue impossible ne garde pas l’ancien relevé en mémoire.

@@ -742,7 +742,7 @@
    kept:'Relevé gardé ouvert en consultation seule · '+total+(n>1?' postes.':' poste.')};
   if(q.op==='reports'){if(!q.quiet)notice(total+' rapports dans le répertoire.','ok')}
   else if(q.op!=='probe')notice(named(data.warning||told[q.op==='connect'?'hosts':q.op]||'Lecture terminée · '+total+(n>1?' lignes.':' ligne.')),data.warning?'warn':'ok');
-  if(q.op==='kept')dlg.close();
+  if(q.op==='kept'){dlg.close();queueMicrotask(()=>$('title').focus({preventScroll:true}))}
   if(dlg.open)formState();
   if(q.op==='hosts')Object.assign(asked,{page:q.page,label:readNames.hosts,away:q.page!==page});
   for(const done of q.done)done(data)

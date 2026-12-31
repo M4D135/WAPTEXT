@@ -103,6 +103,8 @@ fn les_refus_kerberos_gardent_leur_cause() {
         })
         .err()
         .unwrap();
+        // Le serveur a répondu à ce ticket : son refus n’est pas un silence.
+        assert!(!cause::unsent());
         (cause::opening(&error, true), error, server.requests().len())
     };
     for (status, headers, body, code, wait) in [
@@ -128,6 +130,7 @@ fn les_refus_kerberos_gardent_leur_cause() {
     })
     .err()
     .unwrap();
+    assert!(cause::unsent());
     assert_eq!(cause::opening(&error, true), Cause::of("kerberos"));
     assert!(server.requests().is_empty());
 }
