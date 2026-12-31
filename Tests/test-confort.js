@@ -44,7 +44,7 @@ const contrast=()=>{
   if(r<3)out.push(seen(n,'bord',r))
  }
  // Un choix actif se voit à côté de ses voisins : fond, texte ou bord nettement différent.
- for(const n of document.getAnimations())n.finish();
+ for(const n of document.getAnimations())if(n instanceof CSSTransition)n.finish();
  for(const on of document.querySelectorAll('[aria-pressed=true],[aria-selected=true]')){
   const key=on.hasAttribute('aria-pressed')?'aria-pressed':'aria-selected',usable=n=>!n.disabled&&n.checkVisibility({visibilityProperty:true});
   const off=[...on.parentElement.children].find(n=>n.getAttribute(key)==='false'&&usable(n));
