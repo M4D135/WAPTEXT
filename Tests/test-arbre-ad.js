@@ -226,14 +226,14 @@ function bridge(views){
   await tech.locator('summary').click();
   const attrSort=tech.locator('thead th').first();
   for(const order of ['ascending','descending']){
-   await attrSort.locator('button').click();
+   await attrSort.locator('.tw-sort').click();
    assert.equal(await attrSort.getAttribute('aria-sort'),order)
   }
   await tech.locator('input[type=search]').fill('otherMobile');
   assert.equal(await tech.locator('tbody tr:visible').count(),1);
-  await tech.getByText('Copier les lignes visibles').click();
+  await tech.locator('#ad-technicalCopy').click();
   await page.waitForFunction(()=>window.attributeText&&!wxBusy());
-  assert.match(await page.evaluate(()=>attributeText),/^otherMobile · /);
+  assert.match(await page.evaluate(()=>attributeText),/^Attribut LDAP\tChamp\tValeur observée\tLimite de saisie\r\notherMobile\t/);
   assert.doesNotMatch(await page.evaluate(()=>attributeText),/Corriger|objectGUID/);
   await tech.getByRole('button',{name:'Corriger otherMobile'}).click();
   assert.equal(await editForm.locator('[name=field]').inputValue(),'otherMobile');
@@ -274,24 +274,26 @@ function bridge(views){
   assert.equal(await gateRow.locator('td').last().textContent(),'Masquée');
   await prefs([]);
   assert.equal(await gateRow.locator('td').last().textContent(),'Activée');
-  await matrix.locator('input').fill('replication');
+  await matrix.locator('#ad-rightsSearch').fill('replication');
   assert.equal(await matrix.locator('tbody tr:visible').count(),1);
-  await matrix.getByRole('button',{name:'Copier le CSV visible'}).click();
+  await matrix.locator('#ad-rightsCopy').click();
   await page.waitForFunction(()=>window.attributeText?.includes('réplication')&&!wxBusy());
   const csv=await page.evaluate(()=>attributeText);
   assert.equal(csv.split('\r\n').length,2);
-  assert(csv.startsWith('"Opération";"Famille";"Effet"'));
+  assert(csv.startsWith('Opération\tFamille\tEffet'));
   assert(csv.includes('NTDS')&&!csv.includes('Désactiver un compte'));
-  await matrix.getByRole('button',{name:'Réinitialiser les filtres'}).click();
-  await matrix.locator('select').first().selectOption('Annuaire');
-  await matrix.locator('select').last().selectOption('Suppression');
+  await matrix.locator('#ad-rightsClear').click();
+  for(const [column,value] of [['Famille','Annuaire'],['Effet','Suppression']]){
+   await matrix.locator('.tw-funnel[aria-label="Filtrer '+column+'"]').click();
+   await page.locator('#wxTableFilter .tw-values label').filter({hasText:value}).first().click();
+   await page.locator('#wxTableFilter button[type=submit]').click()
+  }
   assert(await matrix.locator('tbody tr:visible').count()>=3);
   assert(await matrix.locator('tbody tr:visible').evaluateAll(list=>list.every(r=>r.cells[2].textContent==='Suppression')));
-  await matrix.locator('thead th').first().locator('button').click();
+  await matrix.locator('thead th').first().locator('.tw-sort').click();
   assert.equal(await matrix.locator('thead th').first().getAttribute('aria-sort'),'ascending');
-  await matrix.locator('input').fill('aucune opération correspondante');
-  assert(await matrix.getByRole('button',{name:'Copier le CSV visible'}).isDisabled());
-  assert.equal(await matrix.getByRole('button',{name:'Copier le CSV visible'}).evaluate(b=>window.wxMessages.reason(b)),'Aucune ligne visible à copier.');
+  await matrix.locator('#ad-rightsSearch').fill('aucune opération correspondante');
+  assert(await matrix.locator('#ad-rightsCopy').isDisabled());
   await prefs(['adRights']);
   assert(await matrix.isHidden());
   await prefs([]);

@@ -90,7 +90,7 @@
  const store=grid=>()=>send('ExportTable',grid.matrix());
  const table=(name,o)=>window.wxTableau.create({id:'lg.'+name,size:0,...o});
  const link=(list,text,label)=>{const b=run(text,'',()=>reveal(list,label),'outline');b.disabled=!list.length;b.title='Ouvrir dans Postes. Aucun poste n’est coché.';if(!list.length)b.dataset.why='Aucun poste dans ce cas.';return b};
- const act=(min,make)=>({key:'act',title:'Action',mute:true,min,value:()=>'',cell:(r,td)=>td.append(box('lg-cell',make(r)))});
+ const act=(min,make)=>({key:'act',title:'Action',act:true,min,value:()=>'',cell:(r,td)=>td.append(box('lg-cell',make(r)))});
 
  // --- 1. Un logiciel
  const find=id('Software',el('input'));find.type='search';find.maxLength=200;find.placeholder='Nom du logiciel…';find.setAttribute('aria-label','Nom du logiciel');
@@ -150,25 +150,26 @@
  }
  function pick(wanted){chosen=wanted;drawSoftware();detail.scrollIntoView({block:'nearest'})}
 
- // Dans la fiche d’un poste, à la demande, sous le logiciel choisi.
- function bind(line,item){
+ // Dans la fiche d’un poste, à la demande. La réponse s’écrit au-dessus de la liste : une ligne du tableau n’a qu’une hauteur.
+ function bind(line,item,out){
   const name=clean(item.normalized)||clean(item.name);if(!name)return;
-  const out=el('div','lg-fleet'),b=run('Dans le parc','fleet',ready,'link');b.dataset.lg='software';b.title='Compter les versions de ce logiciel dans tout le parc';
+  const b=run('Compter','fleet',ready,'link');b.dataset.lg='software';b.title='Compter les versions de ce logiciel dans tout le parc';b.setAttribute('aria-label','Compter '+name+' dans le parc');
+  const say=(...parts)=>{out.className='lg-fleet';out.hidden=false;out.replaceChildren(el('strong','',name),...parts.map(x=>typeof x==='string'?el('span','',x):x))};
   line.append(b);
   async function ready(){
    if(!can('Applications')||!can('fleetSoftware'))return window.wxFeatures.deny();
    if(going||!snapshot){notice(going?'Une lecture est en cours dans Logiciels et correctifs.':'Chargez le parc pour compter les versions.','warn');return}
    const found=findHost(),mine=found&&key(found);
    if(!mine){notice('Choisissez une fiche WAPT unique, avec un UUID sûr.','warn');return}
-   const job=going={owner:null,stop:false,context:null};busy();out.textContent='Lecture du parc…';line.append(out);
+   const job=going={owner:null,stop:false,context:null};busy();say('Lecture du parc…');
    try{
     await coverage();const data=await ask('fleetSoftware',name),{groups}=read(data);
     const r=groups.find(g=>g.group.rows.some(x=>x.uuid===mine&&(fold(x.name)===fold(name)||fold(x.name)===fold(item.name))));
-    if(!r){out.textContent=['Ce logiciel n’a pas été retrouvé dans la réponse du parc.',limits(data,'')].filter(Boolean).join(' ');return}
+    if(!r){say(['Ce logiciel n’a pas été retrouvé dans la réponse du parc.',limits(data,'')].filter(Boolean).join(' '));return}
     const {s}=r,go=lot(s,r.group.name,'Préparer un lot');
-    out.replaceChildren(el('span','',[s.newest?plural(s.versions.length,'version')+' dans le parc':'aucune version lisible dans le parc','la plus fréquente : '+(s.frequent||'–'),s.newest?plural(s.behind.length,'poste')+' en retard':'retard inconnu',s.unknown.length&&'version inconnue sur '+plural(s.unknown.length,'poste')].filter(Boolean).join(' · ')),go);
+    say([s.newest?plural(s.versions.length,'version')+' dans le parc':'aucune version lisible dans le parc','la plus fréquente : '+(s.frequent||'–'),s.newest?plural(s.behind.length,'poste')+' en retard':'retard inconnu',s.unknown.length&&'version inconnue sur '+plural(s.unknown.length,'poste')].filter(Boolean).join(' · '),go);
     if(data.truncated)out.append(el('span','','Réponse coupée : ces nombres sont des minimums.'))
-   }catch(e){out.textContent=e.message}
+   }catch(e){say(e.message)}
    finally{if(going===job)going=null;busy()}
   }
  }

@@ -23,6 +23,7 @@ mod directory;
 mod domenia;
 mod effects;
 mod enterprise;
+mod feuille;
 mod formats;
 mod garde;
 mod gestures;

@@ -147,7 +147,7 @@ const combo=key=>key.replace('Page ','Page').split(' ').map(k=>NAMES[k]||(k.leng
    }],
    packagePick:['deploiement',['Entrée'],async()=>{await packages();await press('↓');await press('Entrée');assert.match(await t.text('#deploiement .pk-footer'),/Choisi · outil-deux/)}],
    chartMove:['Requetes',['↑','↓'],async()=>{
-    await p.locator('#queries [data-query-op=hosts]').click();await p.click('#q-run');await until(()=>$('q-rows').childElementCount&&!wxBusy());
+    await p.locator('#queries [data-query-op=hosts]').click();await p.click('#q-run');await until(()=>$('q-rows')?.childElementCount&&!wxBusy());
     for(const kind of ['pie','bar']){
      await p.locator('#queries [data-chart-type='+kind+']').click();await p.locator('#q-chart-group').selectOption({label:'État'});
      const value=()=>eval_(()=>{const n=document.activeElement;return n.getAttribute('aria-valuenow')||n.textContent});

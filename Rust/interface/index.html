@@ -131,15 +131,7 @@ main{overflow:auto;min-width:0;padding:24px var(--pad) 28px}
 .counts .rejected,.counts .rejected b{color:#9e4b10}.counts[data-wait]{opacity:.5}
 .list-options{display:flex;gap:10px 16px;flex-wrap:wrap}
 .list-options .check{font-size:12.5px}
-#fleetTable{width:100%;border-spacing:0;border-collapse:separate;font-size:12px;text-align:left}
-#fleetTable th,#fleetTable td{padding:8px 11px;background:white;border-bottom:1px solid var(--line);white-space:nowrap;max-width:22em;text-overflow:ellipsis;overflow:hidden}
-#fleetTable th{position:sticky;top:0;background:#f1f5fb;color:var(--secondary);z-index:1}
-#fleetTable tbody tr{cursor:pointer}
-#fleetTable td:first-child,#fleetTable th:first-child{position:sticky;left:0;box-shadow:1px 0 var(--line)}
-#fleetTable th:first-child{z-index:2}
-#fleetTable tbody tr:hover td{background:#edf5ff}
-#fleetTable td button{font-size:12px;padding:0;min-height:22px}
-#fleetTable td:last-child{white-space:normal;min-width:140px}
+#fleetPlace{--tw-height:47vh;display:grid;gap:8px;min-width:0}#fleetTable td button{font-size:12px;padding:0;min-height:22px}
 .tag.warn{background:#fff0d3;color:#8b4b00}
 .profile{padding:16px 18px;gap:12px}
 i[data-i]{display:inline-flex;font-style:normal;flex:none}
@@ -290,8 +282,7 @@ body #dashboard .db-bands{height:7px}
 body #dashboard .db-version-keys{gap:3px 11px}
 #hostDetails dd,#pkgRows,#quickRows{overflow-wrap:anywhere}
 #hostSearch{max-width:290px}
-#pkgRows,#quickRows{max-height:42vh;overflow:auto}
-#pkgRows .between{padding:9px 5px;border-bottom:1px solid var(--line);font-size:13px}
+#quickRows{max-height:42vh;overflow:auto}
 #quickRows{gap:4px;max-height:50vh}
 #quickRows button{justify-content:flex-start;text-align:left;color:#294365;gap:13px;padding:10px 12px}
 #quickRows button svg{color:var(--blue)}
@@ -413,10 +404,6 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 
 
 @media(min-width:1011px) and (min-height:850px) and (max-height:940px){nav button{min-height:30px;padding:4px 11px}nav h2{margin-block:9px 3px}}
-#pkgRows>.between{display:grid;grid-template-columns: minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:10px}
-#pkgRows .tag{justify-self:end}
-#pkgRows .between:first-child{position:sticky;top:0;background:#f7faff;font-size:11px;color:#516581;font-weight:650}
-#pkgRows .between:first-child span:last-child{text-align:right}
 
 /* Les vues de l’annuaire et de l’atelier sont composées par le moteur Rust. */
 .ws-out,.ws-out :is(.card,form,details,section,div,.field){min-width:0;overflow-wrap:anywhere}
@@ -479,13 +466,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 .ws-out .ws-scroll tr:hover td{background:var(--wx-hover)}
 .ws-out .ws-scroll td button{font-size:12px;padding:5px 8px;min-height:29px}
 .ws-out .ws-scroll td details[open]{min-width:min(280px,35vw)}
-#Lieux [data-places] th{padding:0}
-#Lieux [data-places] th button{width:100%;padding:10px 12px;justify-content:space-between;font-size:inherit;color:inherit;white-space:nowrap;outline-offset:-3px}
-#Lieux [data-places] th button::after{content:"↕";opacity:.65}
-#Lieux [data-places] th[aria-sort]{color:var(--wx-accent);background:var(--wx-hover)}
-#Lieux [data-places] th[aria-sort] button::after{content:"↑";opacity:1}
-#Lieux [data-places] th[aria-sort=descending] button::after{content:"↓"}
-#Lieux .ws-scroll:has(>[data-places]){max-height:clamp(370px,60vh,850px)}
+#Lieux .ws-scroll>.tw{--tw-height:clamp(370px,60vh,850px)}
 #Lieux [data-places] td{min-width:0}
 #Lieux [data-places] tr{scroll-margin-top:44px}
 #Lieux [data-places] td:last-child>details[open]{min-width:0}
@@ -534,7 +515,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 #Terrain .geo-modes{justify-self:start;align-self:start;width:fit-content}
 #Terrain .geo-layout:not(.is-map) .geo-view,#Terrain .geo-layout.is-map .geo-list{display:none}
 #Terrain .geo-list{min-width:0;padding:14px;gap:10px}
-#Terrain .geo-list .ws-scroll{max-height:56vh}
+#Terrain .geo-list .ws-scroll>.tw{--tw-height:56vh}#Terrain .geo-list .ws-scroll:not(:has(>.tw)){max-height:56vh}
 #Terrain .geo-list :is(td,th){padding:6px;min-width:0;text-align:center;font-variant-numeric:tabular-nums}
 #Terrain .geo-list :is(td,th):first-child{min-width:122px;text-align:left}
 #Terrain .geo-list td button{white-space:nowrap}
@@ -616,7 +597,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 #consoleOutput{flex:1;overflow:auto;min-height:218px;padding:18px 19px;background:linear-gradient(180deg,var(--wx-soft),transparent);font:13px/1.6 var(--term-face);scrollbar-width:thin}
 #consoleOutput pre{background:none;color:var(--ink);border:0;padding:0;margin:3px 0 12px;border-radius:0;max-height:none;overflow:visible;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
 #consoleOutput .term-command{font-weight:700;color:var(--teal);margin:0 0 5px}
-#consoleOutput .term-error{color:var(--danger)}
+#consoleOutput .term-error{color:var(--danger)}#consoleOutput .term-table{--tw-height:340px;margin:0 0 12px;font-family:"Segoe UI Variable","Segoe UI",Arial,sans-serif}
 #Console .term-bar{display:flex;gap:10px;align-items:center;padding:11px 14px;background:var(--wx-soft);border-top:1px solid var(--line)}
 #Console .term-prefix{font:700 16px var(--term-face);color:var(--teal)}
 #consoleLine{min-width:0;flex:1;font:14px var(--term-face);height:39px;caret-color:var(--wx-accent)}
@@ -937,12 +918,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
    <div class="card">
     <div class="between"><input type="search" aria-label="Filtrer le bilan" placeholder="Rechercher un poste, un utilisateur…" id="fleetFilter" style="flex:1;min-width:145px"><label class="check"><input type="checkbox" id="anomalies">Anomalies uniquement</label></div>
     <div class="between"><h3 id="fleetCount">Aucun résultat</h3><small>Cliquez sur un poste pour ouvrir sa fiche.</small></div>
-    <div id="fleetScroll" style="overflow:auto;max-height:47vh" tabindex="0" role="region" aria-label="Résultats du bilan Windows"><table id="fleetTable" hidden>
-     <caption><span class="wx-sr">Bilan Windows des postes</span></caption>
-     <thead><tr><th scope="col">Poste</th><th scope="col">État</th><th scope="col">Windows</th><th scope="col">Démarrage</th><th scope="col">Disque</th><th scope="col">WAPT</th><th scope="col">Utilisateur</th><th scope="col">Détail</th></tr></thead>
-     <tbody id="fleetRows"></tbody>
-    </table></div>
-    <div class="row" id="fleetPages" hidden><button class="link" id="fleetPrev">Précédent</button><span id="fleetPage"></span><button class="link" id="fleetNext">Suivant</button></div>
+    <div id="fleetPlace" hidden></div>
    </div>
    </div>
   </section>
@@ -1744,8 +1720,23 @@ const studioView=(()=>{
  const allow='svg g title rect text circle line path polyline polygon section div span p small h2 h3 h4 dl dt dd i b strong form input textarea option select label button meter progress code pre details summary br table caption thead tbody tr th td ul li ol time data'.toUpperCase().split(' ');
  const attrs=new Set('role tabindex viewBox width height x y x1 y1 x2 y2 cx cy r rx fill fill-rule stroke stroke-width stroke-dasharray opacity text-anchor font-size font-weight d points class title type name value autocomplete placeholder checked disabled readonly maxlength minlength spellcheck inputmode rows cols min max selected scope open aria-label aria-pressed aria-current data-op data-key data-host data-view data-site data-rename data-object data-also required colspan datetime'.split(' '));
  const geoAttributes=new Set(['data-terrain','data-atlas','data-map-pin','data-map-tool','data-map-tip']);
- const comparePlaces=new Intl.Collator('fr',{numeric:true,sensitivity:'base'}).compare;
- let placeColumn=-1,placeOrder=1;
+ // Les listes d’une vue de Rust passent dans le tableau commun. Un aperçu avant et après garde son ordre, et une page
+ // découpée par Rust ne se trie pas : seules ses quelques lignes bougeraient.
+ const viewNames=new Map();
+ // L’objet dont une fiche d’annuaire montre les listes.
+ const subject=n=>{try{const o=JSON.parse(n.closest('.ad-card')?.querySelector('[data-object]')?.dataset.object||'{}');return String(o.dn||o.name||'')}catch{return ''}};
+ window.wxSubject=subject;
+ function gridViews(n,module){
+  const send=(op,key)=>{if(!locked()&&current(n))submit({dataset:{op,key}})};
+  for(const pre of n.querySelectorAll('pre.wx-sheet'))wxTableau.sheet(pre,{send,may:op=>op!=='adPick'||window.wxFeatures?.can('adSelection')!==false});
+  if(!['Annuaire','Operations','Terrain'].includes(module))return;
+  const seen=new Map();
+  for(const table of n.querySelectorAll('table:not(.tw table,.wx-changes,.ad-observed,:is(.ad-rights,.ad-technical) table)')){
+   const label=table.getAttribute('aria-label')||[...table.tHead?.rows[0]?.cells||[]].map(c=>c.textContent).join(', '),rank=seen.get(label)||0,name=module+rank+label;
+   seen.set(label,rank+1);if(!viewNames.has(name))viewNames.set(name,'wxVue'+(viewNames.size+1));
+   wxTableau.adopt(table,{id:viewNames.get(name),label,scope:subject(table)})
+  }
+ }
  function bindPlaces(n){
   const table=n.querySelector('table[data-places]'),body=table?.tBodies[0],headers=table?.tHead?.rows[0]?.cells;
   if(!body||headers?.length!==8)return;
@@ -1765,45 +1756,21 @@ const studioView=(()=>{
      panels.set(row,panel);row.after(panel);
      summary.textContent='Replier';
      row.scrollIntoView({block:'start',inline:'nearest'});
-     table.parentElement.scrollLeft=0
+     row.closest('.tw-holder').scrollLeft=0
     }else{
      details.append(...cell.children);panel.remove();panels.delete(row);
      summary.textContent='Modifier'
     }
    }
   }
-  function value(row){
-   const cell=row.cells[placeColumn],text=(cell.dataset.sortValue??cell.textContent).trim();
-   if(!text||text==='–')return null;
-   if(placeColumn!==4&&placeColumn!==5)return text;
-   const numbers=text.split('·').map(v=>Number(v.replace(/\s/g,'').replace(',','.')));
-   return numbers.every(Number.isFinite)?numbers:null
-  }
-  function sort(){
-   for(const th of headers){
-    if(th.cellIndex===placeColumn)th.setAttribute('aria-sort',placeOrder===1?'ascending':'descending');
-    else th.removeAttribute('aria-sort')
-   }
-   // Les valeurs absentes restent à la fin. Déplacer les lignes conserve les saisies et les clés du contrôleur.
-   const sorted=rows.map(row=>({row,key:value(row)}));
-   sorted.sort(({key:a},{key:b})=>{
-    if(a===null||b===null)return Number(a===null)-Number(b===null);
-    return placeOrder*(Array.isArray(a)?a[0]-b[0]||(a[1]??0)-(b[1]??0):comparePlaces(a,b))
-   });
-   for(const {row} of sorted){
-    body.append(row);
-    if(panels.has(row))body.append(panels.get(row))
-   }
-  }
-  for(const th of headers){
-   const title=th.textContent,trigger=button(title,'','link',()=>{
-    if(locked()||!current(n))return;
-    placeOrder=placeColumn===th.cellIndex?-placeOrder:1;placeColumn=th.cellIndex;sort()
-   });
-   trigger.type='button';trigger.title='Trier par '+title;
-   trigger.setAttribute('aria-label',trigger.title);th.scope='col';th.replaceChildren(trigger)
-  }
-  if(placeColumn>=0)sort()
+  // Une paire de coordonnées se range par latitude puis par longitude.
+  const value=(cell,i,said)=>{
+   if(!said)return null;
+   if(i!==4&&i!==5)return cell.dataset.sortValue??said;
+   const [a,b=0]=(cell.dataset.sortValue??said).split('·').map(v=>Number(v.replace(/\s/g,'').replace(',','.')));
+   return !Number.isFinite(a)||!Number.isFinite(b)?null:i===4?a:(a+90).toFixed(6)+' '+(b+180).toFixed(6)
+  };
+  wxTableau.adopt(table,{id:'lieux',label:'Sites et lieux',small:true,remember:true,search:true,value,after:row=>panels.get(row)})
  }
  function bindPlaceEditor(n){
   for(const form of n.querySelectorAll('form')){
@@ -1909,7 +1876,7 @@ const studioView=(()=>{
  function bindAtlas(n,previous,position,background){
   const atlas=n.querySelector('[data-atlas]'),map=atlas?.querySelector('svg[role=group]');
   if(position){
-   const scroll=atlas.querySelector('.geo-list .ws-scroll');
+   const scroll=atlas.querySelector('.geo-list :is(.tw-holder,.ws-scroll)');
    if(scroll){
     scroll.scrollTo(...position);
     scroll.querySelector('.geo-current button')?.focus({preventScroll:true})
@@ -2236,7 +2203,8 @@ const studioView=(()=>{
  window.addEventListener('wxAutoRefresh',e=>{
   const n=root();
   const preview=n?.querySelector('[data-op^=cancel],[data-op=deskCancel],#Entreprise [data-op=confirm],#Pack [data-op=save]');
-  const fields=[...n?.querySelectorAll('input,textarea,select')||[]].filter(touched);
+  // Les cases, colonnes et filtres d’un tableau reviennent après une relecture. Seul un champ dans une ligne est une saisie.
+  const fields=[...n?.querySelectorAll('input,textarea,select')||[]].filter(f=>(!f.closest('.tw')||f.closest('.tw-own tbody'))&&touched(f));
   if(preview||fields.length){
    e.preventDefault();e.detail.reason=preview?'Un aperçu attend votre décision.':'Une saisie n’est pas envoyée.';
    // L’empreinte distingue un travail repris après la demande d’un travail resté tel quel.
@@ -2405,8 +2373,9 @@ const studioView=(()=>{
    template.content.prepend(tools)
   }
   const previousMapFocus=data.module==='Terrain'?document.activeElement:null;
-  const list=previousMapFocus?.dataset?.op==='site'&&previousMapFocus.closest('.geo-list .ws-scroll');
+  const list=previousMapFocus?.dataset?.op==='site'&&previousMapFocus.closest('.geo-list :is(.tw-holder,.ws-scroll)');
   const position=list&&[list.scrollLeft,list.scrollTop];
+  const height=$('main').scrollTop;
   n.replaceChildren(template.content);wxFormat.fill(n);window.wxClavier.rendered(n);n.dataset.revision=String(data.revision);
   if(n===directory){
    n.toggleAttribute('data-unseen',!shown);
@@ -2419,6 +2388,7 @@ const studioView=(()=>{
    if(note?.textContent===data.message)note.dataset.exportNote='true'
   }
   if(data.module==='Lieux'){bindPlaces(n);bindPlaceEditor(n)}
+  gridViews(n,data.module);if(shown)$('main').scrollTop=height;
   if(data.module==='Lieux'&&n.querySelector('[data-op="cancelPlaces"]')){
    $('main').scrollTop=0;
    n.querySelector('details[open] [name=label]')?.focus()
@@ -2426,7 +2396,7 @@ const studioView=(()=>{
   if(data.module==='Terrain')bindAtlas(n,previousMapFocus,position,data.background);
   if(data.module==='Interventions')window.wxPesto?.workRendered(n);
   if(data.module==='Annuaire'){
-   restoreBranch(n,restore);window.wxAdSelection?.render(n);window.wxAdDesk?.render(n,restore?.form,text=>send('Copy',{text}));window.wxCarnet?.render(n);window.wxEcarts?.render(n,data.gaps);
+   restoreBranch(n,restore);window.wxAdSelection?.render(n);window.wxAdDesk?.render(n,restore?.form);window.wxCarnet?.render(n);window.wxEcarts?.render(n,data.gaps);
    if(data.supervisionBridge&&typeof data.supervisionBridge==='object')window.dispatchEvent(new CustomEvent('wxAdSupervision',{detail:data.supervisionBridge}))
   }
   window.wxActions?.rove(n);
@@ -2463,6 +2433,26 @@ const commandView=(()=>{
   screen.append(el('pre',kind,text));
   while(screen.childElementCount>150)screen.firstElementChild.remove();
   screen.scrollTop=screen.scrollHeight
+ }
+ // Une réponse d’au moins dix lignes se trie et se filtre comme les autres listes. Sa phrase de tête et sa phrase de fin restent.
+ // Une réponse dont le texte ne suit pas les lignes garde son texte.
+ const heads={name:'Poste',field:'Champ',missing:'Vides',days:'Jours sans contact',shared:'Champ partagé',value:'Valeur',count:'Postes',error:'Erreurs',upgrade:'Mises à jour',total:'Postes du site',site:'Site',status:'État',
+  os:'Windows',model:'Modèle',agent:'Agent WAPT',online:'Joignable',contact:'Dernier contact',inventory:'Inventaire',audit:'Audit',service:'Service',town:'Commune',place:'Nom du site',ou:'Unité d’organisation',
+  ad:'Site d’après l’annuaire',origin:'Origine du site',issue:'Site à vérifier',fqdn:'Nom complet',uuid:'Identifiant'};
+ const first=new Set(['name','field','missing','days','shared','value','count','error','upgrade','total','site','status','os','contact']);
+ function answer(out){
+  const list=arr(out.rows).length?arr(out.rows):arr(out.groups),lines=str(out.text).split('\n'),keys=list.length<10?[]:Object.keys(heads).filter(k=>list.some(r=>r[k]!==undefined&&r[k]!==null&&r[k]!==''));
+  // Une colonne sans titre se perdrait : la réponse garde alors son texte.
+  if(!keys.length||list.some(r=>Object.keys(r).some(k=>!heads[k]))||lines.length<=list.length||screen.childElementCount>140)return write(out.text);
+  write(lines[0]);
+  const when=new Set(['contact','inventory']),raw=(r,k)=>k==='online'?wxFormat.state(r[k],'reach').text:r[k]??'',title=k=>k==='total'&&list[0].field?'Fiches examinées':heads[k];
+  const {root}=wxTableau.list({label:'Résultat de la commande '+str(out.name),rows:list,columns:keys.map((key,i)=>({key,title:title(key),pinned:i===0,hidden:!first.has(key),
+   type:list.every(r=>typeof r[key]==='number')?'number':'',value:r=>when.has(key)?wxFormat.instant(r[key])?.time??r[key]:raw(r,key),text:r=>str(raw(r,key)),
+   ...when.has(key)?{extra:70,shown:r=>r[key]?wxFormat.date(r[key],{relative:false}):'',cell:(r,td)=>td.append(wxFormat.dateNode(r[key]))}:
+    // Absent de tout le relevé : inconnu, et non à zéro.
+    key==='missing'?{type:'number',value:r=>r.missing,shown:r=>r.missing===null?'Absent du relevé':str(r.missing),text:r=>r.missing===null?'Absent du relevé':str(r.missing),cell:(r,td)=>{td.textContent=r.missing===null?'Absent du relevé':str(r.missing)}}:
+    key==='status'?{shown:r=>r[key]?wxFormat.state(r[key]).text:'',cell:(r,td)=>td.append(r[key]?wxFormat.stateNode(r[key]):'–')}:{}}))});
+  root.classList.add('term-table');screen.append(root);write(lines.slice(1+list.length).join('\n'));screen.scrollTop=screen.scrollHeight
  }
  function edit(text){
   input.value=text;completion=null;offer.textContent='';
@@ -2584,7 +2574,7 @@ const commandView=(()=>{
    if(!out)continue;
    if(out.kind==='clear')wipe();
    else if(['open','link','filter','report'].includes(out.kind))destination=out;
-   write(out.text)
+   answer(out)
   }
   if(unkept)write(str(unkept),'term-error');
   notice();
@@ -2945,28 +2935,31 @@ function installPackage(name){
  op.click();f.value=name;f.dispatchEvent(new Event('input',{bubbles:true}));f.scrollIntoView({block:'center'});
  notice('Vérifiez le dépôt, le paquet publié et les postes du lot avant de préparer la demande.')
 }
-let fleetPage=1;
-$('fleetPrev').onclick=()=>{fleetPage--;drawFleet();$('fleetScroll').scrollTop=0};
-$('fleetNext').onclick=()=>{fleetPage++;drawFleet();$('fleetScroll').scrollTop=0};
+let fleetGrid=null;
 function resetFleet(){
- fleetPage=1;
  rows=[];set('fleetStats','');$('fleetFilter').value='';$('anomalies').checked=false;drawFleet();sync()
 }
-function drawFleet(){
+function fleetView(){
  const q=val('fleetFilter').toLocaleLowerCase('fr');
- const visible=rows.filter(r=>(!check('anomalies')||r.status!=='OK')&&Object.values(r).some(v=>str(v).toLocaleLowerCase('fr').includes(q)));
- set('fleetCount',rows.length?visible.length+' / '+rows.length+' postes':'Aucun résultat');hide('fleetTable',!visible.length);
- const table=$('fleetRows');table.replaceChildren();
- const size=80,max=Math.max(1,Math.ceil(visible.length/size));fleetPage=Math.max(1,Math.min(fleetPage,max));
- set('fleetPage',fleetPage+' / '+max);$('fleetPrev').disabled=fleetPage===1;$('fleetNext').disabled=fleetPage===max;hide('fleetPages',max===1);
- for(const r of visible.slice((fleetPage-1)*size,fleetPage*size)){
-  const tr=el('tr'),link=button(str(r.name),null,'link');
-  window.wxActions?.bind(tr,{name:str(r.name),fqdn:str(r.name)});tr.onclick=()=>{if(locked())return;$('target').value=str(r.name);updateTarget();show('Accueil')};
-  tr.append(el('td'));tr.firstChild.append(link);
-  const td=el('td');td.append(wxFormat.mark(r.status,{OK:'ok',Alerte:'warn'}[r.status]));tr.append(td);
-  for(const field of ['os','boot','space','service','user','detail']){const c=el('td','',str(r[field]).replace(/^—?$/,'–'));c.title=c.textContent;if(field==='boot')c.replaceChildren(wxFormat.dateNode(r.boot));tr.append(c)}
-  table.append(tr)
+ return rows.filter(r=>(!check('anomalies')||r.status!=='OK')&&Object.values(r).some(v=>str(v).toLocaleLowerCase('fr').includes(q)))
+}
+function drawFleet(){
+ if(!rows.length){set('fleetCount','Aucun résultat');hide('fleetPlace',true);fleetGrid?.setData([]);return}
+ if(!fleetGrid){
+  const column=(key,title,more)=>({key,title,value:r=>str(r[key]),...more});
+  fleetGrid=wxTableau.create({id:'fleet',label:'Bilan Windows des postes',filter:true,wrap:true,natural:true,remember:true,columns:[
+   column('name','Poste',{pinned:true,cell(r,td){td.append(button(str(r.name),null,'link'))}}),
+   column('status','État',{extra:30,cell(r,td){td.append(wxFormat.mark(r.status,{OK:'ok',Alerte:'warn'}[r.status]))}}),
+   column('os','Windows'),
+   column('boot','Démarrage',{value:r=>{const t=wxFormat.instant(r.boot)?.time;return Number.isFinite(t)?t:str(r.boot)},text:r=>str(r.boot),shown:r=>r.boot?wxFormat.date(r.boot,{relative:false}):'',extra:70,cell(r,td){td.append(wxFormat.dateNode(r.boot))}}),
+   column('space','Disque'),column('service','WAPT'),column('user','Utilisateur'),column('detail','Détail')
+  ],empty:()=>rows.length?'Aucun poste ne correspond aux filtres.':'',
+  open(r){if(locked())return;$('target').value=str(r.name);updateTarget();show('Accueil')},
+  decorate(r,tr){window.wxActions?.bind(tr,{name:str(r.name),fqdn:str(r.name)})},
+  onView:view=>set('fleetCount',view.length+' / '+rows.length+' postes')});
+  fleetGrid.table.tBodies[0].id='fleetRows';$('fleetPlace').append(fleetGrid.tools({count:()=>''}),fleetGrid.root)
  }
+ hide('fleetPlace',false);fleetGrid.setData(rows,{view:fleetView()})
 }
 function setMode(value){
  manual=value;setChoice('autoMode','manualMode',value);hide('autoFields',value);hide('manualFields',!value);resetName();window.wxPesto?.mode()
@@ -3190,7 +3183,7 @@ $('target').addEventListener('keydown',e=>{if(e.key==='Enter'&&pc()&&page==='Acc
 $('follow').onchange=()=>hide('followHelp',!check('follow'));
 $('raw').oninput=scheduleConvert;
 for(const id of ['detect','dedupe','short','upper','sort'])$(id).onchange=scheduleConvert;
-$('fleetInput').oninput=resetFleet;$('fleetFilter').oninput=$('anomalies').onchange=()=>{fleetPage=1;drawFleet()};
+$('fleetInput').oninput=resetFleet;$('fleetFilter').oninput=$('anomalies').onchange=()=>{if(rows.length)fleetGrid?.setView(fleetView())};
 // Éditeur de paquet. Aucune opération sur la cible au stade de la préparation.
 ;(()=>{
  const days=['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'],host=$('hrsEditor');

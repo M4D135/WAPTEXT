@@ -151,6 +151,16 @@ impl Console {
     }
     /// Clé d’un bouton, retrouvée par son infobulle comme le ferait un clic.
     pub(crate) fn bouton(&self, op: &str, titre: &str) -> Option<String> {
+        // Une liste arrive en feuille : ses boutons y gardent leur opération, leur clé et leur infobulle.
+        for feuille in crate::feuille::sheets(&self.page) {
+            let lignes = feuille["rows"].as_array().unwrap();
+            let bouton = lignes.iter().flat_map(|l| l["c"].as_array().unwrap()).find(|c| {
+                c["o"] == op && crate::string(&c["h"]).to_lowercase() == titre.to_lowercase()
+            });
+            if let Some(b) = bouton {
+                return Some(crate::string(&b["k"]).to_owned());
+            }
+        }
         let titre = format!("title=\"{}\"", crate::studio::escape(titre));
         self.page
             .split("<button")

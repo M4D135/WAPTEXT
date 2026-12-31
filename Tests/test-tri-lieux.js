@@ -44,7 +44,8 @@ function bridge(){
    assert.equal(await heads.nth(i).getAttribute('aria-sort'),direction)
   };
   await table.waitFor();
-  assert.equal(await page.locator('#Lieux th button').count(),8);
+  assert.equal(await page.locator('#Lieux th .tw-sort').count(),8);
+  const names=()=>table.locator('tbody tr:not([hidden]) td:first-child').allInnerTexts();
   const row=table.locator('tbody tr').filter({has:page.locator('[data-key="0"]')});
   await row.locator('summary').click();await row.locator('input').fill('Alias 11');
   await row.evaluate(n=>window.edited=n);
@@ -59,6 +60,17 @@ function bridge(){
   await row.locator('button').click();await page.waitForFunction(()=>!window.wxBusy()&&!window.edited.isConnected);
   assert.deepEqual(await page.evaluate(()=>calls.at(-1)),{op:'editPlace',key:'0',aliases:'Alias 11'});
   assert.deepEqual(await order(),[1,0,2,3]);assert.equal(await heads.nth(7).getAttribute('aria-sort'),'ascending');
+  // Le même filtre et la même recherche que dans Postes, sans perdre une saisie.
+  await page.locator('#lieuxSearch').fill('reglage');assert.deepEqual(await names(),['école 2','École 10']);
+  // Une relecture garde la recherche. Ni elle ni un filtre ne passent pour une saisie en attente.
+  assert.equal(await page.evaluate(()=>dispatchEvent(new CustomEvent('wxAutoRefresh',{cancelable:true,detail:{}}))),true);
+  await page.evaluate(()=>window.edited=document.querySelector('#Lieux tbody tr'));await table.locator('tbody summary').first().click();await table.locator('tbody button').first().click();
+  await page.waitForFunction(()=>!window.wxBusy()&&!window.edited.isConnected);
+  assert.equal(await page.locator('#lieuxSearch').inputValue(),'reglage');assert.deepEqual(await names(),['école 2','École 10']);
+  await page.locator('#lieuxClear').click();assert.equal((await names()).length,4);
+  await page.locator('#Lieux .tw-funnel[aria-label="Filtrer Commune"]').click();
+  await page.locator('#wxTableFilter .tw-values label').filter({hasText:'Non renseigné'}).click();
+  await page.locator('#wxTableFilter button[type=submit]').click();assert.deepEqual(await names(),['Zénith']);
   assert.deepEqual(errors,[]);console.log('Tri des huit colonnes, clavier, édition et nouveau rendu des lieux vérifiés hors ligne.')
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});

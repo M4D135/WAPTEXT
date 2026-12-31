@@ -64,7 +64,7 @@
   if(off==='Z')return {time:Date.UTC(y,mo-1,d,h,mi,se,ms),dayOnly:false};
   const sign=off[0]==='-'?-1:1,parts=off.slice(1).replace(':','').split('');
   const oh=+parts.slice(0,2).join(''),om=parts.length>2?+parts.slice(2).join(''):0;
-  if(oh>14||om>59)return {time:NaN,dayOnly:false};
+  if(oh>14||om>59||oh===14&&om)return {time:NaN,dayOnly:false};
   return {time:Date.UTC(y,mo-1,d,h,mi,se,ms)-sign*(oh*3600+om*60)*1000,dayOnly:false}
  }
  const dayNumber=t=>{const d=new Date(t);return Math.round(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000)};

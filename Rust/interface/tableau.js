@@ -32,7 +32,14 @@
   '.tw .tw-group button{border:0;background:none;color:var(--ink);padding:0 4px;min-height:22px;font-weight:600;box-shadow:none}.tw .tw-empty{padding:22px;text-align:center;color:var(--secondary);font-size:13px}.tw .tw-empty:has(>.wx-vide){padding:0}@media(max-height:680px){.tw .wx-vide>svg{display:none}}',
   '.tw-pager{display:flex;flex-wrap:wrap;align-items:center;gap:7px;font-size:12px;color:var(--secondary)}.tw-pager select{width:auto}.tw-pager input{width:63px;text-align:center}.tw-pager [data-step="-1"] svg{transform:rotate(180deg)}',
   '.tw-columns{display:grid;gap:9px;font-size:13px}.tw-columns ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:3px 12px}.tw-columns li{display:flex;align-items:center;gap:6px;min-width:0}',
-  '.tw-columns li label{flex:1;min-width:0;display:flex;gap:7px;align-items:center}.tw-columns li label span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tw-columns li button{min-height:24px;padding:1px 7px;font-size:12px}'
+  '.tw-columns li label{flex:1;min-width:0;display:flex;gap:7px;align-items:center}.tw-columns li label span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tw-columns li button{min-height:24px;padding:1px 7px;font-size:12px}',
+  '.tw-list{display:grid;gap:8px;min-width:0}.tw-tools [hidden]{display:none!important}.tw-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;color:var(--secondary)}.tw-tools input[type=search]{flex:1 1 190px;max-width:340px;min-height:30px;font-size:12px;padding:5px 9px}.tw-tools>[role=status]{margin-right:auto;font-variant-numeric:tabular-nums}.tw-tools select{width:auto;max-width:100%;min-height:30px;font-size:12px;padding:5px 9px}.tw-tools button{min-height:28px;padding:3px 10px;font-size:12px}.tw-tools>.tw-columns{flex-basis:100%;padding:9px 11px;border:1px solid var(--line);border-radius:9px}',
+  '.tw .tw-funnel{flex:none;width:22px;min-height:22px;padding:0;border:0;background:none;box-shadow:none;color:var(--secondary);opacity:.65}.tw .tw-funnel svg{width:12px;height:12px}.tw .tw-funnel:is(:hover,:focus-visible,[aria-pressed=true]){opacity:1}.tw .tw-funnel[aria-pressed=true]{color:var(--wx-accent,#2767ed);background:var(--wx-soft);border-radius:6px}',
+  '#wxTableFilter{width:min(430px,calc(100vw - 24px))}#wxTableFilter .tw-values{max-height:min(38vh,300px);overflow:auto;border:1px solid var(--line);border-radius:9px;padding:3px;scrollbar-width:thin}#wxTableFilter .tw-values label{display:flex;align-items:center;gap:9px;padding:5px 8px;border-radius:6px;font-size:13px;cursor:pointer}#wxTableFilter .tw-values label:hover{background:var(--wx-hover,#eaf2ff)}#wxTableFilter .tw-values span{flex:1;min-width:0;overflow-wrap:anywhere}#wxTableFilter .tw-values small{color:var(--secondary)}',
+  // Une liste courte montre ses phrases entières : un motif d’échec ne se devine pas derrière trois points.
+  '.tw.tw-wrap tbody td{white-space:normal;overflow-wrap:anywhere;vertical-align:top}',
+  // Une vue de Rust garde ses cellules : boutons, dates et formulaires passent à la ligne au lieu d’être coupés.
+  '.ws-out .ws-scroll>.tw{--tw-height:47vh}.ws-out .ws-scroll>.tw :is(td,th){padding-inline:8px}.ws-out .ws-scroll:has(>.tw){overflow:visible;max-height:none;border:0;padding:0}.tw.tw-own tbody td{white-space:normal;overflow:visible;overflow-wrap:anywhere}.tw:is(.tw-own,.tw-sheet) tbody tr{cursor:default}'
  ].join('\n')));
  // Un tableau qui le demande retrouve ses colonnes, ses largeurs, son tri et ses pages au prochain lancement.
  // Tous partagent une seule préférence. Une écriture refusée ne se retente pas à chaque clic de la séance.
@@ -47,14 +54,53 @@
   for(const [id,api] of kept)api.recall(saved[id])
  });
  window.addEventListener('wxTablesSaved',e=>{refused=!e.detail});
+ const fold=v=>String(v).normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('fr');
+ const busy=()=>typeof locked==='function'&&locked();
+ const lines=n=>num(n)+(n<2?' ligne':' lignes');
+ function funnel(){
+  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');path.setAttribute('d','M4 5H20L14 12.5V19L10 17V12.5Z');
+  for(const [k,v] of Object.entries({fill:'none',stroke:'currentColor','stroke-width':'2','stroke-linejoin':'round'}))path.setAttribute(k,v);
+  svg.append(path);return svg
+ }
+ // Une seule fenêtre de filtre pour tous les tableaux. Rien ne change dans la liste avant « Appliquer ».
+ const MOST=200;let asked=null;
+ function filterWindow(title,found,now,done){
+  asked??=document.body.appendChild(Object.assign(node('dialog'),{id:'wxTableFilter'}));
+  const form=node('form','dialog-content stack'),head=node('h2','','Filtrer · '+title),say=node('small');
+  const text=node('input'),field=node('label','field'),box=node('div','tw-values'),foot=node('div','actions');
+  head.id='wxTableFilterTitle';asked.setAttribute('aria-labelledby',head.id);
+  text.type='search';text.value=now?.text||'';text.placeholder='Une partie du texte';field.append(node('span','','Contient'),text);
+  box.setAttribute('role','group');box.setAttribute('aria-label','Valeurs de la colonne');say.setAttribute('role','status');
+  // Rien de coché vaut tout : une liste vide n’aide personne.
+  const picked=new Set(now?.values||[]);
+  const list=()=>{
+   const q=fold(text.value.trim()),match=found.filter(([v])=>picked.has(v)||fold(v).includes(q));
+   box.replaceChildren(...match.slice(0,MOST).map(([v,n])=>{
+    const line=node('label'),tick=node('input');tick.type='checkbox';tick.checked=picked.has(v);
+    tick.onchange=()=>{if(tick.checked)picked.add(v);else picked.delete(v)};
+    line.append(tick,node('span','',v||'Non renseigné'),node('small','',num(n)));return line
+   }));
+   box.hidden=!match.length;
+   say.textContent=!found.length?'Valeurs non proposées. Écrivez le texte cherché.':match.length>MOST?'Les '+MOST+' premières valeurs sur '+num(match.length)+'. Écrivez une partie du texte pour voir les autres.':match.length?'Cochez une ou plusieurs valeurs, ou laissez tout décoché.':'Aucune valeur ne contient ce texte.'
+  };
+  text.oninput=list;list();
+  const act=(label,cls,run)=>{const b=node('button',cls,label);b.type='button';b.onclick=run;foot.append(b);return b};
+  const end=v=>{asked.close();done(v)};
+  act('Appliquer','',null).type='submit';form.onsubmit=e=>{e.preventDefault();const q=text.value.trim();end(q||picked.size?{text:q,values:picked.size?[...picked]:null}:null)};
+  if(now)act('Supprimer ce filtre','outline',()=>end(null));
+  act('Annuler','link',()=>asked.close());
+  form.append(head,field,box,say,foot);asked.replaceChildren(form);asked.showModal();text.focus()
+ }
  let pen=null;
  function measure(text,font){
   pen??=document.createElement('canvas').getContext('2d');
   if(!pen)return text.length*6.6;
   pen.font=font;return pen.measureText(text).width
  }
+ const layoutSort=l=>l&&l.sort;
  function create(o){
-  const id=o.id||'wxTable',columns=new Map(o.columns.map(c=>[c.key,c]));
+  const whole=o.line?Infinity:WHOLE,id=o.id||'wxTable',columns=new Map(o.columns.map(c=>[c.key,c]));
   // Une colonne « only » n’existe que dans certaines vues. Elle suit les colonnes figées et ne s’enregistre pas.
   const passing=o.columns.filter(c=>c.only),keys=o.columns.filter(c=>!c.only).map(c=>c.key),usable=k=>columns.has(k)&&(!columns.get(k).only||columns.get(k).only());
   const groups=new Map((o.groups||[]).map(g=>[g.key,g]));
@@ -87,8 +133,10 @@
   // Une colonne de passage trie le temps d’être là. back garde le tri d’avant : lui seul s’enregistre, et il revient quand elle part.
   const lasting=l=>keys.includes(l.sort.key)?l.sort:normal({...l,sort:l.sort.back||null}).sort;
   // own : la présentation de l’utilisateur, mise de côté tant qu’une vue prête la sienne.
-  let layout=normal(o.layout||o.remember&&saved[id]),own=null,data=[],view=[],entries=[],page=1,active=-1,anchor=null,rowHeight=30;
+  let layout=normal(o.layout||o.remember&&saved[id]),own=null,data=[],base=[],view=[],entries=[],page=1,active=-1,anchor=null,rowHeight=30;
   let shown={a:0,b:0,from:0},drawn=new Map(),auto=new Map(),ranks=new Map(),closed=new Set(),frame=0,sized=new Map(),room=0;
+  // natural : l’ordre reçu tient tant que personne n’a trié.
+  let sorted=!o.natural||!!layoutSort(o.layout||o.remember&&saved[id]);
   const root=node('div','tw'),holder=name(node('div','tw-holder'),'Holder'),table=name(node('table'),'Table');
   const cols=node('colgroup'),thead=node('thead'),head=node('tr'),body=node('tbody'),empty=node('div','tw-empty');
   const spaceTop=node('tr','tw-space'),spaceEnd=node('tr','tw-space');
@@ -106,6 +154,7 @@
   const pages=()=>layout.size?Math.max(1,Math.ceil(entries.length/layout.size)):1;
   const save=()=>{
    const clean=structuredClone(own||layout);clean.sort=lasting(clean);
+   if(!sorted)delete clean.sort;
    if(o.remember)remember(id,clean);
    o.onLayout?.(clean)
   };
@@ -127,13 +176,46 @@
    map=new Map();for(const [r,v] of raw)map.set(r,v===null?null:at.get(v));
    ranks.set(c.key,map);return map
   }
+  // Filtres de colonnes : ils s’ajoutent au résultat que l’écran a préparé et ne sortent jamais de lui.
+  const filters=new Map(),known=new Map();let needle='';
+  // shown : ce que l’écran affiche quand la copie garde la valeur reçue.
+  const seen=(c,r)=>c.shown?c.shown(r)||'':text(c,r);
+  const passes=(f,t)=>(!f.values||f.values.includes(t))&&(!f.text||fold(t).includes(f.text));
+  // Tout ce que dit une ligne, mot affiché et valeur reçue, colonnes masquées comprises.
+  const allOf=r=>{
+   let t=known.get(r);
+   if(t===undefined)known.set(r,t=fold([...columns.values()].filter(c=>!c.act).map(c=>text(c,r)+' '+seen(c,r)).join(' ')));
+   return t
+  };
+  const sift=skip=>{
+   const list=[...filters].filter(([k])=>k!==skip&&usable(k)).map(([k,f])=>[columns.get(k),{...f,text:fold(f.text)}]);
+   const terms=fold(needle).split(/\s+/).filter(Boolean);
+   if(!list.length&&!terms.length)return [...base];
+   return base.filter(r=>list.every(([c,f])=>passes(f,seen(c,r)))&&terms.every(t=>allOf(r).includes(t)))
+  };
+  function narrow(){view=sift();page=1;holder.scrollTop=0;active=-1;anchor=null;refill()}
+  function askFilter(c){
+   const found=new Map();
+   if(!c.secret?.())for(const r of sift(c.key)){const t=seen(c,r);found.set(t,(found.get(t)||0)+1)}
+   filterWindow(c.title,[...found].sort(([a],[b])=>!b-!a||collator.compare(a,b)),filters.get(c.key),f=>{
+    if(f)filters.set(c.key,f);else filters.delete(c.key);
+    narrow();head.querySelector('th[data-column="'+CSS.escape(c.key)+'"] .tw-funnel')?.focus({preventScroll:true})
+   })
+  }
+  function funnelOf(c){
+   const b=node('button','link tw-funnel'),f=filters.get(c.key),title='Filtrer '+c.title;
+   b.type='button';b.append(funnel());b.setAttribute('aria-pressed',String(!!f));b.setAttribute('aria-haspopup','dialog');b.setAttribute('aria-label',title);
+   b.title=f?title+' · '+[f.text&&'contient '+f.text,f.values&&f.values.map(v=>v||'Non renseigné').join(', ')].filter(Boolean).join(' · '):title;
+   b.onclick=()=>{if(!busy())askFilter(c)};return b
+  }
   const groupKey=(g,r)=>{const v=g.value(r);return blank(v)?'':String(v)};
   function arrange(){
    if(!usable(layout.sort.key))layout.sort=lasting(layout);
    const main=rank(columns.get(layout.sort.key)),tie=columns.get(o.tie)||columns.get(keys[0]),second=tie.key===layout.sort.key?null:rank(tie);
    const order=layout.sort.order,top=o.first?new Set(view.filter(o.first)):null;
-   view.sort((a,b)=>{
+   if(sorted||top?.size)view.sort((a,b)=>{
     if(top?.size&&top.has(a)!==top.has(b))return top.has(a)?-1:1;
+    if(!sorted)return 0;
     const x=main.get(a)??null,y=main.get(b)??null;
     // Une valeur absente reste en fin de liste dans les deux sens : elle ne vaut ni zéro ni le plus ancien.
     if(x===null||y===null){if(x!==y)return x===null?1:-1}
@@ -159,7 +241,7 @@
     const t=text(c,r);
     if(longest.length<5||t.length>longest[0].length){longest.push(t);longest.sort((a,b)=>a.length-b.length);if(longest.length>5)longest.shift()}
    }
-   const w=Math.ceil(Math.max(measure(c.title+' ↓','600 '+font)+(o.heading?46:26),...longest.map(t=>measure(t,font)+(c.extra||0)+20)));
+   const w=Math.ceil(Math.max(measure(c.title+' ↓','600 '+font)+(o.heading||o.filter?46:26),...longest.map(t=>measure(t,font)+(c.extra||0)+20)));
    const v=clamp(w,c.min||MIN,c.max||AUTO);if(data.length)auto.set(c.key,v);
    return v
   }
@@ -209,13 +291,13 @@
     const th=node('th');th.scope='col';th.dataset.column=c.key;
     if(held.has(c.key)){th.classList.add('tw-pin','tw-edge');th.dataset.pin=c.key;th.style.left=held.get(c.key)+'px'}
     const sort=node('button','link tw-sort'),caption=node('span','',c.title);sort.type='button';sort.append(caption);
-    const on=layout.sort.key===c.key;
+    const on=sorted&&layout.sort.key===c.key;
     if(on){th.setAttribute('aria-sort',layout.sort.order===1?'ascending':'descending');caption.textContent=c.title+(layout.sort.order===1?' ↑':' ↓')}
     sort.setAttribute('aria-label','Trier par '+c.title);if(tuned)sort.setAttribute('aria-keyshortcuts','Alt+ArrowLeft Alt+ArrowRight');
     sort.title=c.title+(c.help?' · '+c.help:'')+'\nCliquez pour trier.'+(tuned&&!c.pinned&&!c.only?' Glissez pour déplacer.':'');
     sort.onclick=()=>{if(!sort.dataset.dragged)api.sort(c.key,on?-layout.sort.order:1);delete sort.dataset.dragged};
     const box=node('div','tw-head');box.append(sort);
-    const extra=o.heading?.(c.key,th);if(extra)box.append(extra);
+    const extra=o.heading?.(c.key,th)||o.filter&&c.filter!==false&&funnelOf(c);if(extra)box.append(extra);
     th.append(box);head.append(th);if(!tuned)continue;
     const grip=node('span','tw-grip');grip.title='Glissez pour changer la largeur. Double-clic pour l’ajuster.';
     th.append(grip);drag(sort,th,c);resize(grip,c,col)
@@ -277,7 +359,7 @@
    }
   }
   function build(i,list,held){
-   const e=entries[i],tr=node('tr');
+   const e=entries[i],tr=o.line?.(e)||node('tr');
    tr.setAttribute('aria-rowindex',String(i+2));tr.dataset.index=String(i);tr.tabIndex=i===active?0:-1;tr.classList.toggle('tw-active',i===active);
    if(e instanceof Group){
     tr.classList.add('tw-group');
@@ -298,11 +380,17 @@
     td.onclick=x=>x.stopPropagation();td.append(cb);tr.append(td);tr._check=cb
    }
    for(const c of list){
-    const td=node('td',c.type==='number'?'tw-num':'');
+    const td=o.part?.(e,c.key)||node('td',c.type==='number'?'tw-num':'');
+    if(o.part){td.hidden=false;td.classList.remove('tw-pin','tw-edge');td.style.left='';delete td.dataset.pin}
     if(held.has(c.key)){td.classList.add('tw-pin','tw-edge');td.dataset.pin=c.key;td.style.left=held.get(c.key)+'px'}
     if(c.cell)c.cell(e,td,tr);
-    else{const t=text(c,e);td.textContent=t||'–';if(t)td.title=c.hint?.(e)||t}
+    else if(!o.part){const t=text(c,e);td.textContent=t||'–';if(t)td.title=c.hint?.(e)||t}
     tr.append(td)
+   }
+   if(o.part){
+    // Une colonne masquée reste dans la page : sa saisie part avec le formulaire, comme avant.
+    tr.querySelector(':scope>.tw-fill')?.remove();
+    for(const k of layout.order)if(!list.some(c=>c.key===k)){const td=o.part(e,k);td.hidden=true;tr.append(td)}
    }
    if(exact()){const td=node('td','tw-fill');td.setAttribute('aria-hidden','true');tr.append(td)}
    tr.onclick=x=>{activate(i,false);if(!x.defaultPrevented)o.open?.(e,x)};
@@ -321,7 +409,7 @@
   function draw(force){
    const [from,to]=bounds(),count=to-from,view=holder.clientHeight||600;
    let a=0,b=count;
-   if(count>WHOLE){
+   if(count>whole){
     const top=Math.max(0,holder.scrollTop);
     a=clamp(Math.floor(top/rowHeight)-SPARE,0,Math.max(0,count-1));b=Math.min(count,Math.ceil((top+view)/rowHeight)+SPARE)
    }
@@ -334,8 +422,12 @@
    if(inside&&!next.has(was))holder.focus({preventScroll:true});
    const out=[];
    if(a){spaceTop.firstChild.style.height=a*rowHeight+'px';out.push(spaceTop)}
-   out.push(...next.values());
+   for(const [i,tr] of next){out.push(tr);const more=o.after?.(entries[i]);if(more)out.push(more)}
    if(b<count){spaceEnd.firstChild.style.height=(count-b)*rowHeight+'px';out.push(spaceEnd)}
+   if(o.line){
+    const on=new Set(entries.slice(from,to));
+    for(const r of data){const tr=o.line(r);tr.hidden=!on.has(r);if(tr.hidden)out.push(tr)}
+   }
    // Une ligne gardée reste dans la page. Détacher la dernière pendant que le curseur s’y trouve viderait le tableau un
    // instant, et la liste repartirait du début.
    const keep=new Set(out);let at=body.firstChild;
@@ -349,7 +441,7 @@
    const [from,to]=bounds(),count=to-from;
    if(!count){o.onPosition?.({first:0,last:0,total:view.length});return}
    let first=from+1,last=to;
-   if(count>WHOLE||holder.scrollHeight>holder.clientHeight+1){
+   if(count>whole||holder.scrollHeight>holder.clientHeight+1){
     const top=holder.scrollTop,height=Math.max(1,holder.clientHeight-thead.offsetHeight);
     // Une ligne compte dès que sa moitié se voit. En bout de course, la dernière est toujours annoncée.
     const end=top+holder.clientHeight>=holder.scrollHeight-2;
@@ -379,7 +471,7 @@
    const lines=[...drawn.values()].filter(x=>x.offsetHeight),tr=lines.find(x=>!x.classList.contains('tw-group'))||lines[0];
    if(!tr)return;
    const h=tr.getBoundingClientRect().height;
-   if(h&&Math.abs(h-rowHeight)>.2){rowHeight=h;if(bounds()[1]-bounds()[0]>WHOLE)draw(true);else position()}
+   if(h&&Math.abs(h-rowHeight)>.2){rowHeight=h;if(bounds()[1]-bounds()[0]>whole)draw(true);else position()}
   }
   function redraw(){
    // Avant la première donnée, un tableau caché ne se mesure pas : demander sa largeur ferait mettre en page toute l’application.
@@ -390,11 +482,12 @@
    arrange();page=clamp(page,1,pages());
    active=kept instanceof Group?entries.findIndex(e=>e instanceof Group&&e.key===kept.key):entries.indexOf(kept);
    const nothing=!entries.length;
-   empty.hidden=!nothing;table.hidden=nothing&&!(typeof o.keepHead==='function'?o.keepHead():o.keepHead);
+   empty.hidden=!nothing;table.hidden=nothing&&!filters.size&&!(typeof o.keepHead==='function'?o.keepHead():o.keepHead);
    // La même carte reste en place : la reposer ferait perdre le focus de son bouton.
    if(nothing){const n=o.empty?.();if(!(n instanceof Node)||n!==empty.firstChild)empty.replaceChildren(n instanceof Node?n:document.createTextNode(n||'Aucune ligne à afficher.'))}
    table.setAttribute('aria-rowcount',String(entries.length+1));
-   redraw();for(const p of pagers)p()
+   redraw();for(const p of pagers)p();
+   if(ready)o.onView?.(view)
   }
   function activate(i,focus=true){
    if(!entries.length)return;
@@ -403,7 +496,7 @@
    const old=drawn.get(active);if(old){old.tabIndex=-1;old.classList.remove('tw-active')}
    active=i;
    const [from,to]=bounds();
-   if(to-from>WHOLE){
+   if(to-from>whole){
     const top=(i-from)*rowHeight,room=holder.clientHeight-thead.offsetHeight;
     if(top<holder.scrollTop)holder.scrollTop=top;
     else if(top+rowHeight>holder.scrollTop+room)holder.scrollTop=top+rowHeight-room;
@@ -413,7 +506,7 @@
    tr.tabIndex=0;tr.classList.add('tw-active');
    if(focus){
     tr.focus({preventScroll:true});
-    if(to-from<=WHOLE){
+    if(to-from<=whole){
      const box=tr.getBoundingClientRect(),h=holder.getBoundingClientRect(),top=h.top+thead.offsetHeight;
      if(box.top<top)holder.scrollTop-=top-box.top;else if(box.bottom>h.bottom)holder.scrollTop+=box.bottom-h.bottom+2
     }
@@ -430,7 +523,7 @@
    // Au retour d’un menu, le curseur peut être sur une autre ligne que la dernière parcourue : les touches visent la ligne entourée.
    if(onRow&&Number(tr.dataset.index)!==active)activate(Number(tr.dataset.index),false);
    const mod=e.ctrlKey||e.metaKey;
-   if(mod&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='c'&&!String(getSelection()||'')&&o.onCopy){e.preventDefault();o.onCopy(api.chosen());return}
+   if(mod&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='c'&&!String(getSelection()||'')&&(o.onCopy||o.filter)){e.preventDefault();if(o.onCopy)o.onCopy(api.chosen());else api.copy();return}
    if(mod&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='a'&&o.check){e.preventDefault();o.check.change(view.filter(o.check.allowed),true);return}
    if(e.altKey||mod)return;
    const step=Math.max(1,Math.floor((holder.clientHeight-thead.offsetHeight)/rowHeight)-1),at=active<0?bounds()[0]-1:active;
@@ -459,33 +552,36 @@
    else if(e.key==='ArrowLeft'&&o.onAside){e.preventDefault();o.onAside(row,false)}
   });
   if(window.ResizeObserver)new ResizeObserver(()=>{if(holder.offsetParent&&entries.length){fit();draw();settle()}}).observe(holder);
-  const pagers=[];
+  const pagers=[];let ready=false;
   const clean=s=>s.replace(/[\t\r\n]+/g,' ').trim();
   const api={
    root,holder,table,
    get view(){return view},get layout(){return structuredClone(layout)},get page(){return page},get pages(){return pages()},
    get columns(){return visible().map(c=>({key:c.key,title:c.title}))},
+   get sorted(){return sorted},
    get active(){const e=entries[active];return e&&!(e instanceof Group)?e:null},
    // Nouveau jeu complet. Les rangs, largeurs et repères du précédent n’ont plus de sens.
    // keep : le même écran relu. La page et la hauteur restent où elles étaient, et twin rend la ligne courante du nouveau jeu.
    setData(rows,{view:shown=rows,keep=false,twin}={}){
     const top=holder.scrollTop,current=keep&&api.active;
-    data=[...rows];view=[...shown];ranks.clear();auto.clear();anchor=null;
+    if(!keep){filters.clear();needle=''}
+    known.clear();
+    data=[...rows];if(o.wrap)root.classList.toggle('tw-wrap',data.length<=WHOLE);base=[...shown];ranks.clear();view=sift();auto.clear();anchor=null;
     if(!keep){closed.clear();page=1;holder.scrollTop=0}
     refill(current&&twin?.(current)||null);
     if(keep&&holder.scrollTop!==top){holder.scrollTop=top;draw()}
    },
    // Résultat d’un filtre sur le même jeu : le tri se réapplique sans recalcul.
-   setView(rows,{keep=false}={}){view=[...rows];anchor=null;if(!keep){page=1;holder.scrollTop=0;active=-1}refill()},
+   setView(rows,{keep=false}={}){base=[...rows];view=sift();anchor=null;if(!keep){page=1;holder.scrollTop=0;active=-1}refill()},
    // Des valeurs ont changé dans les mêmes objets.
-   update(){ranks.clear();auto.clear();refill()},
+   update(){ranks.clear();known.clear();auto.clear();view=sift();refill()},
    refresh:marks,
    sort(key,order=1){
     if(!columns.has(key))return;
     const back=keys.includes(key)?null:lasting(layout);
-    layout.sort={key,order:order===-1?-1:1,...(back?{back}:{})};page=1;holder.scrollTop=0;refill();save();o.onSort?.(key,layout.sort.order)
+    sorted=true;layout.sort={key,order:order===-1?-1:1,...(back?{back}:{})};page=1;holder.scrollTop=0;refill();save();o.onSort?.(key,layout.sort.order)
    },
-   setLayout(next,quiet=false){layout=normal(next);page=1;refill();if(!quiet)save();shape()},
+   setLayout(next,quiet=false){if(o.natural&&quiet)sorted=!!layoutSort(next);layout=normal(next);page=1;refill();if(!quiet)save();shape()},
    resetLayout(){api.setLayout({size:layout.size,aside:layout.aside})},
    // Une vue prête ses colonnes le temps d’être affichée. Ce qu’on y règle ne remplace pas celles de l’utilisateur,
    // que lend(null) rend telles quelles.
@@ -531,8 +627,36 @@
    // Les cases cochées si elles existent, sinon la ligne active, sinon rien.
    chosen(){const picked=o.check?view.filter(o.check.has):[];return picked.length?picked:api.active?[api.active]:[]},
    // Une colonne de boutons n’a rien à copier ni à exporter.
-   matrix(rows=view){const list=visible().filter(c=>!c.mute);return {columns:list.map(c=>c.title),rows:rows.map(r=>list.map(c=>clean(text(c,r))))}},
+   matrix(rows=view){const list=visible().filter(c=>!c.act);return {columns:list.map(c=>c.title),rows:rows.map(r=>list.map(c=>clean(text(c,r))))}},
    text(rows=view){const m=api.matrix(rows);return [m.columns,...m.rows].map(l=>l.join('\t')).join('\r\n')},
+   get filters(){return [...filters].map(([k,f])=>[k,{...f}])},
+   get search(){return needle},
+   setFilters(list,search=''){needle=search;filters.clear();for(const [k,f] of list)if(columns.has(k))filters.set(k,f);narrow()},
+   // Les lignes cochées s’il y en a, sinon tout le résultat : ce qui est à l’écran est ce qui part.
+   lines(){const picked=o.check?view.filter(o.check.has):[];return picked.length?picked:view},
+   copy(rows){
+    const list=rows||(api.active&&holder.contains(document.activeElement)&&!api.lines().some(r=>o.check?.has(r))?[api.active]:api.lines());
+    if(list.length)window.send?.('Copy',{text:api.text(list)},{direct:true,reply:r=>window.notice?.(r.ok?lines(list.length)+(list.length>1?' copiées':' copiée')+' avec les colonnes affichées.':r.error,r.ok?'ok':'error')})
+   },
+   // Barre commune : le compte, les filtres, les colonnes, la copie et l’export.
+   tools({count,search}={}){
+    const bar=node('div','tw-tools'),say=node('span'),panel=api.columnPanel();say.setAttribute('role','status');panel.hidden=true;
+    const act=(label,suffix,run,cls='outline')=>{const b=name(node('button',cls,label),suffix);b.type='button';b.setAttribute('aria-label',label+' · '+o.label);b.onclick=()=>{if(!busy())run()};return b};
+    const clear=act('Effacer les filtres','Clear',()=>{filters.clear();if(field)needle='';narrow();holder.focus({preventScroll:true})},'link');
+    const setup=act('Colonnes','Setup',()=>{panel.hidden=!panel.hidden;setup.setAttribute('aria-expanded',String(!panel.hidden))});
+    setup.setAttribute('aria-expanded','false');setup.setAttribute('aria-controls',panel.id);
+    const copy=act('Copier','Copy',()=>api.copy(api.lines())),csv=act('Enregistrer en CSV…','Csv',()=>{if(window.wxFeatures?.can('tableExport')!==false)window.send?.('ExportTable',api.matrix(api.lines()))});
+    csv.classList.add('tw-export');
+    const field=search?name(node('input'),'Search'):null;
+    if(field){field.type='search';field.placeholder=search===true?'Rechercher dans toutes les colonnes…':search;field.setAttribute('aria-label','Rechercher · '+o.label);field.oninput=()=>{needle=field.value;narrow()}}
+    const update=()=>{
+     if(field&&field.value!==needle)field.value=needle;
+     say.textContent=count?.(view.length,data.length)??(view.length===data.length?lines(data.length):num(view.length)+' sur '+lines(data.length));
+     clear.hidden=!filters.size&&!(field&&needle);copy.disabled=csv.disabled=!view.length;bar.hidden=!data.length
+    };
+    if(field)bar.append(field);
+    bar.append(say,clear,setup,copy,csv,panel);pagers.push(update);update();return bar
+   },
    pager(){
     const bar=node('div','tw-pager'),size=name(node('select'),'Size'),n=name(node('input'),'Page'),total=node('span'),label=node('span','','Page');
     size.setAttribute('aria-label','Lignes par page');for(const s of SIZES)size.add(new Option(s?s+' lignes':'Défilement continu',String(s)));
@@ -568,7 +692,123 @@
    }
   };
   if(o.remember)kept.set(id,api);
-  refill();return api
+  refill();ready=true;return api
  }
- window.wxTableau=Object.freeze({create})
+
+ // Une liste courte ou de passage : recherche, barre commune et tableau. Ses colonnes tiennent le temps de la séance.
+ let made=0;const seance=new Map();
+ function list({rows,search=true,controls=[],...o}){
+  const grid=create({id:'wxListe'+(++made),filter:true,natural:true,wrap:true,layout:seance.get(o.label),onLayout:l=>seance.set(o.label,l),empty:()=>rows.length?'Aucune ligne ne correspond aux filtres.':'Aucune donnée disponible.',...o});
+  const root=node('div','tw-list'),bar=grid.tools({search});bar.prepend(...controls);root.append(bar,grid.root);grid.setData(rows);
+  return {root,grid}
+ }
+
+ // Une vue rendue par Rust. Ses lignes et ses cellules d’origine restent dans la page, avec leurs clés, leurs boutons
+ // et leurs saisies : le tableau ne fait que les ordonner, les filtrer et les parcourir.
+ const FEW=10,acts=/^(actions?|choix|)$/i,views=new Map();
+ // Le texte d’une cellule sans l’âge ajouté aux dates. Deux éléments voisins ne se collent pas.
+ function words(cell){
+  // Une cellule repliée dit sa valeur de tri, pas le nom de son bouton.
+  if(cell.dataset.sortValue!==undefined&&cell.querySelector('details'))return cell.dataset.sortValue;
+  const copy=cell.cloneNode(true);
+  for(const n of copy.querySelectorAll('[data-raw]'))n.textContent=n.dataset.raw;
+  for(const n of copy.querySelectorAll('form,svg,textarea,select,.tw-skip'))n.remove();
+  for(const n of copy.querySelectorAll('button,p,div,small,span,br,li'))n.after(' ');
+  const t=copy.textContent.replace(/\s+/g,' ').trim();return t==='–'?'':t
+ }
+ const figure=/^[-+]?\d[\d\s\u202f\u00a0]*(?:[.,]\d+)?$/;
+ function worth(cell,t){
+  const own=cell.dataset.sortValue;if(own!==undefined)return own;
+  const time=cell.querySelector('time[datetime]');
+  if(time){const at=Date.parse(time.dateTime);if(Number.isFinite(at))return at}
+  return figure.test(t)?Number(t.replace(/\s/g,'').replace(',','.')):t
+ }
+ // small : le tableau garde le tri même court. value : lecture d’une cellule propre à l’écran. search : recherche dans toutes les colonnes.
+ function adopt(old,{id,label,small=false,value:read,after,search,scope='',remember:lasting=false,filter=true}={}){
+  const heads=[...old.tHead?.rows[0]?.cells||[]],trs=[...old.tBodies[0]?.rows||[]],before=views.get(id),again=before?.scope===scope;
+  if(!heads.length||old.tHead.rows.length>1||old.tBodies.length>1||old.tFoot||trs.some(tr=>tr.cells.length!==heads.length||[...tr.cells].some(c=>c.colSpan>1||c.rowSpan>1)))return null;
+  if(trs.length<FEW&&!small&&!again)return null;
+  const keys=heads.map((h,i)=>'c'+i),titles=heads.map(h=>h.textContent.trim()),act=heads.map((h,i)=>acts.test(titles[i])||h.classList.contains('tw-skip'));
+  const rows=trs.map(tr=>{
+   const cells=[...tr.cells],r={tr,cells},key=scan(r);
+   r.key=tr.dataset.object||tr.querySelector('[data-key]')?.dataset.key||key;return r
+  });
+  function scan(r){r.said=r.cells.map(words);r.at=r.cells.map((c,i)=>{const v=read?.(c,i,r.said[i]);return v===undefined?worth(c,r.said[i]):v});return r.said.join('|')}
+  const held=old.parentElement,name=label||old.getAttribute('aria-label')||old.caption?.textContent||titles.filter(Boolean).join(', ');
+  // Les largeurs sont celles que le navigateur aurait choisies pour ces cellules.
+  old.style.width='auto';const wide=heads.map(h=>h.offsetWidth),lead=Math.max(0,act.indexOf(false));
+  const grid=create({id,label:name,filter,remember:lasting,layout:before?.layout,sort:before?.layout.sort||{key:'',order:1},natural:!before?.sorted,
+   line:r=>r.tr,part:(r,k)=>r.cells[Number(k.slice(1))],after:r=>after?.(r.tr),
+   columns:keys.map((key,i)=>({key,title:titles[i]||'Action',act:act[i],filter:act[i]?false:undefined,pinned:i<=lead,min:wide[i]||undefined,max:Math.max(wide[i],AUTO),
+    value:r=>r.at[i],text:r=>r.said[i]})),
+   empty:()=>rows.length?'Aucune ligne ne correspond aux filtres.':'Aucune ligne à afficher.',
+   // Une commande repliée ne part pas d’ici : Entrée déplie d’abord la ligne.
+   open:(r,e)=>{if(e.type==='keydown')r.tr.querySelector('summary,button:enabled,a')?.click()}});
+  grid.root.classList.add('tw-own');for(const c of old.classList)grid.table.classList.add(c);for(const [k,v] of Object.entries(old.dataset))grid.table.dataset[k]=v;
+  held.classList.contains('ws-scroll')?held.replaceChildren(grid.root):old.replaceWith(grid.root);
+  // Une cellule réécrite par l’écran se relit sans reposer le tableau.
+  grid.reread=()=>{rows.forEach(scan);grid.update()};
+  grid.root.prepend(grid.tools({search}));grid.setData(rows);follow(id,grid,rows,before,scope);
+  return grid
+ }
+ // La même liste relue garde ses filtres, sa ligne et sa hauteur. Une autre recherche repart entière. scope : l’objet ou la
+ // demande dont vient la liste. Deux comptes aux groupes voisins ne partagent pas un filtre.
+ function follow(id,grid,rows,before,scope){
+  const keys=new Set(rows.map(r=>r.key)),same=before?.scope===scope&&rows.filter(r=>before.keys.has(r.key)).length*2>=Math.max(rows.length,1);
+  let held=false;
+  if(same){
+   if(before.filters.length||before.search)grid.setFilters(before.filters,before.search);
+   const row=rows.find(r=>r.key===before.active);if(row)grid.reveal(row);
+   grid.holder.scrollTop=before.top;grid.holder.scrollLeft=before.left;
+   // Le curseur ne revient que s’il était dans ce tableau et n’attend nulle part ailleurs.
+   if(before.held){held=true;queueMicrotask(()=>{if(grid.root.isConnected&&grid.root.offsetParent&&!busy()&&(typeof focusFree!=='function'||focusFree(grid.root))&&!grid.focus(grid.active||undefined))grid.holder.focus({preventScroll:true})})}
+  }
+  const state=()=>views.set(id,{scope,layout:{...grid.layout,...grid.sorted?{}:{sort:null}},sorted:grid.sorted,filters:grid.filters,search:grid.search,keys,top:grid.holder.scrollTop,left:grid.holder.scrollLeft,active:grid.active?.key,held});
+  const later=()=>setTimeout(()=>{if(grid.root.isConnected)state()});
+  state();for(const e of ['click','keyup','scroll','change','input'])grid.root.addEventListener(e,later,{capture:true,passive:true});
+  grid.root.addEventListener('focusin',()=>{held=true;later()});
+  // Sans nouvelle cible, le focus s’est perdu avec un écran occupé : il est encore à ce tableau.
+  grid.root.addEventListener('focusout',e=>{if(e.relatedTarget&&!grid.root.contains(e.relatedTarget)){held=false;later()}})
+ }
+
+ // Une longue liste de Rust, reçue en lignes et non en HTML. Ses boutons gardent leur opération et leur clé : la vue
+ // les envoie comme les siens. send(op, clé) : envoi d’une case ou de la touche Entrée. may(op) : cases permises.
+ const live=new Map(),TONES=new Set(['ok','warn','bad','blue']);
+ window.addEventListener('wxFeaturesChanged',()=>{for(const again of live.values())again()});
+ function sheet(old,{send,may=()=>true}={}){
+  let s;try{s=JSON.parse(old.textContent)}catch{old.remove();return null}
+  const id=s.id,scope=s.scope||'',void_={t:''},dated=new Set(),counted=new Set();
+  const rows=s.rows.map(r=>{
+   const cells=r.c.map((c,i)=>{if(c===null||c==='')return void_;if(typeof c!=='object')return {t:String(c)};if(c.d)dated.add(i);else if(c.n!==undefined)counted.add(i);return c});
+   return {id:r.k,cells,object:r.o,picked:!!r.p,key:r.o?[r.o.dn,r.o.name].join('|'):r.k}
+  });
+  const columns=s.columns.map(([key,title],i)=>({key,title,pinned:i===0,...counted.has(i)?{type:'number'}:{},
+   value:r=>{const c=r.cells[i];return c.n??(c.d?Date.parse(c.d):c.t)},text:r=>r.cells[i].d||r.cells[i].t,
+   ...dated.has(i)?{extra:70,shown:r=>{const c=r.cells[i];return c.d?wxFormat.date(c.d,{relative:false}):c.t}}:{},
+   cell(r,td){
+    const c=r.cells[i];
+    if(c.o){const b=node('button','link',c.t||'–');b.type='button';b.dataset.op=c.o;b.dataset.key=c.k;if(c.h)b.title=c.h;td.append(b)}
+    else if(c.d)td.append(wxFormat.dateNode(c.d));
+    else if(c.g!==undefined)td.append(node('span','tag'+(TONES.has(c.g)?' '+c.g:''),c.t));
+    else{td.textContent=c.t||'–';if(c.t)td.title=c.t}
+   }}));
+  let grid,picks;
+  // Des commandes de la vue portent sur toute la recherche : le dire dès qu’un filtre de colonne réduit la liste.
+  const note=node('small','',s.note||'');note.hidden=true;
+  const held=views.get(id);
+  function make(place,before){
+   picks=!!s.pick&&may(s.pick);
+   grid=create({id,label:s.label,columns,filter:true,remember:true,layout:before?.layout,natural:true,rowLabel:r=>r.cells[0].t,empty:()=>'Aucune ligne ne correspond aux filtres.',onView:()=>{note.hidden=!s.note||!grid?.filters.length},
+    // Une case suit la réponse de Rust. Un refus la laisse comme elle était.
+    ...picks?{check:{has:r=>r.picked,allowed:()=>true,change(list,on){const keys=list.filter(r=>r.picked!==on).map(r=>r.id);if(keys.length&&!busy())send(s.pick,(on?'+':'-')+keys.join(','));grid.refresh();if(list.length===1)grid.focus(list[0])}}}:{},
+    open(r,e){const c=r.cells.find(c=>c.o);if(e.type==='keydown'&&c&&!busy())send(c.o,c.k)},
+    decorate(r,tr){if(r.object){tr.dataset.object=JSON.stringify(r.object);tr.setAttribute('aria-haspopup','menu')}}});
+   grid.root.classList.add('tw-sheet');place.replaceWith(grid.root);
+   grid.root.prepend(grid.tools(),note);grid.setData(rows);follow(id,grid,rows,before,scope)
+  }
+  make(old,held);
+  live.set(id,()=>{if(!grid.root.isConnected)live.delete(id);else if(s.pick&&picks!==may(s.pick))make(grid.root,views.get(id))});
+  return grid
+ }
+ window.wxTableau=Object.freeze({create,list,adopt,sheet})
 })();

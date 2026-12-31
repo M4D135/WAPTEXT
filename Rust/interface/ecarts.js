@@ -79,7 +79,7 @@
    {key:'wapt',title:'WAPT',min:130,value:r=>r.wapt==='–'?'':r.wapt},
    {key:'ad',title:'Annuaire',min:130,value:r=>r.ad==='–'?'':r.ad},
    {key:'state',title:'Compte',help:'État du compte ordinateur dans l’annuaire.',value:r=>r.computer?r.computer.enabled===true?'Activé':r.computer.enabled===false?'Désactivé':'':''},
-   {key:'act',title:'Actions',mute:true,min:250,value:()=>'',cell(r,td){
+   {key:'act',title:'Actions',act:true,min:250,value:()=>'',cell(r,td){
     const small=(label,run)=>{const b=el('button','link',label);b.type='button';b.setAttribute('aria-label',label+' · '+r.name);b.onclick=e=>{e.preventDefault();e.stopPropagation();run()};return b},fix=remedy(r);
     td.append(box('eg-act',r.host&&small('Postes',()=>single(r)),r.computer&&small('Fiche AD',()=>card(r)),
      !r.computer&&['waptOnly','ghosts','outside'].includes(kind)&&small('Chercher dans l’annuaire',()=>studioView.link('prefillComputer',r.host.host)),fix&&small(...fix)));

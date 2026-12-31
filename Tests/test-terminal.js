@@ -51,12 +51,20 @@ function bridge(commands){
    if(action!=='Console')throw Error('Action inattendue '+action+' '+op);
    if(window.kept&&!auto)window.kept.push(line);
    const answer=(output,rev=7)=>respond({commands,fields,outputs:[output],revision:rev,...window.unkept});
-   const text=(name,text)=>answer({name,text,kind:'text'});
+   const text=(name,text,more)=>answer({name,text,kind:'text',...more});
    switch(line){
     case 'help':return text('help','Aide WAPTEXT · '+commands.length+' commandes disponibles');
     case 'help hosts.find':return text('help',find.usage+' · '+find.summary);
     case 'version':return text('version','WAPTEXT '+release);
     case 'hosts.find("name","P*");':return text('hosts.find','PC-0001  ·  VA  ·  Windows 11 Pro');
+    case 'hosts.find("os","*");':return answer({name:'hosts.find',kind:'text',count:2843,total:2843,
+      rows:hosts.slice(0,50).map((h,i)=>({name:h.name,site:h.businessSite,status:i%9?h.status:inert,online:h.reachable,contact:h.contact,uuid:h.uuid,town:''})),
+      text:['2843 / 2843 fiches',...hosts.slice(0,50).map(h=>h.name),'Aperçu de 50 fiches. Utilisez hosts.filter.'].join('\n')});
+    case 'fields.empty':{
+     // Tel que commands/parc.rs le rend.
+     const rows=['name','fqdn','uuid','site','ad','origin','issue','ou','service','agent'].map((field,i)=>({field,missing:i*7,total:2843})).concat({field:'town',missing:null,total:2843});
+     return text('fields.empty',['2843 / 2843 fiches',...rows.map(r=>r.field+(r.missing===null?' absent du relevé':' '+r.missing+' vides'))].join('\n'),{rows})
+    }
     case 'hosts.count':return text('hosts.count','2 843 postes dans le relevé WAPT');
     case 'hosts.find("test");':return text('hosts.find',inert);
     case 'hosts.filter("site", "VA");':return answer({name:'hosts.filter',kind:'filter',text:'Site VA',
@@ -147,6 +155,23 @@ function bridge(commands){
   await term.fill('hosts.fin');await term.press('Tab');
   assert.match(await term.inputValue(),/^hosts\.find/);
   await term.press('Escape');assert.equal(await term.inputValue(),'');
+  // Une longue réponse se trie et se filtre. Sa première et sa dernière phrase restent, le code HTML reste du texte.
+  await submit('hosts.find("os","*");');
+  const grid=log.locator('.term-table');
+  assert.deepEqual((await grid.locator('th .tw-sort').allInnerTexts()),['Poste','Site','État','Dernier contact']);
+  assert.match(await log.innerText(),/2843 \/ 2843 fiches[\s\S]*Aperçu de 50 fiches/);
+  assert.equal(await grid.locator('tbody tr').count(),50);
+  await grid.locator('input[type=search]').fill('PC-004');assert.equal(await grid.locator('tbody tr').count(),10);
+  await grid.locator('.tw-sort').first().click();await grid.locator('.tw-sort').first().click();
+  assert.equal(await grid.locator('tbody td').first().innerText(),'PC-0049');
+  await noInjection();await shot('console-tableau');
+  // Les champs vides gardent leur nom et leur nombre. Un champ absent de tout le relevé reste inconnu, jamais à zéro.
+  await submit('fields.empty');
+  const blanks=log.locator('.term-table').last();
+  assert.deepEqual(await blanks.locator('th .tw-sort').allInnerTexts(),['Champ','Vides','Fiches examinées']);
+  const line=async name=>(await blanks.locator('tbody tr').filter({has:page.getByText(name,{exact:true})}).locator('td').allInnerTexts()).slice(0,2);
+  assert.deepEqual(await line('name'),['name','0']);
+  assert.deepEqual(await line('town'),['town','Absent du relevé']);
   assert.equal(await current(),'Console');
   // Tab propose ensuite un champ, une valeur du relevé ou un choix de la syntaxe.
   const tab=async(typed,...values)=>{

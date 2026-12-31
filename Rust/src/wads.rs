@@ -1,4 +1,4 @@
-//! WADS 2.6.1 / 2.7 — préparation locale uniquement.
+//! WADS 2.6.1 / 2.7, préparation locale uniquement.
 //! https://www.wapt.fr/fr/doc-2.6/wapt-wads.html §8.4.3
 //! https://www.wapt.fr/fr/doc-2.7/wapt-wads.html §9.4.1
 //! https://www.wapt.fr/fr/doc-2.6/wapt-server-advanced-configuration.html (wads_folder)

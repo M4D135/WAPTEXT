@@ -74,7 +74,7 @@ const go=async t=>{await t.page.evaluate(()=>show('Applications'));await settle(
   await t.answer('software',{uuid:uuid(25),packages:[{name:NAME+' 23.1 (x64)',version:'23.1',normalized:NAME,status:'Éditeur Demo'},{name:'Outil seul',version:'1'}]});await settle(t);
   const line=page.locator('#pkgRows [data-lg=software]').first();await line.evaluate(n=>n.click());
   await t.answer('fleetSoftware',ANSWER);await settle(t);
-  assert.match((await page.locator('.lg-fleet').first().textContent()),/3 versions dans le parc · la plus fréquente : 24\.8 · 12 postes en retard · version inconnue sur 1 poste/);
+  assert.match((await page.locator('#pkgRows > .lg-fleet').textContent()),/3 versions dans le parc · la plus fréquente : 24\.8 · 12 postes en retard · version inconnue sur 1 poste/);
   await page.locator('.lg-fleet button').first().evaluate(n=>n.click());await settle(t);
   s=await scope(t);assert.deepEqual([s.page,s.shown.length,s.checked],['Postes',12,0]);
   // Un critère « logiciel: » écrit dans Postes mène à la recherche du même nom.

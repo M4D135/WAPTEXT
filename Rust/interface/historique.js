@@ -19,7 +19,7 @@
   '.hs-line time{font-size:12px;color:var(--secondary);font-variant-numeric:tabular-nums}.hs-line i{align-self:center;width:8px;height:8px;border-radius:50%;background:var(--wx-accent)}',
   '.hs-line i[data-level=ok]{background:var(--teal)}.hs-line i[data-level=warn]{background:var(--wx-warn)}.hs-line i[data-level=bad]{background:var(--danger)}',
   '.hs-line>div{min-width:0;overflow-wrap:anywhere}.hs-line .link{min-height:0;padding:0;font-size:12px}.hs-draft textarea{min-height:190px;font-size:12.5px}',
-  '.pn .hs-top h2{display:none}@media(max-width:900px){.hs-line{grid-template-columns:42px 9px minmax(0,1fr)}.hs-line>:last-child{grid-column:3;justify-self:start}}'
+  '@media(max-width:900px){.hs-line{grid-template-columns:42px 9px minmax(0,1fr)}.hs-line>:last-child{grid-column:3;justify-self:start}}'
  ].join('\n')));
 
  // --- Changements d’un relevé au suivant, poste par poste, chacun avec ses deux dates. Un UUID partagé ne prouve rien.
@@ -193,10 +193,5 @@
  window.addEventListener('wxClear',()=>{last=prior=null;moved.clear();if(place)dessiner(place,null)});
  window.wxHistorique=Object.freeze({dessiner});
 
- // La fiche du poste porte l’onglet. Sans elle, la chronologie s’ouvre dans la Boîte à outils.
- const words=['chronologie','historique'],title='Chronologie du poste';
- if($('fcTabHistorique'))window.wxGestes.add('host','history',{title,icon:'history',group:'Contrôler et intervenir',effect:'read',menu:false,words,feature:['history','Accueil'],shown:h=>!!h.uuid,run:h=>window.wxFiche.open(h,'Historique')});
- else window.wxPanneau.add({id:'history',title,icon:'history',feature:'history',reads:false,words,shown:h=>!!h.uuid,
-  help:'Contacts, paquets, correctifs, arrêts, plantages, changements et gestes, dans l’ordre.',
-  draw(_,body){const found=window.wxSource?.current()?window.wxSource.findHost():[];dessiner(body,found.length===1?found[0]:null)}})
+ window.wxGestes.add('host','history',{title:'Chronologie du poste',icon:'history',group:'Contrôler et intervenir',effect:'read',menu:false,words:['chronologie','historique'],feature:['history','Accueil'],shown:h=>!!h.uuid,run:h=>window.wxFiche.open(h,'Historique')})
 })();

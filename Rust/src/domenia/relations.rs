@@ -110,7 +110,7 @@ pub(crate) fn account(value: &str) -> Option<String> {
         || login.chars().any(char::is_control)
         || matches!(
             login,
-            "—" | "-" | "n/a" | "unknown" | "system" | "non renseigné"
+            "—" | "–" | "-" | "n/a" | "unknown" | "system" | "non renseigné"
         )
     {
         None

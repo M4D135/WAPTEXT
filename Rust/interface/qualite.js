@@ -128,7 +128,7 @@
   {key:'fqdn',title:'Nom DNS',min:150,value:r=>r.row.fqdn},
   {key:'contact',title:'Dernier contact',min:180,value:r=>r.row.contact,text:r=>r.row.text('contact'),cell:(r,td)=>td.append(wxFormat.dateNode(r.row.host.contact))},
   {key:'reachable',title:'Connexion',value:r=>r.row.reachable,text:r=>r.row.reachable||'Inconnu'},
-  {key:'act',title:'Dans Postes',mute:true,min:130,value:()=>'',cell(r,td){
+  {key:'act',title:'Dans Postes',act:true,min:130,value:()=>'',cell(r,td){
    const many=r.members.length>4||window.wxFeatures?.can('compare')===false,b=button(many?'Voir la liste':'Côte à côte','monitor','link',e=>{e.preventDefault();side(r)});
    b.type='button';b.setAttribute('aria-label',(many?'Voir la liste':'Ouvrir côte à côte')+' · '+r.members.map(x=>x.name||'Sans nom').join(', '));td.append(b)
   }}],

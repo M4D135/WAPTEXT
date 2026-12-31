@@ -41,31 +41,10 @@ fn checked(mut reply: Value, row: &Value) -> Data {
     Ok(reply)
 }
 
-struct Page<'a> {
-    rows: Vec<(usize, &'a Value)>,
-    index: usize,
-    pages: usize,
-}
-
-fn page<'a>(scan: &'a Value, filter: &str) -> Option<Page<'a>> {
+fn listed<'a>(scan: &'a Value, filter: &str) -> Option<Vec<(usize, &'a Value)>> {
     let needle = fold(filter);
-    let list = scan["rows"].as_array()?;
-    let filtered: Vec<_> = list
-        .iter()
-        .enumerate()
-        .filter(|(_, r)| needle.is_empty() || fold(field(r, "dn")).contains(&needle))
-        .collect();
-    let pages = filtered.len().div_ceil(SIZE).max(1);
-    let index = if field(scan, "filter") == filter {
-        (scan["page"].as_u64().unwrap_or(0) as usize).min(pages - 1)
-    } else {
-        0
-    };
-    Some(Page {
-        rows: filtered,
-        index,
-        pages,
-    })
+    let list = scan["rows"].as_array()?.iter().enumerate();
+    Some(list.filter(|(_, r)| needle.is_empty() || fold(field(r, "dn")).contains(&needle)).collect())
 }
 
 impl State {
@@ -93,34 +72,18 @@ impl State {
             *scan = Value::Null;
             return Ok(());
         }
-        let visible = page(scan, &self.groups).ok_or(STALE)?;
-        if let Some(raw) = key.strip_prefix("primaryOpen/") {
-            let n = raw.parse::<usize>().map_err(|_| STALE)?;
-            let (_, account) = visible
-                .rows
-                .iter()
-                .skip(visible.index * SIZE)
-                .take(SIZE)
-                .find(|(i, _)| *i == n)
-                .ok_or(STALE)?;
-            let req = json!({"action":"DirectoryBrowse","op":"identity","id":account["id"],"kind":account["kind"]});
-            let dn = field(account, "dn").to_owned();
-            return self.search(req, read, false, Some(dn));
-        }
-        let next = match key {
-            "primaryNext" if visible.index + 1 < visible.pages => visible.index + 1,
-            "primaryPrev" if visible.index > 0 => visible.index - 1,
-            _ => return Err(STALE.into()),
-        };
-        scan["page"] = json!(next);
-        scan["filter"] = json!(self.groups);
-        Ok(())
+        let n = key.strip_prefix("primaryOpen/").and_then(|n| n.parse::<usize>().ok()).ok_or(STALE)?;
+        let rows = listed(scan, &self.groups).ok_or(STALE)?;
+        let (_, account) = rows.iter().find(|(i, _)| *i == n).ok_or(STALE)?;
+        let req = json!({"action":"DirectoryBrowse","op":"identity","id":account["id"],"kind":account["kind"]});
+        let dn = field(account, "dn").to_owned();
+        self.search(req, read, false, Some(dn))
     }
 }
 
 pub(super) fn panel(out: &mut String, row: &Value, filter: &str) {
     let scan = &row[STORE];
-    let Some(visible) = page(scan, filter) else {
+    let Some(rows) = listed(scan, filter) else {
         return;
     };
     let total = scan["rows"].as_array().map_or(0, Vec::len);
@@ -129,7 +92,7 @@ pub(super) fn panel(out: &mut String, row: &Value, filter: &str) {
         out,
         r#"<section class="ad-explain"><div class="actions"><strong>Membres par groupe principal · {total}</strong><button type="button" class="link" data-op="nestedGroups" data-key="primaryClose">Fermer la liste</button></div><p role="status">{} · Comptes visibles dans le périmètre · {} après filtre. La recherche porte sur les utilisateurs et postes. Ce lien ne se retire pas comme un membre direct.</p>"#,
         crate::formats::text(field(scan, "when")),
-        visible.rows.len()
+        rows.len()
     );
     if scan["limited"] == true || unknown > 0 {
         let limit = if scan["limited"] == true {
@@ -142,44 +105,17 @@ pub(super) fn panel(out: &mut String, row: &Value, filter: &str) {
             r#"<p class="ws-alert">Lecture partielle · Liens non vérifiables · {unknown}.{limit}</p>"#
         );
     }
-    if visible.rows.is_empty() {
+    if rows.is_empty() {
         out.push_str("<p>Aucun compte confirmé dans cette vue. Vérifiez le filtre et les droits de lecture.</p>");
     } else {
-        out.push_str(r#"<div class="ws-scroll"><table aria-label="Membres par groupe principal"><thead><tr><th>Compte</th><th>Type</th></tr></thead><tbody>"#);
-        for (i, item) in visible.rows.iter().skip(visible.index * SIZE).take(SIZE) {
-            let kind = if item["kind"] == "user" {
-                "Utilisateur"
-            } else {
-                "Poste"
-            };
-            let _ = write!(
-                out,
-                r#"<tr{}><td><button type="button" class="link mono" data-op="nestedGroups" data-key="primaryOpen/{i}">{}</button></td><td>{kind}</td></tr>"#,
-                super::render::linked(
-                    "account",
-                    field(item, "kind"),
-                    field(item, "dn"),
-                    Some(json!(["nestedGroups", format!("primaryOpen/{i}")])),
-                    None,
-                ),
-                e(field(item, "dn"))
-            );
+        let mut sheet = Sheet::new("ad-principal", "Membres par groupe principal", &[("dn", "Compte"), ("kind", "Type")]);
+        for (i, item) in rows {
+            let kind = if item["kind"] == "user" { "Utilisateur" } else { "Poste" };
+            let (key, dn) = (format!("primaryOpen/{i}"), field(item, "dn"));
+            let object = super::render::link_target("account", field(item, "kind"), dn, Some(json!(["nestedGroups", key])), None);
+            sheet.row(i, object, false, vec![feuille::command("nestedGroups", &key, dn, dn), json!(kind)]);
         }
-        out.push_str("</tbody></table></div>");
-        if visible.pages > 1 {
-            let _ = write!(
-                out,
-                r#"<div class="actions"><button type="button" class="outline" data-op="nestedGroups" data-key="primaryPrev"{}>Précédente</button><span>Page {} sur {}</span><button type="button" class="outline" data-op="nestedGroups" data-key="primaryNext"{}>Suivante</button></div>"#,
-                if visible.index == 0 { " disabled" } else { "" },
-                visible.index + 1,
-                visible.pages,
-                if visible.index + 1 == visible.pages {
-                    " disabled"
-                } else {
-                    ""
-                }
-            );
-        }
+        sheet.write(out);
     }
     out.push_str("</section>");
 }

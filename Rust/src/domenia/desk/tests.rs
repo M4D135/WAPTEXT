@@ -52,7 +52,9 @@ fn copies_are_projected_read_only_filtered_and_recoverable() {
     changed[0]["enabled"] = json!(false);
     read(&mut s, &changed);
     let html = run(&mut s, "deskSave");
-    assert!(field(&html, "html").contains("&lt;Objet&gt;"));
+    assert!(!field(&html, "html").contains("<Objet>"));
+    let copied = feuille::sheets(field(&html, "html"));
+    assert!(copied[0]["rows"].as_array().unwrap().iter().any(|r| r["c"][0]["t"] == "<Objet>"));
     assert!(local(&mut a, json!({"op":"deskFilter","term":"test"})).is_err());
     run(&mut s, "deskAudit");
     run(&mut s, "deskIndex");

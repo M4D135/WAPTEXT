@@ -97,8 +97,9 @@ function bridge(){
   await page.emulateMedia({reducedMotion:'reduce'});
   assert.equal(await motion(),'none');
   await expand.focus();await page.keyboard.press('Enter');await panel.waitFor();
+  const values=panel.locator('.tw tbody tr');
   assert.equal(await panel.locator('.sv-ring').evaluate(n=>getComputedStyle(n).animationName),'none');
-  assert.equal(await panel.locator('.sv-value').count(),2);
+  assert.equal(await values.count(),2);
   const needle=panel.locator('.sv-needle'),entries=panel.locator('.sv-entry');
   await entries.first().focus();
   assert(await needle.isVisible());
@@ -109,8 +110,8 @@ function bridge(){
   await page.keyboard.press('Home');assert(await entries.first().evaluate(n=>n===document.activeElement));
   await panel.getByRole('searchbox').fill('hors');
   assert(await needle.isHidden());
-  assert.equal(await panel.locator('.sv-value').count(),1);
-  assert.equal(await panel.locator('.sv-value b').textContent(),'77');
+  assert.equal(await values.count(),1);
+  assert.deepEqual(await values.locator('td').allTextContents(),['Hors ligne','77','20,1 %']);
   assert.equal(await panel.locator('.sv-entry').count(),2);
   await shot('Supervision-detail');
   await page.keyboard.press('Escape');await panel.waitFor({state:'hidden'});
@@ -118,7 +119,10 @@ function bridge(){
   assert.equal(await page.evaluate(()=>requests.length),localStart);
   await page.emulateMedia({reducedMotion:'no-preference'});
   await expand.click();await panel.waitFor();
-  await panel.locator('button.sv-value').filter({hasText:'Hors ligne'}).click();
+  // Le même tableau qu’ailleurs : tri par nombre, puis Entrée ouvre les postes de la ligne.
+  await panel.locator('th[data-column=value] .tw-sort').click();
+  assert.deepEqual(await values.locator('.tw-num:nth-child(2)').allTextContents(),['77','307']);
+  await values.filter({hasText:'Hors ligne'}).focus();await page.keyboard.press('Enter');
   await page.waitForSelector('#Postes:visible');
   assert.equal(await page.getAttribute('#machineCount','data-count'),'77');
   await page.locator('nav [data-go="Supervision"]').click();
@@ -225,7 +229,7 @@ function bridge(){
   }
   await page.locator('[data-wid=partial] .sv-expand').click();await panel.waitFor();
   assert.equal(await panel.locator('.sv-entry').count(),1);
-  assert.equal(await panel.locator('.sv-value').count(),2);
+  assert.equal(await values.count(),2);
   await page.keyboard.press('Escape');await panel.waitFor({state:'hidden'});
   const contacts=page.locator('#Supervision [data-wid=contacts]');
   for(const [target,step] of [[contacts.locator('button.sv-entry').filter({hasText:'01/06/2026'}),4],[contacts.locator('.sv-go'),2]]){
@@ -243,8 +247,8 @@ function bridge(){
   await entries.first().focus();await page.keyboard.press('ArrowRight');
   assert.equal(await panel.locator('circle.sv-hot').getAttribute('data-point'),'1');
   assert.equal(await panel.locator('.sv-entry.sv-hot:focus').getAttribute('data-point'),'1');
-  assert.equal(await panel.locator('.sv-value').count(),2);
-  assert.equal(await panel.locator('.sv-value button,button.sv-value,.sv-share').count(),0);
+  assert.equal(await values.count(),2);
+  assert.equal(await values.locator('button').count()+await panel.locator('.sv-share').count(),0);
   await page.keyboard.press('Escape');await panel.waitFor({state:'hidden'});
   await page.locator('.sv-filters summary').click();await page.fill('#dash-query','Windows');
   assert.equal(await page.evaluate(()=>wxDashboard.scope().rows.length),384);

@@ -201,16 +201,21 @@ const suites={
   await t.click('#fcListRead');await t.answer('updates',{uuid:uuid(9),packages:[{name:'Autre poste',version:'1'}]});
   assert.doesNotMatch(await t.text('#pkgRows'),/Autre poste/);
   // Relire garde le filtre et le tri choisis.
-  await page.fill('#hostSearch','correctif');await t.click('#pkgRows [data-key=version]');await t.click('#pkgRows [data-key=version]');
+  await page.fill('#hostSearch','correctif');await t.click('#pkgRows th[data-column=version] .tw-sort');await t.click('#pkgRows th[data-column=version] .tw-sort');
   const names=()=>page.locator('#pkgRows strong').allInnerTexts();assert.deepEqual(await names(),['Correctif de sécurité','Correctif cumulatif']);
   await t.click('#fcListRead');await t.answer('updates',{uuid:uuid(3),packages:[{name:'Correctif cumulatif',version:'KB5000001',status:'Installée'},{name:'Correctif de sécurité',version:'KB5000002',status:'Installée'},{name:'Pilote',version:'',status:'?'}]});
   assert.equal(await page.inputValue('#hostSearch'),'correctif');assert.deepEqual(await names(),['Correctif de sécurité','Correctif cumulatif']);
+  // Le filtre d’une colonne tient aussi, et la copie suit ce qui est affiché.
+  await t.click('#pkgRows th[data-column=name] .tw-funnel');await page.fill('#wxTableFilter input[type=text],#wxTableFilter input:not([type=checkbox])','sécurité');await t.click('#wxTableFilter button[type=submit]');
+  await t.click('#fcListRead');await t.answer('updates',{uuid:uuid(3),packages:[{name:'Correctif cumulatif',version:'KB5000001',status:'Installée'},{name:'Correctif de sécurité',version:'KB5000002',status:'Installée'}]});
+  assert.deepEqual(await names(),['Correctif de sécurité']);
+  await t.click('#fc-updatesCopy');assert.equal((await t.calls('Copy')).at(-1).text?.split('\r\n').length,2);await t.click('#fc-updatesClear');
   // Grisé le temps de lire, « Relire » reprend ensuite le clavier, même après un refus.
   await page.locator('#fcListRead').focus();await page.keyboard.press('Enter');await t.waiting('updates');await page.waitForFunction(()=>document.activeElement===document.body);
   await t.answer('updates',{},{ok:false,error:'Serveur fictif arrêté.'});assert.equal(await t.focused(),'fcListRead');
   // Un relevé automatique attend, et chaque nouvelle lecture change ce qu’il doit laisser à l’écran.
   const kept=()=>page.evaluate(()=>{const e=new CustomEvent('wxAutoRefresh',{cancelable:true,detail:{ready:true}});dispatchEvent(e);return [e.defaultPrevented,e.detail.reason,e.detail.mark]});
-  const first=await kept();assert.deepEqual(first.slice(0,2),[true,'Des lectures de ce poste sont affichées.']);
+  const first=await kept();assert.deepEqual(first.slice(0,2),[true,'La liste d’un poste est affichée.']);
   await page.waitForTimeout(5);await t.click('#fcListRead');await t.answer('updates',{uuid:uuid(3),packages:[]});assert.notEqual((await kept())[2],first[2]);
   // Une liste vide ne dit pas « zéro en attente » : WAPT n’a rien communiqué.
   assert.match(await t.text('#fcPatches'),/En attente – Installés – Inconnus –/i);

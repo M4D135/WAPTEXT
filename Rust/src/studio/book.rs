@@ -10,7 +10,6 @@ use std::time::Instant;
 use time::OffsetDateTime;
 
 const MAX_ENTRIES: usize = 256;
-const PAGE: usize = 25;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Operation {
@@ -528,7 +527,7 @@ impl Receipt {
         } else if self.pending() {
             "À revoir"
         } else {
-            "—"
+            "–"
         }
     }
 }
@@ -536,7 +535,6 @@ impl Receipt {
 pub struct Book {
     items: VecDeque<Receipt>,
     sequence: u64,
-    page: usize,
     status: String,
     area: String,
     pub journal: journal::Journal,
@@ -579,7 +577,6 @@ impl Book {
             detail,
             reviewed: false,
         });
-        self.page = 0;
     }
     fn allows(&self, r: &Receipt) -> bool {
         (self.area.is_empty() || r.op.group() == self.area)
@@ -618,8 +615,6 @@ impl Book {
                     out["export"] = Value::String(text);
                 }
             }
-            "previous" => self.page = self.page.saturating_sub(1),
-            "next" => self.page = self.page.saturating_add(1),
             "filter" => {
                 let (area, status) = (val("area"), val("status"));
                 if !AREAS.iter().any(|(v, _)| *v == area)
@@ -629,7 +624,6 @@ impl Book {
                 }
                 self.area = area.into();
                 self.status = status.into();
-                self.page = 0;
             }
             "all" | "pending" => {
                 self.area.clear();
@@ -638,7 +632,6 @@ impl Book {
                 } else {
                     String::new()
                 };
-                self.page = 0;
             }
             "reviewed" | "reopen" => {
                 let id = val("key").parse::<u64>().map_err(|_| "Reçu invalide.")?;
@@ -698,8 +691,6 @@ fn select(html: &mut String, key: &str, title: &str, options: &[(&str, &str)], v
 impl Book {
     fn render(&mut self) -> String {
         let count = self.items.iter().filter(|r| self.allows(r)).count();
-        let pages = count.div_ceil(PAGE).max(1);
-        self.page = self.page.min(pages - 1);
         let mut html = String::from(
             r#"<div class="stack"><section class="card tint"><div class="between"><h3>Opérations de cette session</h3><button type="button" class="soft" data-op="pending">Voir les contrôles en attente</button></div><div class="ws-grid">"#,
         );
@@ -743,27 +734,8 @@ impl Book {
         } else if count == 0 {
             html.push_str(r#"<p class="note">Aucun reçu ne correspond à ces filtres.</p>"#);
         } else {
-            if pages > 1 {
-                html.push_str(r#"<div class="ws-row">"#);
-                if self.page > 0 {
-                    html.push_str(r#"<button type="button" class="outline" data-op="previous">Précédente</button>"#)
-                }
-                let _ = write!(html, "<span>Page {} sur {pages}</span>", self.page + 1);
-                if self.page + 1 < pages {
-                    html.push_str(
-                        r#"<button type="button" class="outline" data-op="next">Suivante</button>"#,
-                    )
-                }
-                html.push_str("</div>");
-            }
-            html.push_str(r#"<div class="ws-scroll"><table><thead><tr><th>N°</th><th>Début</th><th>Durée</th><th>Opération</th><th>État</th><th>Constat et contrôle</th><th>Revue</th></tr></thead><tbody>"#);
-            for r in self
-                .items
-                .iter()
-                .filter(|r| self.allows(r))
-                .skip(self.page * PAGE)
-                .take(PAGE)
-            {
+            html.push_str(r#"<div class="ws-scroll"><table aria-label="Opérations de cette session"><thead><tr><th>N°</th><th>Début</th><th>Durée</th><th>Opération</th><th>État</th><th>Constat et contrôle</th><th>Revue</th></tr></thead><tbody>"#);
+            for r in self.items.iter().filter(|r| self.allows(r)) {
                 let _ = write!(
                     html,
                     r#"<tr><td>{}</td><td>{}</td><td>{} ms</td><td>{}</td><td><span class="tag">{}</span></td><td><details><summary>{}</summary><p>{}</p></details></td><td>"#,
@@ -1177,15 +1149,15 @@ mod tests {
         assert_eq!(classify(Operation::Move, None).0, Outcome::Unknown);
     }
     #[test]
-    fn receipts_bounded_and_paginated_export_all_filtered_pages() {
+    fn receipts_are_bounded_and_every_one_is_shown_and_exported() {
         let mut b = Book::default();
         for _ in 0..MAX_ENTRIES + 1 {
             record(&mut b, json!({"action":"Move"}), None);
         }
         assert_eq!(b.items.len(), MAX_ENTRIES);
         assert!(b.run(&json!({"op":"reviewed","key":"1"})).is_err());
-        let next = b.run(&json!({"op":"next"})).unwrap();
-        assert!(next["html"].as_str().unwrap().contains("Page 2 sur"));
+        let shown = b.run(&json!({"op":"open"})).unwrap();
+        assert_eq!(shown["html"].as_str().unwrap().matches("<td>Rangement OU</td>").count(), MAX_ENTRIES);
         assert_eq!(b.export().matches("Rangement OU").count(), MAX_ENTRIES);
     }
 }

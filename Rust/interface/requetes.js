@@ -32,11 +32,6 @@
  const dated=/^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}.*)?$/;
  const shapeOf=(value,i)=>!value?'':kind!=='report'?shapes[kind]?.[i]||'':
   named[lower(headers[i])]||(dated.test(value)&&!/version/i.test(headers[i])?'date':'');
- function cell(text,shape=''){
-  const n=el('td','',text||'–');n.title=text;
-  if(shape)n.replaceChildren(shape==='date'?wxFormat.dateNode(text):wxFormat.stateNode(text,shape));
-  return n
- }
  function options(select,values){select.replaceChildren(...values.map(([value,title])=>new Option(title,String(value))))}
  function tag(title,cls){return el('span','tag '+cls,title)}
  const style=el('style','',[
@@ -68,20 +63,10 @@
   '#queries .q-error{color:#ae3248;background:#ffeff1}',
   '#queries .q-plain .cp-failure{justify-items:center}',
   '#queries .q-actions{gap:7px;display:flex;align-items:center;flex-wrap:wrap}',
-  '#queries .q-actions button,#queries .q-pager button{font-size:12px;padding:5px 9px;min-height:31px}',
+  '#queries .q-actions button{font-size:12px;padding:5px 9px;min-height:31px}',
   '#queries .q-actions input[type=search]{flex:1;min-width:135px}',
   '#queries #q-match-summary{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;font-size:12px;color:var(--secondary)}',
-  '#queries .q-pager{display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:var(--secondary);font-size:12px}',
-  '#queries .q-pager input{width:67px}#queries .q-pager .q-prev svg{transform:rotate(180deg)}',
-  '#queries .q-wrap{overflow:auto;max-height:42vh;border-radius:10px;border:1px solid var(--line);scrollbar-width:thin}',
-  '#queries .q-wrap table{width:100%;border-spacing:0;border-collapse:separate;text-align:left;font-size:12px}',
-  '#queries .q-wrap th,#queries .q-wrap td{padding:8px 10px;white-space:nowrap;max-width:28em;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid #e8eff8;background:white}',
-  '#queries .q-wrap th{background:#f2f6fc;color:var(--secondary);position:sticky;top:0;z-index:1}',
-  '#queries .q-wrap td:first-child,#queries .q-wrap th:first-child{position:sticky;left:0;box-shadow:1px 0 #e8eff8}',
-  '#queries .q-wrap th:first-child{z-index:2}#queries .q-wrap tbody tr:last-child td{border-bottom:0}',
-  '#queries .q-wrap tbody tr:hover td{background:#f6faff}',
-  '#queries .q-wrap table button{font-size:12px;min-height:25px;padding:1px 4px}',
-  '#queries .q-wrap table button:focus-visible{outline-offset:0}',
+  '#queries{--tw-height:42vh}#queries .tw table button{font-size:12px;min-height:22px;padding:0 4px}#queries .tw table .tw-sort{padding:0}',
   '#queries .q-recent{display:grid;grid-template-columns: minmax(0,1fr) auto auto auto auto auto;gap:8px 12px;align-items:center;font-size:12px}',
   '#queries .q-recent+.q-recent{border-top:1px solid #e3ecf8;padding-top:9px}',
   '#queries .q-recent strong{overflow-wrap:anywhere;font-size:13px}',
@@ -134,30 +119,22 @@
  const printer=window.wxImpression?.source('Requetes',()=>{
   if(timer)applyFilter();
   return found.length?{kind:'Requête WAPT',title:title.textContent,stamp,
-   scope:[builder?.applied(),search.value.trim()&&'Recherche « '+search.value.trim()+' »'].filter(Boolean).join(' · ')||'Toutes les lignes',
-   totals:[['Lignes',found.length,found.length<dataset.length?'sur '+number(dataset.length):'']],notes:[warn.textContent],sections:[{columns:headers,rows:found.map(r=>r.cells)}]}:null
+   scope:[builder?.applied(),search.value.trim()&&'Recherche « '+search.value.trim()+' »',...grid.filters.map(([k,f])=>'Filtre · '+(headers[Number(k.slice(1))]||'colonne'))].filter(Boolean).join(' · ')||'Toutes les lignes',
+   totals:[['Lignes',found.length,found.length<dataset.length?'sur '+number(dataset.length):'']],notes:[warn.textContent],sections:[grid.matrix()]}:null
  });
  const actions=box('q-actions',search,nameChoice,postes,prepare,...(printer?[printer]:[]));
  const total=identify(el('span','tag blue'),'count');total.setAttribute('aria-live','polite');
  const foot=identify(el('div','q-meta'),'scope');
- const table=label(el('table'),'Résultats de la requête WAPT'),head=el('thead'),body=identify(el('tbody'),'rows');
- table.append(head,body);const scroll=box('q-wrap',table);scroll.tabIndex=0;
- const prev=label(identify(button('','right','outline q-prev',()=>go(page-1)),'previous'),'Page précédente');
- const next=label(identify(button('','right','outline',()=>go(page+1)),'next'),'Page suivante');
- const pageNum=input('page','Numéro de page','number');pageNum.min='1';
- const size=identify(label(el('select'),'Lignes par page'),'size'),pages=el('span');
- options(size,[25,50,100,250].map(n=>[n,lines(n)]));size.value='50';
- const pager=box('q-pager',size,prev,el('span','','Page'),pageNum,pages,next);
- const tools=box('between',el('span','q-meta','Affichage des résultats'),pager);
+ const place=box('');place.hidden=true;
  const panel=box('');panel.hidden=true;
  const graphs=window.wxChart?.controls(panel);
- const results=box('card',box('between',title,total),later,meta,warn,actions,summary,foot,panel,scroll,empty,tools);
+ const results=box('card',box('between',title,total),later,meta,warn,actions,summary,foot,panel,place,empty);
  const recent=identify(box('stack q-history'),'history'),clearLog=identify(button('Effacer','trash','link',()=>{log.clear();paintLog()}),'clear-history');
  const history=box('card',box('between',el('h2','','Historique de la session'),clearLog),recent);
  root.append(style,controls,results,history);
  const values=new Map(),log=new Map();
  let op='hosts',generation=0,request=0,catalogRequest=0,active=null,latest='';
- let dataset=[],found=[],nameIndexes=[],names=[],page=1,timer,kind='',stamp='';
+ let dataset=[],found=[],nameIndexes=[],names=[],grid=null,timer,kind='',stamp='';
  let inventory=null,headers=[],matches=[],hostRevision=null,subject='';
  const builder=window.wxQueryBuilder?.attach({head:controls.firstElementChild,controls,operations,choose,apply:applyFilter,
   display(chosen){
@@ -252,11 +229,11 @@
  function reset(message='Choisissez une requête et lancez son exécution.'){
   later.hidden=true;later.textContent='';
   builder?.setup('','',[]);headers=[];matches=[];summary.replaceChildren();summary.hidden=postes.hidden=true;postes.disabled=true;
-  graphs?.reset();clearTimeout(timer);dataset=[];found=[];names=[];nameIndexes=[];page=1;kind='';hostRevision=null;
-  search.value='';nameChoice.replaceChildren();pageNum.value='1';
-  head.replaceChildren();body.replaceChildren();title.textContent='Résultats';
+  graphs?.reset();clearTimeout(timer);dataset=[];found=[];names=[];nameIndexes=[];grid=null;kind='';hostRevision=null;
+  search.value='';nameChoice.replaceChildren();
+  place.replaceChildren();title.textContent='Résultats';
   meta.textContent=warn.textContent=foot.textContent=total.textContent='';
-  meta.hidden=warn.hidden=foot.hidden=actions.hidden=scroll.hidden=tools.hidden=total.hidden=true;
+  meta.hidden=warn.hidden=foot.hidden=actions.hidden=place.hidden=total.hidden=true;
   empty.hidden=false;empty.textContent=message
  }
  // Les en-têtes génériques comme « nom » ou « utilisateur » ne désignent pas
@@ -303,12 +280,7 @@
   meta.hidden=!meta.textContent;
   warn.textContent=clean(data.warning);warn.hidden=!warn.textContent;
   if(!rows.length){empty.textContent='Le serveur n’a renvoyé aucune ligne pour cette requête.';return}
-  const header=el('tr');
-  columns.forEach((value,i)=>{
-   const th=el('th','',value||'Colonne '+(i+1));th.scope='col';th.title=th.textContent;header.append(th);
-   if(hostHeaders.has(key(value)))nameIndexes.push(i)
-  });
-  head.replaceChildren(header);
+  columns.forEach((value,i)=>{if(hostHeaders.has(key(value)))nameIndexes.push(i)});
   options(nameChoice,nameIndexes.map(i=>[i,columns[i]+' · '+(i+1)]));
   nameChoice.hidden=nameIndexes.length<2;
   prepare.hidden=!nameIndexes.length;
@@ -318,8 +290,9 @@
    const words=cells.map((v,i)=>{const shape=shapeOf(v,i);return shape&&shape!=='date'?wxFormat.word(v,shape):''});
    return {cells,words,query:lower([...cells,...words].join(' '))}
   });
+  tabulate(arg);
   builder?.setup(method,arg,columns);graphs?.setup(method,arg,columns,dataset,clean(data.stamp));
-  actions.hidden=total.hidden=false;applyFilter();
+  actions.hidden=total.hidden=false;applyFilter(true);
   if(focusFree(root)&&results.getBoundingClientRect().top+130>(document.getElementById('main')?.getBoundingClientRect().bottom||window.innerHeight))
    results.scrollIntoView({block:'start'})
  }
@@ -376,13 +349,18 @@
    showError('La sélection ne correspond plus au parc chargé. Actualisez le parc puis relancez la requête.')
   }
  }
- function applyFilter(){
+ // Les noms, le bilan, la correspondance et les graphiques suivent les lignes affichées, filtres de colonnes compris.
+ function follow(){
+  found=grid.view;
+  total.textContent=(found.length===dataset.length?'':number(found.length)+' / ')+lines(dataset.length);
+  setNames();matchRows();graphs?.filter(found)
+ }
+ function applyFilter(first){
   clearTimeout(timer);timer=null;
   const terms=lower(search.value).split(/\s+/).filter(Boolean);
   const view=builder?.filter(dataset)||dataset;
-  found=terms.length?view.filter(r=>terms.every(t=>r.query.includes(t))):view;
-  total.textContent=(found.length===dataset.length?'':number(found.length)+' / ')+lines(dataset.length);
-  setNames();matchRows();go(1);graphs?.filter(found)
+  const kept=terms.length?view.filter(r=>terms.every(t=>r.query.includes(t))):view;
+  if(first===true)grid.setData(dataset,{view:kept});else grid?.setView(kept)
  }
  // Objet du clic droit. Un poste se retrouve par son UUID, ou par une correspondance unique du rapport.
  function objectOf(cells){
@@ -393,33 +371,34 @@
   const found=inventory&&window.wxMatch.report(inventory,headers,[cells]);
   return found?.supported&&found.hosts.length===1&&!found.ambiguous?{on:'host',uuid:found.hosts[0].uuid}:null
  }
- function go(n){
-  const batch=Number(size.value),last=Math.max(1,Math.ceil(found.length/batch));
-  page=Math.max(1,Math.min(last,Math.trunc(Number(n))||1));
-  pageNum.max=String(last);pageNum.value=String(page);
-  pages.textContent='sur '+number(last);prev.disabled=page<=1;next.disabled=page>=last;
-  scroll.hidden=tools.hidden=!found.length;
-  empty.hidden=!!found.length;empty.textContent=found.length?'':'Aucune ligne ne correspond au filtre.';
-  const fragment=document.createDocumentFragment();
-  for(const row of found.slice((page-1)*batch,page*batch)){
-   const tr=el('tr');
-   row.cells.forEach((value,i)=>{
-    const td=cell(value,shapeOf(value,i));
-    if(!i&&kind==='hosts'&&value&&valid('host',row.cells[8])){
-     const open=button(value,'','link',()=>{choose('host',row.cells[8]);execute()});
-     open.title='Consulter les paquets de '+value;td.replaceChildren(open)
-    }
-    tr.append(td)
-   });
-   const object=objectOf(row.cells);
-   if(object)tr.dataset.object=JSON.stringify(object);
-   fragment.append(tr)
-  }
-  body.replaceChildren(fragment);window.wxActions?.rove(body);scroll.scrollTop=0;scroll.scrollLeft=0
+ // Colonnes et ordre d’un rapport tiennent le temps de la séance. Ceux des autres requêtes se retrouvent au prochain lancement.
+ const layouts=new Map(),decimal=/^-?\d+(?:[.,]\d+)?$/;
+ function tabulate(arg){
+  const fixed=kind!=='report',open=r=>kind==='hosts'&&r.cells[0]&&valid('host',r.cells[8])?()=>{choose('host',r.cells[8]);execute()}:null;
+  const columns=headers.map((title,i)=>{
+   const figures=!/version/i.test(title)&&dataset.every(r=>!r.cells[i]||decimal.test(r.cells[i]))&&dataset.some(r=>r.cells[i]);
+   const shape=r=>shapeOf(r.cells[i],i);
+   return {key:'c'+i,title:title||'Colonne '+(i+1),pinned:!i,type:figures?'number':'',text:r=>r.cells[i],
+    shown:r=>shape(r)==='date'?wxFormat.date(r.cells[i],{relative:false}):r.words[i]||r.cells[i],
+    value(r){
+     const v=r.cells[i];if(!v)return null;
+     if(figures)return Number(v.replace(',','.'));
+     const at=shape(r)==='date'?wxFormat.instant(v)?.time:NaN;return Number.isFinite(at)?at:r.words[i]||v
+    },
+    extra:shapeOf('2026-01-01',i)==='date'?70:0,
+    cell(r,td){
+     const v=r.cells[i],kind=shape(r),go=!i&&open(r);td.title=v;
+     if(go){const b=button(v,'','link',go);b.title='Consulter les paquets de '+v;b.tabIndex=-1;td.append(b)}
+     else td.append(!kind?v||'–':kind==='date'?wxFormat.dateNode(v):wxFormat.stateNode(v,kind))
+    }}
+  });
+  grid=window.wxTableau.create({id:'q-'+kind,label:'Résultats de la requête WAPT',filter:true,natural:true,remember:fixed,layout:fixed?undefined:layouts.get(arg),
+   onLayout:l=>{if(!fixed)layouts.set(arg,l)},onView:()=>follow(),columns,
+   open:(r,e)=>{if(e.type==='keydown')open(r)?.()},empty:()=>'Aucune ligne ne correspond au filtre.',
+   decorate(r,tr){const o=objectOf(r.cells);if(o){tr.dataset.object=JSON.stringify(o);tr.setAttribute('aria-haspopup','menu')}}});
+  grid.table.tBodies[0].id='q-rows';place.replaceChildren(grid.tools({count:()=>''}),grid.root);place.hidden=false;empty.hidden=true
  }
  nameChoice.onchange=setNames;
- size.onchange=()=>go(1);pageNum.onchange=()=>go(pageNum.value);
- pageNum.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();go(pageNum.value)}};
  search.oninput=()=>{clearTimeout(timer);timer=setTimeout(applyFilter,100)};
  search.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();applyFilter()}};
  const statusMap=new Map([['running',['En cours','blue']],['ok',['Terminée','ok']],['error',['Erreur','q-error']],['cancel',['Annulée','warn']]]);
@@ -466,7 +445,7 @@
    row.cells.splice(0,row.cells.length,...values.map(clean));
    row.query=lower(row.cells.join(' '))
   });
-  applyFilter()
+  grid.update();applyFilter()
  });
  window.addEventListener('wxClear',()=>{
   inventory=null;

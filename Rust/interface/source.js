@@ -131,7 +131,7 @@
  };
  let info=null,snapshot=null,afterLogin=null,local='',serial=0,auto=0,probed=false;
  let reportDirectory=false,reportsDue=false;
- let hostType='host',hostRows=[],hostAsk=0,initDone=false,readyToProbe=false,firstVisit=true;
+ let initDone=false,readyToProbe=false,firstVisit=true;
  const dlg=$('apiDialog'),quick=$('searchBox');
  const emit=(event,detail)=>window.dispatchEvent(new CustomEvent(event,{detail}));
  const clean=x=>String(x??'').trim();
@@ -580,7 +580,7 @@
     const box=$('logsText');box.value=d.text||'Aucun événement.';hide('logsText',false);
     box.scrollTop=box.scrollHeight;box.scrollIntoView({block:'nearest'});set('logRead','Actualiser');set('logsHint','')
    }else if(op==='LogsExport'){
-    set('logsHint','Fichier créé · '+d.path+' — Cliquez sur Dossier pour le retrouver.')
+    set('logsHint','Fichier créé · '+d.path+' · Cliquez sur Dossier pour le retrouver.')
    }else set('logsHint',d.message||'Dossier ouvert.')
   },e=>set('logsHint',e))
  }
@@ -804,20 +804,10 @@
   const key=dns(pc());if(!key||!snapshot)return [];
   return byName().filter(h=>key===dns(h.fqdn)||key===dns(h.name))
  }
+ // La fiche dessine l’état, l’identité et les listes du poste.
  function targetChanged(){
-  window.wxRepair?.invalidate();
-  window.wxEquipment?.reset();hostRows=[];$('hostDetails').replaceChildren();hide('hostDetails',true);
-  $('pkgRows').replaceChildren();hide('hostApps',true);$('hostSearch').value='';
-  const match=findHost();
-  window.wxInventory?.changed();window.wxFiche?.reset();
-  if(match.length!==1){
-   set('hostStatus',!snapshot?'Chargez les données du serveur WAPT.':!pc()?'Sélectionnez un poste.':match.length?'Plusieurs fiches correspondent au nom. Sélectionnez le FQDN exact.':'Ce nom est absent du parc visible.');return
-  }
-  const h=match[0];set('hostStatus',[name(h),h.status||'État absent',window.wxPostes?.reach(h.reachable)||'Joignabilité inconnue'].join(' · '));
-  for(const [label,value] of [['Agent WAPT',h.version],['Dernier contact',asTime(h.contact)],['Adresse IP',h.ip],['Système',h.os],['Modèle',h.model],['Utilisateur',h.user],['Site AD',h.site],['Audit',h.audit],['UUID',h.uuid]]){
-   const cell=el('div');cell.append(el('dt','',label),el('dd','',value||'—'));$('hostDetails').append(cell)
-  }
-  hide('hostDetails',false)
+  window.wxRepair?.invalidate();window.wxEquipment?.reset();
+  window.wxInventory?.changed();window.wxFiche?.reset()
  }
  let selectedTarget='';
  $('target').addEventListener('input',()=>{selectedTarget=''});
@@ -838,42 +828,6 @@
   if(window.wxFeatures?.can('Accueil')===false)return window.wxFeatures.deny();
   if(selectTarget(h))show('Accueil')
  }
- let sortKey='name',sortSign=1;
- const orderText=new Intl.Collator('fr',{numeric:true,sensitivity:'base'});
- const hostCopy=button('Copier les résultats','copy','outline',()=>send('Copy',{text:hostResults().map(r=>[r.name,r.version,r.status,r.date,r.package,r.audit].filter(Boolean).join(' · ')).join('\r\n')}));
- hostCopy.id='hostCopy';$('hostSearch').after(hostCopy);
- function hostResults(){
-  const terms=foldSearch(val('hostSearch')).split(/\s+/).filter(Boolean);
-  return hostRows.filter(row=>{
-   const haystack=foldSearch([row.name,row.version,row.status,row.date,row.package,row.normalized,row.audit].filter(Boolean).join(' '));
-   return terms.every(t=>haystack.includes(t))
-  }).sort((a,b)=>sortSign*orderText.compare(a[sortKey]||'',b[sortKey]||''))
- }
- function drawHost(){
-  const r=hostResults();
-  $('pkgRows').replaceChildren();hostCopy.disabled=!r.length;
-  const [label,version,status]=({software:['Logiciels','Version','Éditeur'],updates:['Windows Update','KB','État'],host:['Paquets WAPT','Version','État']})[hostType];
-  set('hostAppsCount',label+' · '+r.length+' sur '+hostRows.length);
-  $('hostSearch').placeholder=hostType==='software'?'Nom, version, éditeur, paquet…':'Nom, version ou état…';
-  const headers=el('div','between');
-  for(const [field,title] of [['name','Nom'],['version',version],['status',status]]){
-   const b=button(title+(sortKey===field?sortSign>0?' ↑':' ↓':''),'','link eq-sort',()=>{
-    sortSign=field===sortKey?-sortSign:1;sortKey=field;drawHost()
-   });b.dataset.key=field;headers.append(b)
-  }
-  $('pkgRows').append(headers);
-  if(!r.length)$('pkgRows').append(el('p','note',hostRows.length?'Aucun résultat pour cette recherche.':hostType==='software'?'Aucun logiciel communiqué dans le dernier inventaire WAPT.':'Aucune ligne communiquée par WAPT.'));
-  const fragment=document.createDocumentFragment();
-  for(const item of r){
-   const line=el('div','between'),left=el('div');left.append(el('strong','',item.name||'Sans nom'));
-   const pieces=[item.normalized&&item.normalized!==item.name?item.normalized:'',item.package?'Paquet · '+item.package:'',item.date?'Installation · '+item.date:'',item.audit?'Audit · '+item.audit:''].filter(Boolean);
-   if(pieces.length)left.append(el('span','eq-sub',pieces.join('  /  ')));
-   line.append(left,el('span','mono',item.version||'—'),el('span','tag '+(hostType==='software'?'blue':item.status==='OK'?'ok':item.status==='ERROR'?'warn':''),item.status||'—'));
-   if(hostType==='host'&&item.name)window.wxRepair?.bindPackage(line,item.name);
-   fragment.append(line)
-  }
-  $('pkgRows').append(fragment);$('pkgRows').scrollTop=0;hide('hostApps',false)
- }
  function pageChanged(id){
   window.wxInventory?.visit(id);
   if(id==='Parc')livePanel(false);
@@ -882,7 +836,6 @@
    probed=true;queueMicrotask(()=>{if(!locked()&&!info&&!snapshot)probe(false)})
   }
  }
- const foldSearch=value=>lower(value).normalize('NFD').replace(/\p{M}/gu,'');
  $('apiOpen').onclick=$('manageApi').onclick=manage;
  $('apiSubmit').onclick=()=>login(false);
  $('apiSaved').onclick=()=>login(true);
@@ -913,43 +866,6 @@
  $('fleetWapt').onclick=()=>hosts(data=>prepare(data.hosts.map(name)));
  $('fleetInput').addEventListener('input',()=>hide('fleetNote',true));
  $('hostLoad').onclick=()=>hosts(()=>{},true);
- $('hostSearch').oninput=drawHost;
- for(const [id,type] of Object.entries({hostPackages:'host',hostSoftware:'software',hostUpdates:'updates'})) $(id).onclick=()=>hosts(()=>{
-  const match=findHost();
-  if(match.length!==1||!match[0].uuid){notice('Sélectionnez une fiche WAPT unique disposant d’un UUID.','warn');return}
-  if(wxUuid.audit(snapshot).reasons.has(match[0])){notice('UUID à vérifier dans Postes. La lecture par UUID reste bloquée.','warn');return}
-  const expected=match[0],source=snapshot,ask=++hostAsk;
-  run(type,expected.uuid,data=>{
-   if(!asked(ask))return;
-   const current=findHost();
-   if(snapshot!==source||current.length!==1||current[0]!==expected||(data.uuid&&data.uuid!==expected.uuid)){
-    notice('La cible ou le relevé a changé pendant la lecture. Résultat écarté.','warn');return
-   }
-   // La liste précédente reste affichée jusqu’à l’arrivée d’une liste lisible.
-   let list=data.packages||[];
-   if(type==='software'&&list.length){
-    const total=list.length;
-    list=list.filter(row=>String(row?.name||'').trim());
-    // Le relevé est bien arrivé, sans rien d’exploitable. L’ancienne liste ne vaut plus.
-    if(!list.length){hostRows=[];$('pkgRows').replaceChildren();hide('hostApps',true);notice('Inventaire logiciel illisible. WAPT n’a fourni aucun nom exploitable.','error');return}
-    if(total!==list.length)notice('Inventaire logiciel partiel. Certaines lignes n’ont aucun nom exploitable.','warn')
-   }
-   window.wxEquipment?.reset();
-   $('hostSearch').value='';hostType=type;sortKey='name';sortSign=1;hostRows=list;
-   drawHost()
-  })
- });
- // Un nouveau relevé vide les listes du poste affiché.
- window.addEventListener('wxAutoRefresh',e=>{
-  if(!e.detail.ready||page!=='Accueil'||$('hostApps').hidden)return;
-  e.preventDefault();e.detail.reason='La liste d’un poste est affichée.';e.detail.mark=hostType+' '+pc()+' '+hostRows.length
- });
- // Paquets, logiciels et matériel partagent un emplacement. La dernière demande le garde,
- // quel que soit l’ordre des réponses.
- function asked(ask){
-  if(ask===hostAsk)return true;
-  notice('Une autre liste a été demandée ensuite. Résultat écarté.');return false
- }
  const uuidKey=value=>lower(value).replace(/^\{(.+)\}$/,'$1');
  function hostIndex(host){
   const key=uuidKey(host?.uuid),rows=byName();
@@ -977,7 +893,7 @@
   },{revision})
  }
  window.wxSource={
-  agentUsers,hostIndex,expire:interrupted,staged:stagedState,reveal,ask:()=>++hostAsk,asked,
+  agentUsers,hostIndex,expire:interrupted,staged:stagedState,reveal,
   // Le diagnostic garde son emplacement, dans la fenêtre de connexion.
   diagnostic(){if(locked())return;dialog();gestures.logs[1]()},
   // Relevé gardé pour ce serveur et ce compte. Rust le relit et vérifie les deux.

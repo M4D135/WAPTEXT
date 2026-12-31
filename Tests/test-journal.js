@@ -36,7 +36,7 @@ function bridge(views){
   // Le journal suit les reçus de la session. Il ne remplace ni ne masque rien.
   assert.match(await page.locator('#Operations .card').first().innerText(),/Opérations de cette session/);
   assert.equal(await page.locator('#Operations .card').count(),3);
-  assert.equal(await journal.locator('tbody tr').count(),25);
+  assert.equal(await journal.locator('tbody tr').count(),60);
   assert.deepEqual(await journal.locator('th').allInnerTexts(),['Heure de la demande','Famille','Opération','Postes','Décision','Résultat','Motif']);
   assert.match(await journal.locator('tbody tr').first().innerText(),/\d\d\/\d\d\/\d{4} \d\d:\d\d/);
   const cells=await journal.locator('tbody tr').evaluateAll(l=>l.slice(0,6).map(r=>[...r.cells].slice(1).map(c=>c.textContent)));
@@ -49,7 +49,6 @@ function bridge(views){
   assert.deepEqual(await chips.allInnerTexts(),['Toutes · 60','Annuaire · 20','WAPT · 30','Windows · 10']);
   assert.deepEqual(await chips.evaluateAll(l=>l.map(b=>b.getAttribute('aria-pressed'))),['true','false','false','false']);
   await chips.nth(1).click();await idle();assert.deepEqual(await last(),{op:'journalFamily',key:'directory'});
-  await click('journalNext');assert.deepEqual(await last(),{op:'journalNext'});
   assert.equal(await journal.locator('[name=days]').inputValue(),'30');
   await journal.locator('[name=days]').selectOption('90');
   await click('journalKeep');assert.deepEqual(await last(),{op:'journalKeep',days:'90'});

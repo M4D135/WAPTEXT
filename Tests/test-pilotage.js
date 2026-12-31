@@ -49,7 +49,7 @@ const mock=()=>{
    done({op:'install',package:'tis-7zip',sent:count-1,skipped:0,unknown:1,failed:0,rows:targets.map((h,i)=>({...h,status:i===123?'unknown':'sent',detail:'Demande <img src=x>'}))});break;
   case 'WadsPrepare':done({total:count,valid:window.invalid?count-1:count,issues:window.invalid?[{row:7,name:'DEMO7',reason:'MAC incorrecte'}]:[],csv:window.invalid?'':'hostname;mac_addresses\nDEMO01;00:11:22:33:44:55\n',warning:'Prévisualisation'});break;
   case 'WadsSave':done({bytes:2048,total:count,valid:count,message:'Fichier enregistré'});break;
-  case 'WadsInspect':done({total:22,bytes:102400,skipped:0,counts:{iso:2,wim:3,boot:5},files:[{path:'Test/boot.wim',kind:'wim',bytes:4400,status:'OK',detail:'Vérifiez la version.'}],checks:[{name:'WinPE',status:'WARN',detail:'Contrôle en cours'}],warning:'Résultat indicatif.'});break;
+  case 'WadsInspect':done({total:22,bytes:102400,skipped:0,counts:{iso:2,wim:3,boot:5},files:[{path:'Test/gros.iso',kind:'iso',bytes:12582912,status:'OK',detail:''},{path:'Test/moyen.iso',kind:'iso',bytes:921600,status:'OK',detail:''},{path:'Test/boot.wim',kind:'wim',bytes:4400,status:'OK',detail:'Vérifiez la version.'}],checks:[{name:'WinPE',status:'WARN',detail:'Contrôle en cours'}],warning:'Résultat indicatif.'});break;
   case 'Acl':case 'AclFile':done({source:op==='Acl'?'Session WAPT':'waptserver.ini',profile:params.profile,summary:'Droits identifiés par périmètre',warning:'Revue locale',rows:[{scope:'Global',name:'Administration · admin',status:'Mentionné dans les ACL',level:'high',advice:'Vérifier le compte.'}],recommendations:['Contrôler les habilitations']});break;
   }
  };window.switchAdmin('deploiement');window.dispatchEvent(new Event('wxSelection'))
@@ -120,9 +120,9 @@ const mock=()=>{
  await change(1999);assert.ok(!await visible('#deploy-confirm'));assert.equal((await last())[0],'Deploy');
  await change(2000);await click('#deploy-prepare');await page.fill('#deploy-number','2000');await click('#deploy-send');
  assert.deepEqual(await last(),['DeployConfirm',{token:'token',answer:'Déployer le paquet demandé sur 2000 postes ?'}]);
- const results=page.locator('#deploiement .pa-holder tbody tr');
- assert.equal(await results.count(),50);
- await page.selectOption('#deploiement select','unknown');assert.equal(await results.count(),1);
+ const results=page.locator('#deploiement .tw tbody'),total=()=>page.locator('#deploiement .tw table').getAttribute('aria-rowcount');
+ assert.equal(await total(),'2001');assert(await results.locator('tr').count()<60);
+ await page.selectOption('#deploiement .tw-tools select','unknown');assert.equal(await total(),'2');assert.equal(await results.locator('tr').count(),1);
  assert.notEqual(await page.locator('#footer').getAttribute('data-kind'),'ok','Pied de page vert avec une demande sans confirmation');
  // Une demande déjà acceptée ne repart jamais sans avertissement.
  await click('#deploy-prepare');
@@ -142,6 +142,10 @@ const mock=()=>{
  await page.evaluate(()=>window.invalid=false);await click('#wads-prepare');assert.ok(!await disabled('#wads-save'));
  await click('#wads-save');assert.equal((await last())[0],'WadsSave');
  await click('#wads-inspect');await widths('wads');
+ // Une taille se trie par ses octets. Le contrôle long se lit en entier.
+ const files=page.locator('table[aria-label="Fichiers inspectés"]');await page.locator('summary',{hasText:'Fichiers inspectés'}).click();
+ await files.getByRole('button',{name:'Trier par Taille'}).click();
+ assert.deepEqual(await files.locator('tbody td:first-child').allTextContents(),['Test/boot.wim','Test/moyen.iso','Test/gros.iso']);
  await change(2);assert.ok(await disabled('#wads-save'));
  await switchTab('acl');await page.selectOption('#acl-profile','reports');await click('#acl-review');
  assert.deepEqual(await last(),['Acl',{profile:'reports'}]);await click('#acl-file');assert.deepEqual(await last(),['AclFile',{}]);await widths('acl');

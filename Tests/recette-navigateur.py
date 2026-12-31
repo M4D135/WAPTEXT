@@ -78,8 +78,8 @@ window.addEventListener('load',async()=>{
   tag('refresh');expect(get('[data-report-id="817"] h3').textContent==='Terminaux portables'&&get('[data-pin-id="817"] h3').textContent==='Terminaux portables');
   tag('loupe');wxCatalogue.close();show('Supervision');await next();
   await click('#Supervision [data-wid="w6"] .sv-expand');
-  expect(get('dialog.sv-inspector[open] .sv-value b').textContent==='1');
-  await click('dialog.sv-inspector[open] button.sv-value');
+  expect(get('dialog.sv-inspector[open] .tw tbody .tw-num').textContent==='1');
+  await click('dialog.sv-inspector[open] .tw tbody button');
   tag('groupe');expect(!get('#Postes').hidden&&get('#machineCount').dataset.count==='1');
   await click('#navBack');expect(!get('#Supervision').hidden);
   tag('logout');await click('#apiOpen');await click('#apiLogout');

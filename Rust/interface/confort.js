@@ -84,8 +84,6 @@
  & :is(#main,dialog) :is(td,th) .tag{padding-block:1px}
  & :is(#main,dialog) :is(td,th) :is(button,select){min-height:18px;padding-block:0}
  & .ws-out details{padding-block:var(--d-pad)}
- & #Lieux [data-places] th{padding-block:0}
- & #Lieux [data-places] th button{padding-block:var(--d-cell)}
  & #main .db-metric{min-height:0;padding-block:var(--d-card)}
  `.replaceAll('&',tight)+`
  & {--secondary:#2d3b50;--line:#74849d;--wx-axis:#33435a}

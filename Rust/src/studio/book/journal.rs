@@ -6,7 +6,7 @@
 //! n’autorise, ne refuse, ne relance et ne retarde rien.
 use super::{classify, select, Operation, Outcome};
 use crate::prefs::{sealed, Change, Sealed, Stored, SEALED_MAX};
-use crate::{clock, deploy, string};
+use crate::{clock, deploy, feuille, string};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::fmt::Write;
@@ -14,7 +14,6 @@ use std::fmt::Write;
 const SECOND: u64 = 1_000_000;
 const DAY: u64 = 24 * 3600 * SECOND;
 const MAX: usize = 1_500;
-const PAGE: usize = 25;
 /// Retrait de reçus d’envoi. `Operation` ne le connaît pas.
 const PURGE: &str = "SendsPurgeConfirm";
 /// Étape d’une campagne, suivie de l’action WAPT.
@@ -416,7 +415,6 @@ pub struct Journal {
     waiting: Option<Waiting>,
     last: u64,
     family: String,
-    page: usize,
     ask: Option<Ask>,
 }
 
@@ -624,15 +622,12 @@ impl Journal {
         let ask = self.ask.take();
         match string(&input["op"]) {
             "cancelJournal" => {}
-            "journalPrevious" => self.page = self.page.saturating_sub(1),
-            "journalNext" => self.page = self.page.saturating_add(1),
             "journalFamily" => {
                 let key = string(&input["key"]);
                 if !FAMILIES.iter().any(|f| f.0 == key) {
                     return Err("Filtre inconnu.".into());
                 }
                 self.family = key.into();
-                self.page = 0;
             }
             "journalKeep" => {
                 let days = string(&input["days"]).parse::<u16>().ok();
@@ -653,7 +648,6 @@ impl Journal {
                 Ask::Keep(days, _) => {
                     self.sync(Some(days));
                     self.saved()?;
-                    self.page = 0;
                 }
                 Ask::Erase(_) => {
                     sealed(Sealed::Interventions, |stored| {
@@ -663,7 +657,6 @@ impl Journal {
                     })
                     .map_err(|_| KEPT)?;
                     self.memory.clear();
-                    self.page = 0;
                 }
             },
             "journalExport" => return self.export().map(Some),
@@ -738,8 +731,6 @@ impl Journal {
         let of = |key: &'static str| all.iter().filter(move |l| key.is_empty() || l.family == key);
         let key = FAMILIES.iter().find(|f| f.0 == self.family).map_or("", |f| f.0);
         let total = of(key).count();
-        let pages = total.div_ceil(PAGE).max(1);
-        self.page = self.page.min(pages - 1);
         let mut h = format!(
             r#"<section class="card op-journal"><div class="between"><h3>Journal des interventions · {}</h3>"#,
             all.len()
@@ -786,37 +777,19 @@ impl Journal {
         if total == 0 {
             h.push_str(r#"<p class="note">Aucune ligne pour l’instant. Les lectures n’y figurent pas.</p>"#);
         } else {
-            h.push_str(r#"<div class="ws-scroll"><table><thead><tr>"#);
-            HEADS.iter().for_each(|title| {
-                let _ = write!(h, r#"<th scope="col">{title}</th>"#);
-            });
-            h.push_str("</tr></thead><tbody>");
-            for l in of(key).skip(self.page * PAGE).take(PAGE) {
+            let keys = ["at", "family", "label", "posts", "decision", "result", "why"];
+            let titles: Vec<_> = keys.into_iter().zip(HEADS.iter().copied()).collect();
+            let mut sheet = feuille::Sheet::new("journal", "Journal des interventions", &titles);
+            for l in of(key) {
                 let [_, family, label, posts, decision, result, why] = &l.cells;
-                let _ = write!(
-                    h,
-                    r#"<tr><td>{}</td><td>{family}</td><td>{label}</td><td>{posts}</td><td><span class="tag{}">{decision}</span></td><td>"#,
-                    crate::formats::at(&json!(l.line.id / SECOND)),
-                    if l.warn { " warn" } else { "" }
-                );
-                let _ = match result.as_str() {
-                    "–" => write!(h, "–"),
-                    text => write!(h, r#"<span class="tag{}">{text}</span>"#, l.tone()),
-                };
-                let _ = write!(h, "</td><td>{why}</td></tr>");
+                let said = |t: &String| if t == "–" { Value::Null } else { json!(t) };
+                let posts = posts.parse::<u64>().map_or(Value::Null, |n| json!({"t":n.to_string(),"n":n}));
+                let result = if result == "–" { Value::Null } else { feuille::tag(result, l.tone().trim()) };
+                let decision = feuille::tag(decision, if l.warn { "warn" } else { "" });
+                let cells = vec![feuille::at((l.line.id / SECOND) as i64), said(family), said(label), posts, decision, result, said(why)];
+                sheet.row(l.line.id, Value::Null, false, cells);
             }
-            h.push_str("</tbody></table></div>");
-        }
-        if pages > 1 {
-            h.push_str(r#"<div class="ws-row">"#);
-            if self.page > 0 {
-                h.push_str(r#"<button type="button" class="outline" data-op="journalPrevious">Précédente</button>"#);
-            }
-            let _ = write!(h, "<span>Page {} sur {pages}</span>", self.page + 1);
-            if self.page + 1 < pages {
-                h.push_str(r#"<button type="button" class="outline" data-op="journalNext">Suivante</button>"#);
-            }
-            h.push_str("</div>");
+            sheet.write(&mut h);
         }
         h.push_str(r#"<form class="ws-row">"#);
         let choices = DAYS.iter().map(|d| (d.0.to_string(), d.1)).collect::<Vec<_>>();
@@ -844,6 +817,9 @@ mod tests {
         } else {
             "failed"
         }
+    }
+    fn shown(html: &str) -> Vec<Value> {
+        feuille::sheets(html).pop().map_or(vec![], |s| s["rows"].as_array().unwrap().clone())
     }
     /// Demande et réponse telles que le contrôleur les échange avec la page.
     fn play(j: &mut Journal, v: Value, reply: Value) {
@@ -917,7 +893,7 @@ mod tests {
             let export = op(j, json!({"op":"journalExport"})).unwrap().unwrap();
             let html = j.render();
             assert_eq!(export.lines().skip_while(|l| !l.starts_with("Heure")).count(), total + 1);
-            assert_eq!(html.matches("<tr><td>").count(), total, "{key}");
+            assert_eq!(shown(&html).len(), total, "{key}");
             assert!(html.contains(&format!(r#"data-key="{key}" aria-pressed="true""#)));
             for text in [&export, &html, &memory::text(Sealed::Interventions).unwrap().unwrap()] {
                 assert!(!text.contains("prive") && !text.contains("script"), "{text}");
@@ -937,7 +913,7 @@ mod tests {
         let mut next = Journal::default();
         let line = "WAPT | Lancer un audit WAPT | 1 | Confirmée | Fin inconnue | –";
         assert_eq!(cells(&mut next), [line]);
-        assert!(next.render().contains(r#"<span class="tag warn">Fin inconnue</span>"#));
+        assert_eq!(shown(&next.render())[0]["c"][5], json!({"t":"Fin inconnue","g":"warn"}));
         // Sans arrêt, la même ligne reçoit son résultat.
         let sent = json!({"count":1,"sent":1,"failed":0,"unknown":0,"skipped":0});
         j.settle(run, &yes("Admin", sent).to_string(), status);
@@ -1160,12 +1136,10 @@ mod tests {
     fn effacer_demande_un_accord_et_garde_la_duree() {
         let j = &mut Journal::default();
         op(j, json!({"op":"journalKeep","days":"90"})).unwrap();
-        for _ in 0..PAGE + 1 {
+        for _ in 0..26 {
             play(j, json!({"action":"ApplyMenu"}), no("ApplyMenu", "Accès refusé"));
         }
-        assert!(j.render().contains("Page 1 sur 2") && !j.render().contains("journalPrevious"));
-        op(j, json!({"op":"journalNext"})).unwrap();
-        assert_eq!(j.render().matches("<tr><td>").count(), 1);
+        assert_eq!(shown(&j.render()).len(), 26);
         op(j, json!({"op":"journalErase"})).unwrap();
         assert!(j.render().contains("Effacer définitivement 26 lignes ?"));
         op(j, json!({"op":"journalFamily","key":""})).unwrap();

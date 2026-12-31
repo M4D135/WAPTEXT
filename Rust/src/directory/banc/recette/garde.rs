@@ -161,7 +161,7 @@ fn une_serie_reprend_au_compte_a_relire() {
     assert_eq!(ecritures().len(), 1);
     lecture_seule(&mut c, true);
     c.voir(json!({"op":"adDismiss"}));
-    assert!(c.page.contains(r#"data-op="peek""#));
+    assert!(!crate::feuille::sheets(&c.page)[0]["rows"].as_array().unwrap().is_empty());
 }
 
 #[test]

@@ -34,7 +34,8 @@ function bridge(views){
  const studio=html=>respond('Studio',{...users,html});
  const list=()=>{
   const t=document.createElement('template');t.innerHTML=users.html;
-  t.content.querySelector('[data-op=adPick][data-key="0"]').setAttribute('aria-pressed','true');
+  const pre=t.content.querySelector('pre.wx-sheet'),sheet=JSON.parse(pre.textContent);
+  sheet.rows.find(r=>r.k==='0').p=true;pre.textContent=JSON.stringify(sheet);
   t.content.querySelector('.ad-selection.actions').insertAdjacentHTML('beforeend',
    '<div class="ad-series"><button data-op="adPlanUnlock">Préparer</button></div>');
   return t.innerHTML
@@ -104,9 +105,10 @@ function bridge(views){
    assert.equal(forms.length,n+1);
    assert.deepEqual(forms.at(-1),form)
   };
-  await action('adPick').first().waitFor();
+  const box=n=>app.locator('.ad-results tbody tr').nth(n).locator('input[type=checkbox]');
+  await box(0).waitFor();
   await prefs(['adSelection','adColumns','adSummary','adReport']);
-  assert(await action('adPick').first().isHidden());
+  assert.equal(await app.locator('.ad-results table input[type=checkbox]').count(),0);
   assert(await app.locator('.ad-columns').isHidden());
   assert(await app.locator('.ad-summary.actions').count()>0);
   assert.equal(await app.locator('.ad-summary:visible').count(),0);
@@ -130,9 +132,21 @@ function bridge(views){
   await app.locator('.ad-columns summary').click();
   await app.locator('.ad-columns input[name=c64]').check();
   await command({op:'adColumnsSave',c2:'1',c4:'1',c8:'1',c64:'1',title:''});
-  await command({op:'adPick',key:'0'});
-  assert.equal(await app.locator('[data-op=adPick][data-key="0"]').getAttribute('aria-pressed'),'true');
-  assert(await app.locator('[data-op=adPick][data-key="0"]').evaluate(n=>n===document.activeElement));
+  // La liste relue garde son tri, son filtre et sa ligne. La case attend la réponse de Rust.
+  await app.locator('.ad-results .tw-sort').first().click();
+  assert.equal(await box(0).isChecked(),false);
+  await app.locator('.ad-results [data-op=peek][data-key="0"]').locator('xpath=ancestor::tr').locator('input[type=checkbox]').click();
+  await page.waitForFunction(()=>!wxBusy());
+  assert.deepEqual((await calls()).at(-1),{op:'adPick',key:'+0'});
+  const line=app.locator('.ad-results tr:has([data-op=peek][data-key="0"])');
+  assert.equal(await line.getAttribute('aria-selected'),'true');
+  assert(await line.evaluate(n=>n===document.activeElement));
+  // Le clavier parti ailleurs pendant la relecture n’est pas repris par la liste.
+  await line.locator('input[type=checkbox]').click();
+  await page.evaluate(()=>{document.activeElement.blur();const i=document.body.appendChild(document.createElement('input'));i.id='ailleurs';i.focus()});
+  await page.waitForFunction(()=>!wxBusy());await page.waitForTimeout(30);
+  assert.equal(await page.evaluate(()=>{const id=document.activeElement.id;document.getElementById('ailleurs').remove();return id}),'ailleurs');
+  assert.equal(await app.locator('.ad-results th[aria-sort=ascending]').count(),1);
   for(const key of ['adSeries','unlockAccount']){
    await prefs([key]);
    assert(await action('adPlanUnlock').isHidden());
@@ -157,7 +171,7 @@ function bridge(views){
    assert.deepEqual((await calls()).at(-1),{action:'Decision',token:'unitaire',approved})
   }
   await command({op:'adDismiss'});
-  assert.equal(await action('adPick').count(),3);
+  assert.equal(await app.locator('.ad-results tbody input[type=checkbox]').count(),3);
   const start=(await calls()).length,desk=app.locator('.ad-desk');
   const blocked=async (key,ops)=>{
    await prefs([key]);
@@ -453,6 +467,43 @@ function bridge(views){
   await command({op:'deskBackupRestore',key:'0'});
   assert.equal(await page.evaluate(()=>document.activeElement?.dataset.op),'deskCancel');
   await blocked('adMaintenance',['deskBackupRestoreApply']);
+  // Filtrer une colonne ne réduit que la liste. Les commandes de la recherche gardent tous ses résultats, et l’écran le dit.
+  const sheets=await browser.newPage({viewport:{width:1366,height:768},locale:'fr-FR'});sheets.on('pageerror',e=>errors.push(e.message));
+  await sheets.addInitScript(bridge,views);
+  await sheets.route('**/*',r=>r.request().url()===url?r.fulfill({contentType:'text/html; charset=utf-8',body:html}):r.abort());
+  await sheets.goto(url);const told=sheets.getByText(/^Les filtres de colonnes changent seulement cette liste/);
+  await sheets.locator('#ad-resultatsTable').waitFor();assert.equal(await told.isVisible(),false);
+  await sheets.locator('#ad-resultatsTable .tw-funnel').first().click();await sheets.fill('#wxTableFilter input[type=search]','a');await sheets.keyboard.press('Enter');
+  assert.equal(await told.isVisible(),true);await sheets.locator('#ad-resultatsClear').click();assert.equal(await told.isVisible(),false);await sheets.close();
+  // La fiche d’un autre compte repart sans filtre : ses groupes ne paraissent pas absents. Les boutons ne partent pas dans la copie.
+  const cards=await browser.newPage({viewport:{width:1366,height:768},locale:'fr-FR'});cards.on('pageerror',e=>errors.push(e.message));
+  const names=(who,n)=>{
+   const html=views.userCard.html.replace(/CN=Exemple,/g,'CN='+who+',');
+   assert(html.includes('CN='+who+','));
+   return html.replace(/(<table class="ad-names" aria-label="Groupes directs">.*?<tbody>)(.*?)(<\/tbody>)/s,(_,a,b,c)=>{
+    const row=b.match(/<tr.*?<\/tr>/s)[0].replace(/ data-object="[^"]*"/,'');
+    return a+Array.from({length:n},(_,i)=>row.replace(/<td class="mono">[^<]*/,'<td class="mono">CN=Groupe '+i)).join('')+c
+   })
+  };
+  await cards.addInitScript(({first,second})=>{
+   const back=[];window.sent=[];let html=first;window.chrome=window.chrome||{};
+   window.chrome.webview={addEventListener(e,f){if(e==='message')back.push(f)},postMessage(r){
+    window.sent.push(r);if(r.form?.op==='findGroup')html=second;
+    const data=r.action==='Init'?{page:'Annuaire',accounts:[],active:'',local:'LAB',target:''}:r.action==='Studio'?{module:'Annuaire',revision:r.revision,html}:{};
+    setTimeout(()=>back.forEach(f=>f({data:{action:r.action,rid:r.rid,data,ok:true}})),5)
+   }}
+  },{first:names('Alice',14),second:names('Bob',12)});
+  await cards.route('**/*',r=>r.request().url()===url?r.fulfill({contentType:'text/html; charset=utf-8',body:html}):r.abort());
+  await cards.goto(url);
+  const groups=cards.locator('#Annuaire .tw').filter({has:cards.locator('table[aria-label="Groupes directs"]')}),said=groups.locator('.tw-tools [role=status]');
+  await groups.waitFor();assert.equal(await groups.locator('.tw-funnel').count(),1);
+  await groups.locator('.tw-funnel').click();await cards.fill('#wxTableFilter input[type=search]','Groupe 13');await cards.keyboard.press('Enter');
+  assert.equal(await said.textContent(),'1 sur 14 lignes');
+  await groups.getByRole('button',{name:/^Copier/}).click();await cards.waitForFunction(()=>sent.some(r=>r.action==='Copy')&&!wxBusy());
+  assert.equal(await cards.evaluate(()=>sent.find(r=>r.action==='Copy').text),'Chemin\r\nCN=Groupe 13');
+  await groups.locator('[data-op=findGroup]:visible').first().click();
+  await cards.waitForFunction(()=>document.querySelector('#Annuaire .ad-card')?.textContent.includes('CN=Bob')&&!wxBusy());
+  assert.equal(await said.textContent(),'12 lignes');await cards.close();
   assert.deepEqual(errors,[]);
   console.log('Annuaire · sélection, colonnes, bilan agrégé, confirmations individuelles, espace local, procédures guidées, supervision AD et sondes validés sur données simulées.')
  }finally{await browser.close()}

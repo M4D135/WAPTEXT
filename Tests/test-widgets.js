@@ -70,8 +70,8 @@ try{
  await pin('24','pie');await pin('10','bar');
  const table='[data-pin-id="24"] .pw-table';
  await page.press(table+' summary','Enter');await page.waitForSelector(table+' tbody tr');
- assert.equal(await page.locator(table+' tbody tr').count(),20);
- await click(table+' button:has-text("Suivante")');
+ assert.equal(await page.getAttribute(table+' table','aria-rowcount'),'163');
+ await page.fill(table+' input[type=search]','PC-CE-0021');assert.equal(await page.locator(table+' tbody tr').count(),1);
  assert.match(await page.textContent(table+' tbody tr:first-child'),/PC-CE-0021/);
  await page.press(table+' summary','Enter');
  await page.selectOption('#dash-scope','stale');const initial=await count('.db-count');assert(initial>0&&initial<162);

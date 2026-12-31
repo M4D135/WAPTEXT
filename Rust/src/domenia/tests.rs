@@ -545,7 +545,10 @@ fn escapes_display_input_and_exports_no_hidden_fields() {
     bad["account"] = json!("@who");
     bad["unrelated"] = json!("not-exported");
     let panel = list(&mut s, &[bad], &[]);
-    assert!(!field(&panel, "html").contains("<svg") && field(&panel, "html").contains("&lt;svg"));
+    assert!(!field(&panel, "html").contains("<svg"));
+    let sheet = &feuille::sheets(field(&panel, "html"))[0];
+    assert_eq!(sheet["rows"][0]["c"][0]["t"], "=2+2\t<svg onload='a'>");
+    assert!(!sheet.to_string().contains("not-exported"));
     let export = local(&mut s, json!({"op":"saveList"}), &[]);
     assert!(
         field(&export, "export").contains("'=2+2 <svg")
@@ -560,16 +563,19 @@ fn escapes_display_input_and_exports_no_hidden_fields() {
     assert!(!field(&panel, "html").contains("<script>"));
 }
 #[test]
-fn all_pages_contribute_to_postes_and_respect_active_filter() {
+fn every_result_is_listed_and_contributes_to_postes() {
     let mut state = State::default();
     let hosts = (1..=2843).map(|i| host(i, "")).collect::<Vec<_>>();
     let mut rows = (1..=2843).map(object).collect::<Vec<_>>();
     rows[1999]["enabled"] = json!(false);
     let panel = list(&mut state, &rows, &hosts);
-    assert_eq!(
-        field(&panel, "html").matches("data-op=\"peek\"").count(),
-        SIZE
-    );
+    let sheet = &feuille::sheets(field(&panel, "html"))[0];
+    let keys: BTreeSet<_> = sheet["rows"].as_array().unwrap().iter().map(|r| field(r, "k")).collect();
+    assert_eq!(keys.len(), 2843);
+    // Filtrer reste dans la même liste. La page garde alors les filtres de colonnes, sinon elle les retire.
+    let from = field(sheet, "scope").to_owned();
+    let filtered = local(&mut state, json!({"op":"filter","filter":""}), &hosts);
+    assert!(!from.is_empty() && field(&feuille::sheets(field(&filtered, "html"))[0], "scope") == from);
     assert_eq!(
         local(&mut state, json!({"op":"focus"}), &hosts)["focus"]
             .as_array()
@@ -577,8 +583,6 @@ fn all_pages_contribute_to_postes_and_respect_active_filter() {
             .len(),
         2843
     );
-    let last = local(&mut state, json!({"op":"page","key":"71"}), &hosts);
-    assert_eq!(field(&last, "html").matches("data-op=\"peek\"").count(), 3);
     local(
         &mut state,
         json!({"op":"filter","facet":"disabled"}),

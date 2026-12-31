@@ -419,12 +419,12 @@ const scenarios={
  async droits(s){
   const aide=s.app.locator('.ad-rights');
   await s.deplier('Quelles autorisations pour chaque opération');
-  await aide.locator('input').fill('Renforcer');
+  await aide.locator('#ad-rightsSearch').fill('Renforcer');
   assert.match(await s.lire(aide),/1 sur 54/);
-  await aide.getByRole('button',{name:'Copier le CSV visible'}).click();
+  await aide.locator('#ad-rightsCopy').click();
   await s.page.waitForFunction(()=>window.copie);
   const lignes=(await s.page.evaluate(()=>copie)).trim().split('\r\n');
-  assert.equal(lignes.length,2);assert.match(lignes[1],/^"Renforcer les options de sécurité";"Annuaire";"Modification"/);
+  assert.equal(lignes.length,2);assert.match(lignes[1],/^Renforcer les options de sécurité\tAnnuaire\tModification\t/);
   // La même fiche, lue par un profil délégué puis par un profil restreint.
   const titre='Droits sur les champs de la fiche',avant=await s.photo();
   await s.connecter('WXDEMO\\tech.delegue');
@@ -508,7 +508,7 @@ const scenarios={
    for(const [nom,attendu,statut] of attendus){
     if(!await cible.count())await ramener();
     const vu=await geste(cible,nom);
-    assert(vu.startsWith(attendu),nom+' · '+vu.slice(0,120));
+    assert(attendu.test?attendu.test(vu):vu.startsWith(attendu),nom+' · '+vu.slice(0,120));
     if(vu.startsWith('Encadré'))assert.equal(await s.statut(),nom.slice(0,-1)+' · '+(statut||'Vérifiez la fiche, puis utilisez l’élément encadré. Rien n’est envoyé.'));
     else if(statut)assert.equal(await s.statut(),nom.slice(0,-1)+' · '+statut);
     assert.deepEqual(await s.ecritures(),[],nom);
@@ -516,7 +516,7 @@ const scenarios={
    }
   };
   const creations=[['Créer une sous-unité…','Encadré · Créer une sous-unité'],['Créer un groupe…','Encadré · Créer un groupe dans cette unité']];
-  const lectures=(bilan='Choix')=>[['Afficher le contenu','Lu · '+bilan],['Charger les sous-unités','Lu · ']];
+  const lectures=bilan=>[['Afficher le contenu',bilan?'Lu · '+bilan:/^Lu · \d+ lignes?/],['Charger les sous-unités','Lu · ']];
   await jouer(unite('DEMO 00'),()=>s.clic('Charger les sous-unités'),'DEMO 00 Racine de l’annuaire',[...lectures('0 sur 0 objets · DEMO 00'),...creations]);
   await jouer(unite('Accueil'),()=>s.unite('Utilisateurs','Accueil'),'Accueil Unité d’organisation '+ici+'Utilisateurs',
    [...lectures(),['Garder en favori','Lu · '],...creations,['Examiner avant retrait…','Lu · Étudier le retrait de cette unité']]);
@@ -538,7 +538,7 @@ const scenarios={
   await jouer(ligne('GG Accueil'),groupes,'GG Accueil Groupe '+ici+'Groupes › Applications',[...debut,
    ['Déplacer…','Lu · ','Réservé aux groupes sans appartenance, sans compte principal et sans protection.'],
    ['Supprimer le groupe vide…','Encadré · Vérifier avant suppression','Le groupe a des membres ou appartient à un autre groupe.']]);
-  const recherche=['Rechercher dans l’annuaire','Lu · Choix'],accueil=['Utilisateurs','Accueil'],applications=['Groupes','Applications'];
+  const recherche=['Rechercher dans l’annuaire',/^Lu · \d+ lignes?/],accueil=['Utilisateurs','Accueil'],applications=['Groupes','Applications'];
   const deCamille=()=>fiche(accueil,'Camille Exemple','Lire la fiche et les groupes');
   await jouer(lien('GG Accueil'),deCamille,'GG Accueil Groupe '+ici+'Groupes › Applications',[recherche,['Retirer le compte de ce groupe…','Lu · Gérer les ']]);
   await jouer(lien('Camille Exemple'),()=>fiche(applications,'GG Accueil','Lire la fiche et les membres'),'Camille Exemple Membre du groupe '+ici+'Utilisateurs › Accueil',[recherche,['Retirer ce membre du groupe…','Lu · Gérer les ']]);

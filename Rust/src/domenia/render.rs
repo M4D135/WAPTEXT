@@ -34,6 +34,9 @@ fn delegation(out: &mut String, row: &Value) {
 /// Fiche portée par une ligne. `open` reprend le bouton qui l’ouvre. Sans lui, la fiche est
 /// déjà lue et affichée.
 fn card(row: &Value, index: &Index, link: &Link, open: Option<(&str, String)>) -> String {
+    crate::studio::target(&described(row, index, link, open))
+}
+fn described(row: &Value, index: &Index, link: &Link, open: Option<(&str, String)>) -> Value {
     let kind = field(row, "kind");
     let login = field(row, "account");
     let seen = (kind == "user")
@@ -41,13 +44,13 @@ fn card(row: &Value, index: &Index, link: &Link, open: Option<(&str, String)>) -
         .flatten()
         .and_then(|u| index.people.get(&u))
         .map_or(0, Vec::len);
-    crate::studio::target(&json!({
+    json!({
         "on": if kind == "group" { "group" } else { "account" }, "type": kind,
         "name": field(row, "name"), "login": login, "dn": field(row, "dn"),
         "enabled": row["enabled"], "locked": row["locked"], "forever": row["pwdNever"],
         "seen": seen, "hosts": link.indices.len(), "card": true,
         "open": open.map(|(op, key)| json!([op, key])),
-    }))
+    })
 }
 /// Objet connu par son seul chemin. `find` reprend le bouton qui le recherche dans l’annuaire,
 /// `drop` celui qui prépare le retrait du lien.
@@ -58,12 +61,15 @@ pub(super) fn linked(
     find: Option<Value>,
     drop: Option<usize>,
 ) -> String {
+    crate::studio::target(&link_target(on, kind, dn, find, drop))
+}
+pub(super) fn link_target(on: &str, kind: &str, dn: &str, find: Option<Value>, drop: Option<usize>) -> Value {
     let name = relations::target(dn).map_or_else(|| dn.to_owned(), |(name, _)| name);
-    crate::studio::target(&json!({
+    json!({
         "on": on, "type": kind, "name": name, "dn": dn,
         "find": find,
         "drop": drop.map(|i| json!(["manageRelation", i.to_string()])),
-    }))
+    })
 }
 
 fn account_status(row: &Value) -> String {
@@ -203,7 +209,7 @@ fn observations_table(
     if rows.is_empty() {
         return;
     }
-    out.push_str(r#"<div class="ws-scroll"><table><thead><tr><th>Poste · site métier</th><th>Comptes · sources</th><th>État WAPT · dernier contact</th><th>Actions</th></tr></thead><tbody>"#);
+    out.push_str(r#"<div class="ws-scroll"><table class="ad-observed"><thead><tr><th>Poste · site métier</th><th>Comptes · sources</th><th>État WAPT · dernier contact</th><th>Actions</th></tr></thead><tbody>"#);
     for &i in rows {
         let h = &index.hosts[i];
         let evidence = &index.evidence[i];
@@ -400,7 +406,13 @@ fn directory_names<'a>(
     );
     warn(out, note);
     if !names.is_empty() {
-        out.push_str(r#"<div class="ws-scroll"><table><tbody>"#);
+        let extra = if action.is_some_and(|(_, manage)| manage) { r#"<th class="tw-skip">Retrait</th>"# } else { "" };
+        let search = if action.is_some() { r#"<th class="tw-skip">Annuaire</th>"# } else { "" };
+        let _ = write!(
+            out,
+            r#"<div class="ws-scroll"><table class="ad-names" aria-label="{title}"><thead><tr><th>Chemin</th>{search}{extra}</tr></thead><tbody>"#
+        );
+        let blank = action.map_or("", |(_, manage)| if manage { "<td></td><td></td>" } else { "<td></td>" });
         let (on, kind) = if matches!(action, Some(("findMember", _))) {
             ("account", "member")
         } else {
@@ -432,6 +444,8 @@ fn directory_names<'a>(
                         r#"<td><button class="link" data-op="manageRelation" data-key="{i}">Préparer le retrait</button></td>"#
                     );
                 }
+            } else {
+                out.push_str(blank);
             }
             out.push_str("</tr>");
         }
@@ -484,29 +498,20 @@ impl selection::Columns {
         out.push_str("</details>");
     }
 
-    fn cells(&self, out: &mut String, row: &Value, link: &Link) {
-        for (bit, name) in self.choices {
-            if self.mask & bit == 0 || name.is_empty() {
-                continue;
-            }
-            let value = match bit {
-                1 => kind(row).into(),
-                2 => label(row, "account"),
-                4 => account_status(row),
-                8 => e(&link.status(field(row, "kind"))),
-                16 => formats::cell(field(row, "changed")),
-                32 => crate::directory::split_dn(field(row, "dn"))
-                    .map(|(_, parent)| e(parent))
-                    .unwrap_or_else(|| "–".into()),
-                64 => row["lastLogonDays"]
-                    .as_u64()
-                    .map(|n| format!("{n} j"))
-                    .unwrap_or_else(|| "–".into()),
-                _ if self.kind == "user" => formats::cell(field(row, "accountUntil")),
-                _ => label(row, if self.kind == "computer" { "dns" } else { "display" }),
-            };
-            let _ = write!(out, "<td>{value}</td>");
-        }
+    fn cells(&self, row: &Value, link: &Link) -> Vec<Value> {
+        let shown = self.choices.iter().filter(|(bit, name)| self.mask & bit != 0 && !name.is_empty());
+        let cell = |(bit, _): &(u8, &str)| match bit {
+            1 => json!(kind(row)),
+            2 => json!(field(row, "account")),
+            4 => json!(account_status(row)),
+            8 => json!(link.status(field(row, "kind"))),
+            16 => feuille::date(field(row, "changed")),
+            32 => json!(crate::directory::split_dn(field(row, "dn")).map_or("", |(_, parent)| parent)),
+            64 => row["lastLogonDays"].as_u64().map_or(Value::Null, |n| json!({"t":format!("{n} j"),"n":n})),
+            _ if self.kind == "user" => feuille::date(field(row, "accountUntil")),
+            _ => json!(field(row, if self.kind == "computer" { "dns" } else { "display" })),
+        };
+        shown.map(cell).collect()
     }
 }
 
@@ -598,7 +603,7 @@ impl State {
                     }
                     self.results(&mut out, index, reading, response["columnsOpen"] == true);
                     if !reading.past && !reading.rows.is_empty() {
-                        out.push_str(r#"<div class="actions ad-copy"><button class="outline" data-op="deskSave">Conserver hors connexion</button><button class="outline" data-op="deskQueue">Préparer une collecte</button><small>Sur les résultats visibles, toutes pages confondues.</small></div>"#);
+                        out.push_str(r#"<div class="actions ad-copy"><button class="outline" data-op="deskSave">Conserver hors connexion</button><button class="outline" data-op="deskQueue">Préparer une collecte</button><small>Sur tous les objets retenus par la recherche, sans tenir compte des filtres de colonnes.</small></div>"#);
                     }
                 }
             }
@@ -669,7 +674,6 @@ impl State {
         out: &mut String,
         r: &Reading,
         rows: &[(usize, Link)],
-        start: usize,
     ) {
         let count = self.selection.len();
         let hidden = count
@@ -677,15 +681,6 @@ impl State {
                 .iter()
                 .filter(|(i, _)| self.selection.contains(&r.rows[*i]))
                 .count();
-        let remaining = selection::LIMIT - count;
-        let free = |items: &[(usize, Link)]| {
-            items
-                .iter()
-                .filter(|(i, _)| !self.selection.contains(&r.rows[*i]))
-                .count()
-        };
-        let page = free(&rows[start..(start + SIZE).min(rows.len())]);
-        let all = rows.len() - (count - hidden);
         let _ = write!(
             out,
             r#"<div class="ad-selection actions"><strong role="status">{count} / {} sélectionnés</strong>"#,
@@ -693,21 +688,6 @@ impl State {
         );
         if hidden > 0 {
             let _ = write!(out, r#"<small>dont {hidden} hors filtre</small>"#);
-        }
-        if !self.selection.only() {
-            let _ = write!(
-                out,
-                r#"<button class="outline" data-op="adPickPage"{}>Ajouter la page</button>"#,
-                disabled(page == 0 || page > remaining)
-            );
-            if rows.len() > SIZE {
-                let _ = write!(
-                    out,
-                    r#"<button class="outline" data-op="adPickResults"{}>Ajouter tous les résultats · {}</button>"#,
-                    disabled(all == 0 || all > remaining),
-                    rows.len()
-                );
-            }
         }
         if count > 0 {
             let only = self.selection.only();
@@ -897,45 +877,39 @@ impl State {
         } else {
             out.push_str("<small>Lecture partielle. Les filtres portent uniquement sur les objets reçus. Une absence ici ne prouve pas une absence dans l’annuaire.</small>");
         }
-        let start = pager(out, "page", f.page, rows.len());
         out.push_str("</div>");
         let columns = selection::Columns::for_list(r, &self.columns);
-        self.selection_toolbar(index, out, r, &rows, start);
+        self.selection_toolbar(index, out, r, &rows);
         selection::report::summary(out, r, &rows);
         columns.controls(out, &self.columns, columns_open);
         if rows.is_empty() {
             out.push_str("<p>Aucun résultat pour ce filtre.</p></section>");
             return;
         }
-        out.push_str(r#"<div class="ws-scroll ad-results"><table><thead><tr><th class="ad-selection">Choix</th><th>Nom</th>"#);
-        for (bit, title) in columns.choices {
-            if columns.mask & bit != 0 && !title.is_empty() {
-                let _ = write!(out, "<th>{title}</th>");
-            }
+        let mut titles = vec![("name".to_owned(), "Nom")];
+        if !r.changed.is_empty() {
+            titles.push(("new".into(), "Écart"));
         }
-        out.push_str("</tr></thead><tbody>");
-        for (i, link) in rows.iter().skip(start).take(SIZE) {
+        let kept = columns.choices.iter().filter(|(bit, title)| columns.mask & bit != 0 && !title.is_empty());
+        titles.extend(kept.map(|(bit, title)| (format!("c{bit}"), *title)));
+        let titles: Vec<_> = titles.iter().map(|(k, t)| (k.as_str(), *t)).collect();
+        out.push_str(r#"<div class="ad-results">"#);
+        let mut sheet = Sheet::new("ad-resultats", "Résultats de l’annuaire", &titles)
+            .pick("adPick")
+            .scope(format!("{}/{:?}/{}", self.branches[r.branch].dn, r.relation, r.request))
+            .note("Les filtres de colonnes changent seulement cette liste. Les boutons de la recherche, « Enregistrer la liste » et « Afficher dans Postes » compris, portent sur tous les objets retenus par la recherche.");
+        for (i, link) in rows.iter() {
             let row = &r.rows[*i];
-            let flag = if r.changed.contains(i) {
-                r#"<span class="tag">Nouveau ou modifié</span>"#
-            } else {
-                ""
-            };
-            let picked = self.selection.contains(row);
-            let name = label(row, "name");
-            let _ = write!(
-                out,
-                r#"<tr{}><td class="ad-selection"><button class="{}" data-op="adPick" data-key="{i}" aria-pressed="{picked}" aria-label="Sélectionner {name}">{}</button></td>
-                <td><button class="link" data-op="peek" data-key="{i}" title="{}">{name}</button>{flag}</td>"#,
-                card(row, index, link, Some(("peek", i.to_string()))),
-                if picked { "soft" } else { "outline" },
-                if picked { "✓" } else { "○" },
-                e(field(row, "dn"))
-            );
-            columns.cells(out, row, link);
-            out.push_str("</tr>");
+            let mut cells = vec![feuille::command("peek", i, field(row, "name"), field(row, "dn"))];
+            if !r.changed.is_empty() {
+                cells.push(json!(if r.changed.contains(i) { "Nouveau ou modifié" } else { "" }));
+            }
+            cells.extend(columns.cells(row, link));
+            let object = described(row, index, link, Some(("peek", i.to_string())));
+            sheet.row(i, object, self.selection.contains(row), cells);
         }
-        out.push_str("</tbody></table></div><p>Le rapprochement utilise le parc actuellement visible. Un lien utilisateur signale un compte relevé par WAPT, sans indication de propriété du poste.</p></section>");
+        sheet.write(out);
+        out.push_str("</div><p>Le rapprochement utilise le parc actuellement visible. Un lien utilisateur signale un compte relevé par WAPT, sans indication de propriété du poste.</p></section>");
     }
 
     fn object_panel(&self, out: &mut String, index: &Index, row: &Value, response: &Value) {
@@ -1469,25 +1443,23 @@ impl State {
             out.push_str(r#"<div class="actions"><span>Aucun objet correspondant en mémoire.</span><button class="outline" data-op="search">Ouvrir l’explorateur</button></div></section>"#);
             return;
         }
-        let start = pager(out, "archivePage", self.archive.page, rows.len());
-        out.push_str(r#"<div class="ws-scroll"><table><thead><tr><th>Nom</th><th>Type</th><th>Compte</th><th>État</th><th>Dernier relevé connu</th></tr></thead><tbody>"#);
-        for &(i, j) in rows.iter().skip(start).take(SIZE) {
+        let titles = [("name", "Nom"), ("kind", "Type"), ("account", "Compte"), ("state", "État"), ("when", "Dernier relevé connu")];
+        let mut sheet = Sheet::new("ad-memoire", "Objets déjà lus", &titles);
+        for &(i, j) in &rows {
             let r = &self.history[i];
             let row = &r.rows[j];
-            let _ = write!(
-                out,
-                r#"<tr{}><td><button class="link" data-op="archiveRow" data-key="{i}/{j}" title="{}">{}</button></td>
-                <td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>"#,
-                card(row, index, &index.link(row), Some(("archiveRow", format!("{i}/{j}")))),
-                label(row, "dn"),
-                label(row, "name"),
-                kind(row),
-                label(row, "account"),
-                account_status(row),
-                formats::text(&r.when)
-            );
+            let key = format!("{i}/{j}");
+            let cells = vec![
+                feuille::command("archiveRow", &key, field(row, "name"), field(row, "dn")),
+                json!(kind(row)),
+                json!(field(row, "account")),
+                json!(account_status(row)),
+                feuille::date(&r.when),
+            ];
+            sheet.row(field(row, "id"), described(row, index, &index.link(row), Some(("archiveRow", key))), false, cells);
         }
-        out.push_str("</tbody></table></div></section>");
+        sheet.write(out);
+        out.push_str("</section>");
     }
 
     fn history_panel(&self, out: &mut String) {
@@ -1499,7 +1471,7 @@ impl State {
             out.push_str("<p>Aucun relevé dans cette session.</p></section>");
             return;
         }
-        out.push_str(r#"<div class="ws-scroll"><table><thead><tr><th>Lecture</th><th>Unité</th><th>Recherche</th><th>Objets</th><th>Relevé</th></tr></thead><tbody>"#);
+        out.push_str(r#"<div class="ws-scroll"><table><thead><tr><th>Lecture</th><th>Unité</th><th>Recherche</th><th>Objets</th><th class="tw-skip">Relevé</th></tr></thead><tbody>"#);
         for (i, r) in self.history.iter().enumerate().rev() {
             let b = &self.branches[r.branch];
             let _ = write!(

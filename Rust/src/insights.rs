@@ -42,7 +42,7 @@ struct Host {
 
 pub(crate) fn field(v: &Value) -> &str {
     let s = string(v);
-    if s.len() > 1024 || s.chars().any(char::is_control) || matches!(s, "-" | "—" | "?" | "N/A") {
+    if s.len() > 1024 || s.chars().any(char::is_control) || matches!(s, "-" | "–" | "—" | "?" | "N/A") {
         ""
     } else {
         s

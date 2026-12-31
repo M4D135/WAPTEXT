@@ -59,7 +59,7 @@ const WINDOWS: &str = "Cette fonction nécessite Windows.";
 const UNCERTAIN: &str =
     "Windows n’a pas confirmé le résultat. Vérifiez le poste avant toute nouvelle demande.";
 const NO_SPACE: &str = "Espace de noms WMI indisponible sur ce poste.";
-const DASH: &str = "—";
+const DASH: &str = "–";
 const GIB: f64 = 1073741824.;
 
 fn name_part(s: &str) -> Res<&str> {

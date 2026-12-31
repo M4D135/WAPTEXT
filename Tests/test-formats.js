@@ -32,7 +32,7 @@ for(const [raw,time] of [
  ['2026-12-30T12:00:00-05:30',Date.UTC(2026,11,30,17,30)],['2026-12-30T12:00:00+0545',Date.UTC(2026,11,30,6,15)],['2026-12-30T12:00:00+14:00',Date.UTC(2026,11,29,22)],
  ['2026-12-30T12:00:00.5Z',Date.UTC(2026,11,30,12,0,0,500)],['2026-01-01',at(2026,1,1)],['31/12/2026',at(2026,12,31)],[0,NaN],['0000000000',0]
 ])assert.equal(F.instant(raw).time,time,String(raw));
-for(const bad of ['2026-12-30T24:00:00Z','2026-12-30T12:60:00Z','30/12/2026 12:00:60','2026-12-30T12:00:00+15:00','2026-12-30T12:00:00+01:60','00/12/2026','30/00/2026','2026-12-00',-176710000,1.5])assert.ok(Number.isNaN(F.instant(bad).time),'Hors bornes : '+bad);
+for(const bad of ['2026-12-30T24:00:00Z','2026-12-30T12:60:00Z','30/12/2026 12:00:60','2026-12-30T12:00:00+15:00','2026-12-30T12:00:00+14:30','2026-12-30T12:00:00+01:60','00/12/2026','30/00/2026','2026-12-00',-176710000,1.5])assert.ok(Number.isNaN(F.instant(bad).time),'Hors bornes : '+bad);
 assert.ok(Number.isNaN(F.instant('29/03/2026 02:30:00').time),'Heure d’été inexistante rejetée');
 assert.equal(F.instant('29/03/2026 01:30:00').time,at(2026,3,29,1,30,0),'Avant le passage d’heure');
 assert.equal(F.instant('29/03/2026 03:30:00').time,at(2026,3,29,3,30,0),'Après le passage d’heure');

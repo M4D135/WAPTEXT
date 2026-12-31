@@ -377,12 +377,12 @@ fn check(root: &Path, files: &Manifest, installed: bool) -> Result<()> {
         ("Fichier absent", &names, &tree.files),
     ] {
         if let Some(first) = found.difference(needed).next() {
-            return Err(format!("{reason} — {first}"));
+            return Err(format!("{reason} · {first}"));
         }
     }
     for (name, expected) in files {
         if hash(&root.join(name))? != *expected {
-            return Err(format!("Fichier modifié — {name}"));
+            return Err(format!("Fichier modifié · {name}"));
         }
     }
     Ok(())

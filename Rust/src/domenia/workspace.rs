@@ -61,12 +61,9 @@ fn machine_matches(record: &Value, current: &Value) -> bool {
 }
 
 impl Reading {
-    fn workspace_entry(&self, branch: &Branch, index: &Index) -> Value {
-        let visible = self.filtered(index);
-        let page = self.filter.page.min(visible.len().saturating_sub(1) / SIZE);
-        let anchor = visible.get(page * SIZE).map(|(i, _)| &self.rows[*i]["id"]);
+    fn workspace_entry(&self, branch: &Branch) -> Value {
         let mut item = json!({"type":"search","request":self.request,"baseId":branch.guid,"name":branch.name,
-            "filter":self.filter.criteria(),"anchor":anchor,"page":page,"count":self.rows.len()});
+            "filter":self.filter.criteria(),"count":self.rows.len()});
         // Au-delà du plafond seule la définition de la recherche est conservée.
         if self.warning.is_empty() && self.rows.len() <= 800 {
             item["baseline"] = Value::Object(
@@ -78,7 +75,7 @@ impl Reading {
         }
         item
     }
-    fn restore_position(&mut self, entry: &Value, index: &Index) {
+    fn restore_position(&mut self, entry: &Value) {
         self.filter = Filter::read(&entry["filter"]);
         if let Some(prior) = entry["baseline"]
             .as_object()
@@ -105,14 +102,6 @@ impl Reading {
                 self.changed.len() - added,
                 prior.len().saturating_sub(self.rows.len() - added)
             );
-        }
-        let visible = self.filtered(index);
-        let anchor = visible
-            .iter()
-            .position(|(i, _)| self.rows[*i]["id"] == entry["anchor"]);
-        self.filter.page = anchor.map(|pos| pos / SIZE).unwrap_or_default();
-        if anchor.is_none() && entry["anchor"].is_string() {
-            self.warning.push_str(" Le premier objet de la page mémorisée n’est plus visible. Retour en première page.");
         }
     }
 }
@@ -300,7 +289,6 @@ impl State {
         op: &str,
         input: &Value,
         read: &mut Read,
-        index: &Index,
     ) -> Data {
         let mut req = json!({"action":"DirectoryRecords","op":"read"});
         let mut msg = "";
@@ -318,7 +306,7 @@ impl State {
                                 && r.request["op"] == "list"
                         })
                         .ok_or(STALE)?;
-                    r.workspace_entry(self.live_branch(r.branch)?, index)
+                    r.workspace_entry(self.live_branch(r.branch)?)
                 };
                 req["op"] = json!("save");
                 req["item"] = item;
@@ -386,7 +374,7 @@ impl State {
                             return Err(e);
                         }
                         self.reveal(branch);
-                        self.current_mut()?.restore_position(saved, index);
+                        self.current_mut()?.restore_position(saved);
                         return Ok(json!({"message":"Recherche actualisée et filtres restaurés."}));
                     }
                     _ => return Err(STALE.into()),
@@ -407,7 +395,7 @@ impl State {
     pub(super) fn records_panel(&self, out: &mut String) {
         out.push_str(r#"<section class="card"><div class="between"><h2>Relevés et interventions</h2><button class="outline" data-op="records">Actualiser les reçus</button></div><p>Profil Windows et compte d’annuaire actuels · Conservation locale protégée pendant 30 jours, hors des exports. Les vérifications ne relancent aucune écriture.</p>"#);
         if self.records.is_empty() {
-            out.push_str("<p>Depuis une recherche, mémorisez les critères et la page. Depuis une fiche, conservez les groupes directs pour les comparer ultérieurement.</p></section>");
+            out.push_str("<p>Depuis une recherche, mémorisez les critères. Depuis une fiche, conservez les groupes directs pour les comparer ultérieurement.</p></section>");
             return;
         }
         out.push_str(r#"<div class="ws-scroll"><table><thead><tr><th>Date</th><th>Objet</th><th>Relevé ou opération</th><th>Vérification</th></tr></thead><tbody>"#);
@@ -441,9 +429,8 @@ impl State {
             };
             let status = match role {
                 "search" => format!(
-                    "Objets · {} · Page {} · {}",
+                    "Objets · {} · {}",
                     r["count"],
-                    r["page"].as_u64().unwrap_or_default() + 1,
                     if r["baseline"].is_object() {
                         "Comparaison au retour"
                     } else {
@@ -587,7 +574,7 @@ mod tests {
         panic!("lecture inattendue")
     }
     #[test]
-    fn search_resume_anchors_the_page_and_filters_by_guid_and_does_not_invent_deltas() {
+    fn search_resume_filters_by_guid_and_does_not_invent_deltas() {
         let mut s = State::default();
         let data = (0..88).map(row).collect::<Vec<_>>();
         let mut records = crate::directory::Directory::default();
@@ -600,8 +587,6 @@ mod tests {
             &mut no_query,
         )
         .unwrap();
-        s.run(&json!({"op":"page","key":"1"}), &[], &[], &mut no_query)
-            .unwrap();
         s.run(&json!({"op":"saveSearch"}), &[], &[], &mut |q| {
             records.records(q)
         })
@@ -629,16 +614,14 @@ mod tests {
             )
             .unwrap();
         let r = second.current().unwrap();
-        assert_eq!(r.filter.page, 0);
         assert!(r.changed.contains(&0));
         assert_eq!(r.filtered(&Index::new(&[])).len(), 87);
-        let mut large = r.workspace_entry(&second.branches[0], &Index::new(&[]));
+        let mut large = r.workspace_entry(&second.branches[0]);
         large.as_object_mut().unwrap().remove("baseline");
-        large["anchor"] = json!("absent");
         let current = second.current_mut().unwrap();
         current.delta.clear();
-        current.restore_position(&large, &Index::new(&[]));
-        assert!(current.delta.is_empty() && !current.warning.is_empty());
+        current.restore_position(&large);
+        assert!(current.delta.is_empty());
     }
     #[test]
     fn card_comparison_uses_only_groups_never_lockout_events_and_rejects_stale_entries() {

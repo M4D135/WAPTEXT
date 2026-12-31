@@ -52,7 +52,9 @@ function bridge(){
    window.dispatchEvent(new Event('wxSelection'));
   });
   assert(await $('schedule').isDisabled());await click('load');
-  assert.equal(await $('results').locator('tbody tr').count(),40);
+  // Les deux mille postes sont dans la liste, seules les lignes visibles sont dessinées.
+  assert.equal(await $('results').locator('table').getAttribute('aria-rowcount'),'2001');
+  assert(await $('results').locator('tbody tr').count()<60);
   await $('results').locator('input[type=search]').fill('TEST1999');
   assert.equal(await $('results').locator('tbody tr').count(),1);
   assert(await $('schedule').isDisabled());await $('config').selectOption('7');

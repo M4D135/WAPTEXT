@@ -22,7 +22,7 @@
  '.fc-flag{border-radius:10px;padding:9px 13px;line-height:1.5;font-size:12.5px;color:var(--wx-accent);background:var(--wx-soft);overflow-wrap:anywhere}.fc-flag.attention{color:var(--wx-warn);background:var(--wx-amber,#fff4df)}',
  '.fc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:10px 15px}.fc-value{display:grid;gap:4px;align-content:start}.fc-value strong{font-size:13px;font-weight:600;user-select:text;overflow-wrap:anywhere}.fc-panel dd{font-size:13px;user-select:text}',
  '#fcGroups{max-height:200px;overflow:auto;overscroll-behavior:contain}#fcGroups div{padding:7px;border-top:1px solid var(--wx-grid);user-select:text;font:12px/1.5 Consolas,monospace;overflow-wrap:anywhere}#fcGroupSearch{height:32px;font-size:13px;width:min(270px,100%)}#fcAnnuaire #accessBar{background:var(--wx-soft);box-shadow:none;border:0;border-radius:11px}',
- '#pkgRows{max-height:none}#fcPatches{padding:12px 14px;border:1px solid var(--wx-grid);border-radius:11px}#fcPatches .fc-grid{flex:1;grid-template-columns:repeat(auto-fit,minmax(118px,1fr))}@media(max-width:1000px){#hostCard .fc-tabs{gap:1px}#hostCard .fc-tabs button{padding-inline:7px;font-size:12px}}'
+ '#pkgRows{--tw-height:46vh;display:grid;gap:8px;max-height:none;overflow:visible}#fcPatches{padding:12px 14px;border:1px solid var(--wx-grid);border-radius:11px}#fcPatches .fc-grid{flex:1;grid-template-columns:repeat(auto-fit,minmax(118px,1fr))}@media(max-width:1000px){#hostCard .fc-tabs{gap:1px}#hostCard .fc-tabs button{padding-inline:7px;font-size:12px}}'
  ].join('\n')));
 
  // Onglets annuaire et utilisateurs. Leur contenu est composé ici, les autres le sont par leur module.
@@ -256,7 +256,7 @@
    // Grisé le temps de lire, « Relire » a perdu le clavier.
    const back=()=>{if(held&&mode===kind&&read.offsetParent&&!read.disabled&&document.activeElement===document.body)read.focus({preventScroll:true})};
    if(got){
-    lists[kind]={...got,query:list.query??'',key:list.key??'name',sign:list.sign??1};paint();facts();changed();back();
+    lists[kind]={...got,query:list.query??''};paint();facts();changed();back();
     notice(named(got.warning||'Lecture terminée · '+plural(got.rows.length,'ligne')+'.'),got.warning?'warn':'ok');return
    }
    if(mine()){
@@ -269,10 +269,29 @@
   if(!sent){delete lists[kind];return}
   paint()
  }
+ // Un tableau par sorte de lecture : chacun garde ses colonnes et son tri.
+ const grids=new Map();
+ function gridOf(kind){
+  if(grids.has(kind))return grids.get(kind);
+  const L=LISTS[kind],shown=item=>kind==='host'?word(item.status,'package').text:kind==='updates'?PATCH[window.wxConstats.patch(item.status)][0]:'';
+  const day=raw=>{const t=raw?wxFormat.instant(raw)?.time:NaN;return Number.isFinite(t)?t:raw||null};
+  const fleet=el('div');fleet.hidden=true;fleet.setAttribute('role','status');
+  const grid=window.wxTableau.create({id:'fc-'+kind,label:L.title+' du poste',filter:true,tie:'name',sort:{key:'name',order:1},remember:true,columns:[
+   {key:'name',title:'Nom',pinned:true,min:170,extra:kind==='host'?86:10,value:r=>r.name||'Sans nom',cell(r,td){td.title=r.name||'';td.append(el('strong','',r.name||'Sans nom'))}},
+   {key:'version',title:L.columns[0],value:r=>r.version},
+   {key:'status',title:L.columns[1],value:r=>shown(r)||r.status,shown:r=>shown(r)||r.status,text:r=>r.status,cell(r,td){td.append(kind==='host'?stateNode(r.status,'package'):kind==='updates'?patchNode(r.status):r.status||'–')}},
+   {key:'date',title:'Installation',value:r=>day(r.date),text:r=>dateText(r.date),cell(r,td){td.append(r.date?dateNode(r.date):'–')}},
+   ...(kind==='host'?[{key:'audit',title:'Audit',value:r=>r.audit&&word(r.audit,'audit').text,shown:r=>r.audit&&word(r.audit,'audit').text,text:r=>r.audit,cell(r,td){td.append(r.audit?stateNode(r.audit,'audit'):'–')}}]:[]),
+   ...(kind==='software'?[{key:'package',title:'Paquet WAPT',value:r=>r.package},{key:'normalized',title:'Nom retenu',hidden:true,value:r=>r.normalized},{key:'fleet',title:'Dans le parc',act:true,filter:false,min:112,value:()=>'',cell(r,td){window.wxApplications?.bind(td,r,fleet)}}]:[])
+  ],empty:()=>lists[kind]?.rows?.length?'Aucun résultat pour cette recherche.':kind==='software'?'Aucun logiciel communiqué dans le dernier inventaire WAPT.':'Aucune ligne communiquée par WAPT.',
+  decorate(r,tr){if(kind==='host'&&r.name)window.wxRepair?.bindPackage(tr,r.name)},
+  onView(view){const all=lists[kind]?.rows?.length||0;if(mode===kind)$('hostAppsCount').textContent=number(view.length)+' sur '+plural(all,'ligne')}});
+  const made={grid,rows:null,fleet,parts:[grid.tools({count:()=>''}),fleet,grid.root]};grids.set(kind,made);return made
+ }
  function results(){
-  const {rows=[],query='',key,sign}=lists[mode]||{},terms=fold(query).split(/\s+/).filter(Boolean);
+  const {rows=[],query=''}=lists[mode]||{},terms=fold(query).split(/\s+/).filter(Boolean);
+  if(!terms.length)return rows;
   return rows.filter(r=>{const all=fold([r.name,r.version,r.status,r.date,r.package,r.normalized,r.audit].filter(Boolean).join(' '));return terms.every(t=>all.includes(t))})
-   .sort((a,b)=>sign*collator.compare(a[key]||'',b[key]||''))
  }
  function drawList(){
   const list=lists[mode]||{},L=LISTS[mode],why=blocked(),read=$('fcListRead'),offline=!wxSource.current();
@@ -283,26 +302,16 @@
   read.dataset.why=list.pending?'La lecture est en cours.':why;
   $('hostApps').hidden=!list.rows||page!=='Accueil';
   if(!list.rows){$('pkgRows').replaceChildren();return}
-  const shown=results(),head=el('div','between'),lines=document.createDocumentFragment();
   if($('hostSearch').value!==list.query)$('hostSearch').value=list.query;
   $('hostSearch').placeholder=mode==='software'?'Nom, version, éditeur, paquet…':'Nom, version ou état…';
-  $('hostCopy').disabled=!shown.length;$('hostAppsCount').textContent=number(shown.length)+' sur '+plural(list.rows.length,'ligne');
-  for(const [field,title] of [['name','Nom'],['version',L.columns[0]],['status',L.columns[1]]]){
-   const b=button(title+(list.key===field?list.sign>0?' ↑':' ↓':''),'','link eq-sort',()=>{list.sign=field===list.key?-list.sign:1;list.key=field;drawList();$('pkgRows').querySelector('[data-key='+field+']').focus()});
-   b.dataset.key=field;head.append(b)
-  }
-  lines.append(head);
   $('fcPatches')?.remove();if(mode==='updates')$('hostApps').prepend(patches(list));
-  if(!shown.length)lines.append(el('p','note',list.rows.length?'Aucun résultat pour cette recherche.':mode==='software'?'Aucun logiciel communiqué dans le dernier inventaire WAPT.':'Aucune ligne communiquée par WAPT.'));
-  for(const item of shown){
-   const line=el('div','between'),left=el('div'),more=[item.normalized&&item.normalized!==item.name?item.normalized:'',item.package?'Paquet · '+item.package:'',item.date?'Installation · '+date(item.date):'',item.audit?'Audit · '+word(item.audit,'audit').text:''].filter(Boolean);
-   left.append(el('strong','',item.name||'Sans nom'));if(more.length)left.append(el('span','eq-sub',more.join('  /  ')));
-   line.append(left,el('span','mono',item.version||'–'),mode==='host'?stateNode(item.status,'package'):mode==='updates'?patchNode(item.status):el('span','tag'+(item.status?' blue':''),item.status||'–'));
-   if(mode==='host'&&item.name)window.wxRepair?.bindPackage(line,item.name);
-   if(mode==='software')window.wxApplications?.bind(left,item);
-   lines.append(line)
-  }
-  $('pkgRows').replaceChildren(lines)
+  const made=gridOf(mode);
+  // Le tableau se mesure une fois dans la page.
+  if($('pkgRows').firstChild!==made.parts[0])$('pkgRows').replaceChildren(...made.parts);
+  // Un autre poste repart sans filtre de colonne. Relire le même, ou revenir sur l’onglet, garde la place, les filtres et le tri.
+  if(made.rows!==list.rows){const keep=made.of===generation;made.of=generation;if(!keep){made.fleet.hidden=true;made.fleet.replaceChildren()}made.rows=list.rows;made.query=list.query;made.grid.setData(list.rows,{view:results(),keep,twin:r=>list.rows.find(n=>n.name===r.name&&n.version===r.version)})}
+  else if(made.query!==list.query){made.query=list.query;made.grid.setView(results())}
+  else made.grid.update()
  }
  // Le même classement que les totaux, avec le code d’origine au survol.
  const PATCH={pending:['En attente','PENDING'],installed:['Installé','OK'],error:['Erreur','ERROR'],discarded:['Écarté','CANCELED'],unknown:['Inconnu','UNKNOWN']};
@@ -327,9 +336,6 @@
  window.addEventListener('wxReads',()=>{if(rest.length)setTimeout(more)});
  $('fcListRead').onclick=()=>{if(!locked()&&LISTS[mode])fetchList(mode)};
  $('hostSearch').oninput=()=>{if(lists[mode]?.rows){lists[mode].query=$('hostSearch').value;drawList()}};
- // wxSource a branché ce bouton sur sa propre liste, vide désormais.
- const copyRows=$('hostCopy').cloneNode(true);$('hostCopy').replaceWith(copyRows);
- copyRows.onclick=()=>{if(!locked())send('Copy',{text:results().map(r=>[r.name,r.version,r.status,r.date,r.package,r.audit].filter(Boolean).join(' · ')).join('\r\n')})};
 
  // --- Annuaire : le seul objet ordinateur de ce poste, avec le compte choisi dans la ligne d’accès
  const query=id('fcRead',run('Lire Active Directory','rotate',readCard,'gradient')),info=id('fcMessage',el('p'));
@@ -478,7 +484,7 @@
   if(!e.detail.ready||page!=='Accueil')return;
   const list=Object.keys(lists).filter(k=>lists[k].rows),following=mode==='File'&&window.wxTracking.docked();
   if(!list.length&&!ad&&!following)return;
-  e.preventDefault();e.detail.reason=following?'Le suivi d’un poste est affiché.':mode==='Annuaire'&&ad?'Une fiche Active Directory est affichée.':'Des lectures de ce poste sont affichées.';
+  e.preventDefault();e.detail.reason=lists[mode]?.rows?'La liste d’un poste est affichée.':following?'Le suivi d’un poste est affiché.':mode==='Annuaire'&&ad?'Une fiche Active Directory est affichée.':'Des lectures de ce poste sont affichées.';
   e.detail.mark=[pc(),ad?.at,...list.map(k=>lists[k].at)].join(' ')
  });
  // La fenêtre de suivi emprunte la vue de l’onglet. Elle la rend en se fermant.
