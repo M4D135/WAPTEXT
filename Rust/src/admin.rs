@@ -610,7 +610,7 @@ impl Session {
             .transport
             .as_mut()
             .ok_or("Connectez-vous au serveur WAPT.")?;
-        let get = |uri: &str| client.raw(uri, None).map_err(|e| (e, client.closed));
+        let get = |uri: &str| client.raw(uri, None).map_err(|e| (e, client.closed()));
         let owner = (self.server.as_str(), self.user.as_str());
         direct::reread(owner, &self.hosts, &mut self.queries, get, stop, progress)
     }

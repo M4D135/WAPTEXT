@@ -87,7 +87,8 @@ exports.start=async(browser,options={})=>{
   async shot(name){if(process.env.WX_SCREENS)await page.screenshot({path:path.join(process.env.WX_SCREENS,name+'.png'),animations:'disabled'})},
   async end(){
    // Chaque demande porte un entier positif unique. Rust s’en sert pour répondre et arrêter.
-   const calls=await page.evaluate(()=>natif.calls),numbered=calls.filter(q=>!['SaveStyle','Decision','Stop'].includes(q.action));
+   // L’icône de la barre des tâches n’attend aucune réponse.
+   const calls=await page.evaluate(()=>natif.calls),numbered=calls.filter(q=>!['SaveStyle','Decision','Stop','Taskbar'].includes(q.action));
    assert(numbered.every(q=>Number.isInteger(q.rid)&&q.rid>0),'Demande sans numéro');
    assert.equal(new Set(numbered.map(q=>q.rid)).size,numbered.length,'Numéro réutilisé');
    assert.deepEqual(faults,[]);await context.close()

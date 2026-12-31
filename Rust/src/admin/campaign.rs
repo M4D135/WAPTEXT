@@ -37,6 +37,18 @@ pub(super) fn field<'a>(row: &'a Value, keys: &[&str]) -> Result<&'a str, String
     Ok(seen)
 }
 
+/// UUID du poste d’une ligne d’installation. WAPT 2.7 le nomme « host » quand la
+/// demande choisit ses colonnes. Un nom à sa place ne désigne aucun poste.
+pub(super) fn holder<'a>(row: &'a Value, keys: &[&str]) -> Result<&'a str, String> {
+    Ok(match field(row, keys)? {
+        "" => row["host"]
+            .as_str()
+            .filter(|id| deploy::valid_uuid(id))
+            .unwrap_or(""),
+        id => id,
+    })
+}
+
 fn basket(v: &Value) -> Result<Vec<String>, String> {
     let names = v["packages"]
         .as_array()
@@ -289,7 +301,7 @@ impl Campaign {
     fn observations(&self, hosts: &[Value], rows: &[Value]) -> Result<Vec<State>, String> {
         let mut by_id = HashMap::new();
         for row in rows {
-            let uid = field(row, &["host_id", "host_uuid"])?;
+            let uid = holder(row, &["host_id", "host_uuid"])?;
             if uid.is_empty() || field(row, &["package", "package_name"])? != self.name() {
                 return Err(BAD.into());
             }
@@ -483,6 +495,22 @@ mod tests {
         // Un agent de CI peut avoir démarré il y a moins de huit heures.
         c.expires = Instant::now();
         assert!(c.check(&request(), 9).is_err());
+    }
+
+    #[test]
+    fn les_colonnes_de_wapt_2_7_verifient_aussi_une_etape() {
+        let h = hosts();
+        let ligne = |i: usize, host: &Value| {
+            let mut row = proof(i, 0);
+            row.as_object_mut().unwrap().remove("host_id");
+            row["host"] = host.clone();
+            row
+        };
+        let mut c = create();
+        let vue = c.inspect_test(&h, &[ligne(0, &h[0]["uuid"])]).unwrap();
+        assert_eq!(vue["states"][0], "verified");
+        // Un nom à la place de l’UUID ne prouve rien : la relecture s’arrête.
+        assert!(create().inspect_test(&h, &[ligne(0, &h[0]["name"])]).is_err());
     }
 
     #[test]

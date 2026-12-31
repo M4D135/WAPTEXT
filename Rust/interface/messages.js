@@ -134,7 +134,8 @@
  function heard(response){
   const action=response?.action;
   if(typeof response?.ok!=='boolean'||['Confirmation','Progress','Stop','SaveStyle'].includes(action))return;
-  const key=asked.has(response.rid)?response.rid:action,request=asked.get(key);
+  // Une réponse sans numéro vaut pour la plus ancienne demande de la même action.
+  const key=response.rid??[...asked].find(([,r])=>r.action===action)?.[0],request=asked.get(key);
   if(!request)return;
   asked.delete(key);
   // Une lecture en tâche de fond peut finir pendant une écriture ou sa question. Elle n’en ferme aucune.

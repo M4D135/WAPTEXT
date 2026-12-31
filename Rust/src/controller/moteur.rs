@@ -306,6 +306,8 @@ pub(crate) struct Moteur<'a> {
     repere: (usize, bool),
     /// Demande qui a ouvert la confirmation affichée.
     confirmation: Option<u64>,
+    /// Une protection demandée pendant une lecture d’annuaire attend le retour de l’écran.
+    desarmer: bool,
     fermee: bool,
     patience: Duration,
     lancer: Lanceur,
@@ -329,6 +331,7 @@ impl<'a> Moteur<'a> {
             cours: vec![],
             generation: 0,
             confirmation: None,
+            desarmer: false,
             fermee: false,
             patience: PATIENCE,
             lancer: dans_un_fil,
@@ -576,6 +579,7 @@ impl<'a> Moteur<'a> {
     /// Opération exclusive, dans ce fil. Rend la main quand elle est finie.
     fn executer(&mut self, mut d: Demande) {
         let (rompt, decision) = (rupture(&d.v), d.action == "Decision");
+        self.desarmer |= self.console.prete && urgente(&d.action);
         // Une décision sans numéro répond à la demande qui a ouvert la question.
         let rid = d.rid.or(if decision { self.confirmation } else { None });
         if self.console.pending.is_some() && !decision && !urgente(&d.action) {
@@ -775,6 +779,9 @@ impl<'a> Moteur<'a> {
                 self.console.directory.clear_plans();
             }
             self.console.studio.directory = etat.unwrap_or_default();
+            if std::mem::take(&mut self.desarmer) {
+                self.console.studio.directory.cancel_plans();
+            }
         }
         c.noter(match &resultat {
             _ if arretee(&c.drapeau) => "stopped",
@@ -841,6 +848,7 @@ impl<'a> Moteur<'a> {
             self.arrets.liberer(c.rid);
         }
         self.console.prete = false;
+        self.desarmer = false;
         self.repere = self.console.session.repere();
     }
     /// Un refus 401 ou un profil modifié ferme la session en dehors de toute

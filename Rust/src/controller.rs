@@ -1258,7 +1258,7 @@ mod tests {
         p.challenge = Some("GROUPE".into());
         let decision = json!({"token":p.token,"approved":true,"challenge":"AUTRE"});
         let refusal = p.decide(&decision).unwrap_err();
-        assert!(refusal.starts_with("Valeur de confirmation incorrecte"));
+        assert!(refusal.1.starts_with("Valeur de confirmation incorrecte"));
         // Une déconnexion garde les lignes enregistrées, pas celles de la session.
         ask(&mut host, json!({"action":"ApiLogout"}));
         assert_eq!(rows(&mut host), [1, 1, 1]);

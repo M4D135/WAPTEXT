@@ -10,7 +10,7 @@ function bridge(){
  performance.now=()=>real()+ahead;window.wait=ms=>{ahead+=ms};
  window.ticks=[];window.setInterval=(run,ms,...rest)=>ms>=300000?ticks.push(run):every(run,ms,...rest);
  Object.assign(window,{bar:[],down:3,limit:3,held:null,hold:false,unexpected:''});
- window.deliver=data=>handlers.forEach(fn=>fn({data:structuredClone(data)}));
+ window.remit=data=>handlers.forEach(fn=>fn({data:structuredClone(data)}));
  const sample=()=>({server,user:'demo',revision:++revision,stamp:'01/06/2026 10:30',
   hosts:Array.from({length:12},(_,i)=>({name:'POSTE-'+i,fqdn:'poste-'+i+'.example.invalid',uuid:'00000000-0000-0000-0000-0000000000'+(10+i),
    site:i<6?'Nord':'Sud',reachable:down===null?'':i>=down,status:'OK',version:'2.6.2',contact:new Date().toISOString()})),
@@ -22,7 +22,7 @@ function bridge(){
   postMessage(v){
    const {action,op}=v;
    if(action==='Taskbar'){bar.push(structuredClone(v));if(window.refuse)throw Error('Icône absente');return}
-   const reply=(data={},ok=true,error='')=>deliver({action,data,ok,error});
+   const reply=(data={},ok=true,error='')=>remit({action,data,ok,error});
    const answer=data=>setTimeout(()=>reply(data),5);
    if(action==='Init')return answer({api:true,page:'Postes',accounts:[],active:'',style:{theme:'light'},connection:{server,windowsUser:'demo'}});
    if(action==='SaveStyle')return answer({style:v.style});
@@ -79,7 +79,7 @@ function bridge(){
   await begin(()=>{hold=true;wxSource.catalog(()=>{})});await wait(2500);await finish({error:'Délai dépassé.'},true);await free();
   assert.deepEqual(await bar(),[error('read')]);
   await begin(()=>{hold=true;wxSource.catalog(()=>{})});
-  await run(()=>{window.wait(2500);deliver({action:'Progress',data:{status:'Lecture de POSTE-1',canStop:true}});window.dispatchEvent(new Event('wxFeaturesChanged'))});
+  await run(()=>{window.wait(2500);remit({action:'Progress',data:{status:'Lecture de POSTE-1',canStop:true}});window.dispatchEvent(new Event('wxFeaturesChanged'))});
   assert.deepEqual(await bar(),[busy]);
   await page.click('#stop');await free();await run(()=>{hold=false});
   assert.deepEqual(await bar(),[none]);
@@ -90,7 +90,7 @@ function bridge(){
   const entry=(rid,progress=null,op='browse')=>({rid,action:'Studio',op,lane:'annuaire',page:'Annuaire',label:'POSTE-'+rid,since:0,progress,canStop:true});
   // La page retire la lecture de la liste en recevant sa réponse : même tour de boucle.
   const reply=(list,rid,ok)=>run(({list,...r})=>{
-   window.dispatchEvent(new CustomEvent('wxReads',{detail:list}));deliver({action:'Studio',data:{},...r})
+   window.dispatchEvent(new CustomEvent('wxReads',{detail:list}));remit({action:'Studio',data:{},...r})
   },{list,rid,ok,error:ok?'':'POSTE-1 injoignable'});
   await reads([entry(1)]);assert.deepEqual(await bar(),[]);
   await wait(2500);
@@ -107,7 +107,7 @@ function bridge(){
   assert.deepEqual(await bar(),[],'Lecture de service, jamais annoncée');
 
   // Envois. L’avancement part en pourcentage, sans le texte du suivi.
-  const step=(done,total=24)=>run(p=>deliver({action:'Progress',data:{status:'Vérification de POSTE-'+p.done,stats:'demo',canStop:true,...p}}),{done,total});
+  const step=(done,total=24)=>run(p=>remit({action:'Progress',data:{status:'Vérification de POSTE-'+p.done,stats:'demo',canStop:true,...p}}),{done,total});
   const send=()=>begin(()=>{hold=true;wxAdmin.call('DeployConfirm',{token:'essai',answer:'essai'},()=>{},()=>{})});
   await send();await step(0);await step(1);assert.deepEqual(await bar(),[]);
   await wait(2500);await step(6);await step(6);await step(24);
