@@ -92,9 +92,12 @@ function couvert(n){
  if(x<0||y<0||x>=innerWidth||y>=innerHeight)return null;
  const haut=document.elementFromPoint(x,y);
  if(!haut||n.contains(haut)||haut.contains(n)||n.closest('label')?.contains(haut)||[...n.labels||[]].some(l=>l.contains(haut)))return null;
- const panneau=haut.closest('#barPanel,#wxBulle,#wxThemeMenu,[role=menu],[popover],.pr-details,.pr-work[data-panel] .pr-pane,dialog');
+ // Une liste déroulante ouverte se pose aussi par-dessus le reste.
+ const volet=haut.closest('details[open]');let pose=false;
+ for(let p=haut;volet&&p!==volet;p=p.parentElement)pose=pose||/absolute|fixed/.test(getComputedStyle(p).position);
+ const panneau=[haut.closest('#barPanel,#wxBulle,#wxThemeMenu,[role=menu],[popover],.pr-details,.pr-work[data-panel] .pr-pane,dialog'),pose&&volet].find(p=>p&&!p.contains(n));
  const p=haut.closest('[id]');
- return {panneau:panneau&&!panneau.contains(n)?panneau.id?'#'+panneau.id:'.'+panneau.classList[0]:'',lieu:haut.tagName.toLowerCase()+(p?' de #'+p.id:'')}
+ return {panneau:panneau?panneau.id?'#'+panneau.id:panneau.tagName.toLowerCase()+(panneau.classList[0]?'.'+panneau.classList[0]:''):'',lieu:haut.tagName.toLowerCase()+(p?' de #'+p.id:'')}
 }
 
 // Dans la page. Tout ce qui ne devrait jamais se voir, après un geste.

@@ -62,6 +62,8 @@ const {tirage,internes,commandes,couvert,regarder}=require('./visiteur.js');
   const calque='position:fixed;inset:0;background:#fff';
   assert.deepEqual(await dessous('<p id="note" style="'+calque+'">Note</p>'),{panneau:'',lieu:'p de #note'});
   assert.equal((await dessous('<div id="barPanel" style="'+calque+'"><p>Messages</p></div>')).panneau,'#barPanel');
+  assert.equal((await dessous('<details open><summary>Colonnes</summary><div style="'+calque+'"><p>Site</p></div></details>')).panneau,'details');
+  assert.equal((await dessous('<div style="'+calque+'"><details open><summary>Aide</summary><p>Texte</p><p style="height:600px">Suite</p></details></div>')).panneau,'');
   assert.equal(await dessous('<p style="'+calque+';pointer-events:none">Voile</p>'),null);
   console.log('Règles du visiteur vérifiées, rejeu par graine, textes, cadre, noms, curseur et commandes recouvertes.')
  }finally{await browser.close()}
