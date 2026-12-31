@@ -217,9 +217,10 @@ window.addEventListener('load',async()=>{
         "(" + js_test("selection-ad") + ")(" + json.dumps(desk_data) + ");",
         """
  const op=key=>'#Annuaire [data-op="'+key+'"]';
- await waitFor(()=>get(op('adPick'))&&!wxBusy());
+ const line='#Annuaire .ad-results tbody input[type=checkbox]';
+ await waitFor(()=>get(line)&&!wxBusy());
  tag('options');expect(get(op('adReport'))&&get('#Annuaire .ad-report select').options.length===3);
- await click(op('adPick'));
+ await click(line);
  tag('state');expect(get(op('adPlanUnlock')));
  await click(op('deskSave'));
  tag('form');expect(document.querySelectorAll(op('deskItem')).length===2&&!get(op('accountUnlock')));
@@ -318,9 +319,10 @@ window.addEventListener('load',async()=>{
     await click('#Postes [data-uuid-filter='+name+']');expect(get('#machineCount').dataset.count===n);
   }
   tag('applications');wxSource.open({name:'PC-01'});await next();await click('#hostSoftware');
-  expect(document.querySelectorAll('#pkgRows strong').length===170&&!get('#pkgRows').textContent.includes('Sans nom'));
+  const lines=()=>get('#pkgRows table')?.getAttribute('aria-rowcount');
+  await waitFor(()=>lines()==='171');expect(!get('#pkgRows').textContent.includes('Sans nom'));
   get('#hostSearch').value='programme 169';get('#hostSearch').dispatchEvent(new Event('input'));
-  expect(document.querySelectorAll('#pkgRows strong').length===1&&get('#pkgRows').textContent.includes('2.169'));
+  await waitFor(()=>lines()==='2');expect(get('#pkgRows').textContent.includes('2.169'));
  """,
     )
 
