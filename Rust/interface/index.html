@@ -1330,9 +1330,9 @@ function notice(message='Prêt.',kind='info',action){
  message=message||'Prêt.';
  // Un résultat livré à une vue masquée dit d’où il vient et comment le retrouver.
  if(delivering?.away&&kind!=='busy'){
-  const {label,page:from,action:kind}=delivering;
+  const {label,page:from,action:asked}=delivering;
   message=label+' · '+(message==='Prêt.'?'Résultat prêt.':message);
-  if(action===undefined)action={label:'Ouvrir',run:()=>reopen({page:from,action:kind})}
+  if(action===undefined)action={label:'Ouvrir',run:()=>reopen({page:from,action:asked})}
  }
  // Sans barre d’état, une lecture en cours n’apparaît qu’ici.
  if(message==='Prêt.'&&reads.size&&window.wxBar?.shown?.()!==true){message=[...reads.values()].at(-1).label+' · Lecture en cours…';kind='busy'}
