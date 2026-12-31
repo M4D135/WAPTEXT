@@ -92,6 +92,10 @@ pub(crate) fn ordre(v: &Value) -> Value {
             let plus = v.get("champs").cloned().unwrap_or(json!({}));
             e.depot.push(parc::version(&texte("nom"), &texte("nom"), &texte("version"), plus));
         }
+        "retirer" => {
+            let (nom, version) = (texte("nom"), texte("version"));
+            e.depot.retain(|p| p["package"] != nom.as_str() || p["version"] != version.as_str());
+        }
         // Tâches des agents.
         "echec" => {
             let r = rang(e);

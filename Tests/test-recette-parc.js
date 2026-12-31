@@ -274,6 +274,47 @@ const scenarios={
   assert.deepEqual([await etat(1),await etat(2)],['OK','ERROR'])
  },
 
+ // Une version récente posée par erreur : la retirer du dépôt, désinstaller, puis réinstaller la version d’avant.
+ async retour(s){
+  const {page}=s,ask=page.locator('#dpAsk'),nomPaquet='demo-agenda';
+  await s.connexion();
+  const poser=async()=>{await s.cocher(1);await s.preparer('install',nomPaquet);await s.envoyer(1);await s.wapt('taches',{etape:'finir'});await s.apres(()=>page.locator('#sends-read').click());await s.calme()};
+  const etat=async()=>(await s.serveur(nom(1))).paquets.find(p=>p.nom===nomPaquet)?.version;
+  await poser();assert.equal(await etat(),'3.4-1');
+  await s.wapt('publier',{nom:nomPaquet,version:'3.6-1',champs:{architecture:'x64'}});
+  await poser();assert.equal(await etat(),'3.6-1');
+  await s.wapt('journal');
+  await s.vers('Depot');await s.apres(()=>page.locator('#dpCheck').click());await s.calme();
+  assert.match(await s.lire('#dpFilters'),/Tous · 9 Prêt · 9/);assert.match(await s.lire('#dpViews'),/Signataires · 1/);
+  await s.vue('parc-depot-controle');
+  // L’envoi vérifié mène à la fiche du paquet, sans rien envoyer.
+  await s.vers('deploiement');assert.match(await s.lire('#sends-card'),/Installation vérifiée · demo-agenda/);
+  await s.apres(()=>page.locator('#sends-card').getByRole('button',{name:'Revenir à la version d’avant…'}).click());await s.calme();
+  const ligne=page.locator('#dpBackPart tbody tr:not([aria-hidden])').first(),lire=()=>s.lire(ligne);
+  const preparer=async bouton=>{await ligne.locator('input').check();await s.apres(()=>page.locator(bouton).click());await ask.waitFor()};
+  const accepter=async()=>{await page.locator('#dpAskCount').fill('1');await s.apres(()=>page.locator('#dpAskGo').click());await s.calme()};
+  const relire=async()=>{await s.apres(()=>page.locator('#dpBackRead').click());await s.calme()};
+  assert.match(await lire(),/3\.4-1 3\.6-1/);
+  // Tant que la 3.6-1 est au dépôt, WAPT la remettrait : aucun pas n’est offert, avec sa cause.
+  assert.equal(await ligne.locator('input').isDisabled(),true);assert.match(await lire(),/La version 3\.6-1 est encore au dépôt/);
+  await s.wapt('retirer',{nom:nomPaquet,version:'3.6-1'});await relire();
+  await preparer('#dpBackRemove');
+  const question=await s.lire(ask);for(const mot of [nom(1),'3.6-1','3.4-1','Désinstallé'])assert(question.toLowerCase().includes(mot.toLowerCase()),mot);
+  await s.vue('parc-retour');
+  await ask.getByRole('button',{name:'Annuler'}).click();assert.deepEqual(await s.wapt('journal'),[]);
+  await preparer('#dpBackRemove');await accepter();
+  assert.deepEqual((await s.wapt('journal')).map(j=>[j.action,j.paquet,j.uuid]),[['trigger_remove_packages',nomPaquet,uuid(1)]]);
+  // Acceptée ne veut pas dire désinstallée.
+  await relire();assert.match(await lire(),/Toujours présent/);
+  await s.wapt('taches',{etape:'finir'});await relire();
+  assert.equal(await etat(),undefined);assert.match(await lire(),/Retiré et vérifié/);
+  await preparer('#dpBackInstall');await accepter();
+  await s.wapt('taches',{etape:'finir'});await relire();
+  assert.equal(await etat(),'3.4-1');assert.match(await lire(),/Version d’avant vérifiée/);
+  assert.deepEqual((await s.wapt('journal')).map(j=>[j.action,j.paquet]),[['trigger_install_packages',nomPaquet]]);
+  await s.vue('parc-retour-fini')
+ },
+
  async incertain(s){
   const {page}=s;
   await s.connexion();
@@ -401,11 +442,13 @@ const scenarios={
    assert.doesNotMatch(await depot.innerText(),/demo-archiveur\s+23\.1-1/);
    await s.wapt('demandes');
    await page.locator('#dpSearch').fill('demo-bureau');
+   await s.apres(()=>depot.getByRole('button',{name:'Fiche',exact:true}).click());await s.calme();
    await s.apres(()=>depot.getByRole('button',{name:'Installations'}).click());await s.calme();
    // Douze postes sur soixante, dont le quarantième, d’identité partagée, reste écarté.
    assert.equal(await page.locator('#q-rows tr').count(),11);
    const lues=(await s.wapt('demandes')).filter(d=>d.includes('hosts_for_package')).map(d=>d.split(' ')[0]);
-   assert.deepEqual(lues,version==='2.7.0'?['GET','POST']:['GET']);
+   // La fiche apprend la bonne méthode. La lecture suivante ne refait pas l’essai refusé.
+   assert.deepEqual(lues,version==='2.7.0'?['GET','POST','POST']:['GET','GET']);
    await page.locator('#apiOpen').click();await s.apres(()=>page.locator('#apiLogout').click())
   }
   await s.vue('parc-depot');

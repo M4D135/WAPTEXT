@@ -108,6 +108,13 @@ fn project(names: &[String], rows: &[Value]) -> Result<Vec<Value>, String> {
         };
         packages.push(json!({"name":name,"variants":variants,"reason":reason}));
     }
+    // Un paquet bloqué au dépôt ne s’installerait pas : la simulation le refuse et dit pourquoi.
+    for (package, judged) in packages.iter_mut().zip(crate::depot::Depot::read(rows)?.basket(names, None)) {
+        let mut reasons = judged["reasons"].as_array().into_iter().flatten();
+        if let Some(why) = reasons.find(|r| r["level"] == "blocked").filter(|_| package["reason"] == "") {
+            package["reason"] = why["text"].clone();
+        }
+    }
     Ok(packages)
 }
 
@@ -447,6 +454,22 @@ mod tests {
         Campaign::create(&request(), &hosts(), 9, "test".into(), || Ok(catalog())).unwrap()
     }
 
+    /// Un paquet dont une dépendance manque au dépôt arrête la simulation, avec sa cause.
+    #[test]
+    fn la_simulation_refuse_un_paquet_bloque() {
+        let read = |depends: &str| {
+            let rows = vec![
+                json!({"package":"outil-a","version":"2.1-1","architecture":"all","maturity":"PROD","depends":depends}),
+                json!({"package":"outil-b","version":"3.1-1","architecture":"all","maturity":"PROD"}),
+            ];
+            let list = project(&["outil-a".into(), "outil-b".into()], &rows).unwrap();
+            [0, 1].map(|i| string(&list[i]["reason"]).to_owned())
+        };
+        assert_eq!(read("outil-b"), ["", ""]);
+        let [refused, other] = read("outil-absent");
+        assert!(refused.contains("outil-absent"), "{refused}");
+        assert_eq!(other, "");
+    }
     #[test]
     fn preflight_rejects_unsafe_requests_before_read() {
         for names in [

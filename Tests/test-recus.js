@@ -102,7 +102,8 @@ function bridge(){
   assert(await note.isVisible());assert.match(await card().innerText(),/Relu le\s31\/12\/2026 08:01/);
   assert.equal(await page.locator('#footer').getAttribute('data-kind'),'warn','Pied de page vert avec un poste à vérifier');
   await page.evaluate(()=>window.leave=0);await page.click('#deploy-read');await idle(page);
-  assert(await card().isHidden());
+  // Plus rien à vérifier : la carte propose seulement la suite de l’installation vérifiée.
+  assert.match(await card().innerText(),/Envois vérifiés[\s\S]*Installation vérifiée · outil[\s\S]*Revenir à la version d’avant…/);assert.equal(await page.locator('#sends-read').count(),0);
   assert.match(await page.locator('#deploiement .note.success').innerText(),/Envois vérifiés/);
   assert.deepEqual((await asked(page)).slice(2),['Capabilities','Deploy','Deploy','SendsRead','SendsRead'],'Envoi ou reprise non demandé');
 
@@ -130,7 +131,8 @@ function bridge(){
   // Le numéro et la cible du bandeau accompagnent toute demande de la page.
   const {rid,target,...retrait}=await page.evaluate(()=>messages.at(-1));
   assert.deepEqual(retrait,{action:'Admin',op:'SendsPurgeConfirm',token:'retrait',answer:'Retirer 1 reçu sans résultat confirmé sur 1 poste ?'});
-  assert(await card().isHidden()&&await banner().isHidden());
+  // La suite d’une installation vérifiée reste affichée, sans rien à vérifier.
+  assert.equal(await page.locator('#sends-read').count(),0);assert(await banner().isHidden());
 
   // Profil illisible, place prise par un autre compte, déconnexion.
   await page.evaluate(()=>{window.engine=window.sends([],{unreadable:true});wxSource.hosts(()=>{},true)});await idle(page);

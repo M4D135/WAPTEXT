@@ -98,7 +98,7 @@ function hote(options){
   for(const [ecran,cible] of commandes){
    await s.aller(ecran);
    const n=s.page.locator(cible).first();
-   await n.evaluate(n=>{for(let p=n.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;else if(p.id==='hrsBody')p.hidden=false});
+   await n.evaluate(n=>{for(let p=n.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;else if(p.id==='hrsBody'||p.matches('.dp-step'))p.hidden=false});
    assert.equal(await n.getAttribute('aria-disabled'),'true',cible);assert.match(await n.getAttribute('title'),RAISON,cible);
    assert.equal(await n.evaluate(n=>getComputedStyle(n).cursor),'not-allowed',cible);
    await s.page.evaluate(()=>notice());await s.vider();

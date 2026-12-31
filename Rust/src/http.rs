@@ -345,6 +345,8 @@ fn allowed(path: &str, post: bool) -> bool {
             | "/api/v3/windows_updates"
             | "/api/v3/hosts_for_wua"
             | "/api/v3/audit_data"
+            | "/api/v3/packages_for_hosts"
+            | "/api/v3/trusted_signers_certificates"
     ) || posted(path).is_some()
 }
 /// Un texte codé dans un chemin par `queries::encoded`. Toute autre écriture est refusée.

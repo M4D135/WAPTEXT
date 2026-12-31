@@ -711,7 +711,6 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
  </div>
 
  <nav aria-label="Outils" id="nav"></nav>
- <button id="native" data-go="Depot" aria-label="Atelier de signature" title="Construction et signature WAPT"><i data-i="shield"></i><span>Signer un paquet</span></button>
 </aside>
 <header>
  <button class="quickSearch" id="finder" aria-label="Recherche rapide" title="Rechercher un poste ou un outil (Ctrl K)"><i data-i="scan"></i><span>Recherche rapide</span><kbd>Ctrl K</kbd></button>
@@ -918,14 +917,15 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
   <section class="page" id="Supervision" hidden></section>
   <section class="page" id="Parc" hidden>
    <div class="between" id="viewsBar">
-   <div class="segment"><button id="viewServer" aria-pressed="true"><i data-i="fleet"></i>Serveur WAPT</button><button id="viewWindows" aria-pressed="false"><i data-i="windows"></i>Bilan Windows</button></div>
+   <div class="segment"><button id="viewServer" aria-pressed="true"><i data-i="fleet"></i>Parc</button><button id="viewWindows" aria-pressed="false"><i data-i="windows"></i>Bilan Windows</button></div>
+   <button class="link" id="serverState" data-go="Serveur"><i data-i="network"></i><span>État du serveur</span></button>
    <label class="row small" id="autoLabel">Actualisation<select id="autoRefresh"><option value="0">Manuelle</option><option value="5">5 min</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">1 h</option></select></label>
    </div>
    <div id="dashboard" class="stack"></div>
    <div id="homeLinks" class="trio">
     <button class="card" data-go="Postes"><span class="icon-box"><i data-i="monitor"></i></span><h2>Postes</h2><p>Filtrer le parc par site, système ou état et préparer une sélection.</p></button>
     <button class="card" data-go="Requetes"><span class="icon-box"><i data-i="wave"></i></span><h2>Rapports</h2><p>Exécuter une requête et choisir les graphiques à afficher ici.</p></button>
-    <button class="card" data-go="Depot"><span class="icon-box"><i data-i="box"></i></span><h2>Dépôt privé</h2><p>Retrouver un paquet, suivre ses installations ou le signer.</p></button>
+    <button class="card" data-go="Depot"><span class="icon-box"><i data-i="box"></i></span><h2>Dépôt privé</h2><p>Retrouver un paquet, contrôler le dépôt ou préparer une archive.</p></button>
    </div>
    <div class="stack" id="desktopChecks" hidden>
    <div class="between"><div><h2>Interrogation Windows</h2><p>Bilan WMI en direct sur demande, avec quatre lectures simultanées au maximum. Pour les données déjà collectées, utilisez le serveur WAPT.</p></div><button id="fleetWapt" class="soft"><i data-i="fleet"></i>Reprendre tout le parc</button></div><div id="fleetNote" class="note warning" hidden></div>
@@ -1285,7 +1285,7 @@ const adChanges=new Set([...typedDirectoryActions,'accountEnable','accountUnlock
 // leur numéro et se terminent dans n’importe quel ordre. Rust décide de la voie. La
 // page tient la même liste pour savoir ce qui peut rester utilisable.
 const lanes={
- wapt:'hosts catalog package host inventory tracking tasks reports report equipment agentUsers server software updates notes wakeInfo extended warranties fleetRead fleetSoftware fleetUpdates fleetUpdate fleetAudit'.split(' '),
+ wapt:'hosts catalog package host inventory tracking tasks reports report equipment agentUsers server software updates notes wakeInfo extended warranties fleetRead fleetSoftware fleetUpdates fleetUpdate fleetAudit depot packageCard'.split(' '),
  poste:'Network Ping Fleet Service Cache Journaux Diagnostic LiveHardware DirectoryCard DirectoryAccount KeptFleet Services Sessions Trust Admins Policies Crashes LastStart SeriesStates SeriesSessions QuickCheck Protection Profiles PingBatch'.split(' '),
  annuaire:{
   actions:['RefreshAdMetrics'],confirmations:[...adChanges],
@@ -1310,7 +1310,7 @@ const readNames={
  Policies:'Stratégies appliquées',Crashes:'Événements du poste',LastStart:'Dernier démarrage',SeriesStates:'Services de la série',SeriesSessions:'Sessions de la série',
  KeptFleet:'Relevé gardé la veille',
  QuickCheck:'Contrôle rapide',Protection:'Protection',Profiles:'Profils Windows',PingBatch:'Test de connexion',wakeInfo:'Réveil par le réseau',extended:'Relevé étendu',
- fleetRead:'Relevés reçus du parc',fleetSoftware:'Logiciel dans le parc',fleetUpdates:'Correctifs connus de WAPT',fleetUpdate:'Correctif dans le parc',fleetAudit:'Valeurs d’audit'
+ fleetRead:'Relevés reçus du parc',fleetSoftware:'Logiciel dans le parc',fleetUpdates:'Correctifs connus de WAPT',fleetUpdate:'Correctif dans le parc',fleetAudit:'Valeurs d’audit',depot:'Dépôt WAPT complet',packageCard:'Fiche du paquet'
 };
 // Ces lectures portent sur plusieurs postes. Changer de poste ne les périme pas.
 const severalHosts=action=>['Fleet','PingBatch'].includes(action)||action.startsWith('Series');
@@ -3006,7 +3006,8 @@ function receive(event){
  // Rust ne connaît plus la question : délai passé, écran masqué ou lecture seule. Son refus ferme l’opération, sans effet.
  if(response.action==='Decision'&&!decision&&pending)response.action=pending;
  const action=response.action;
- if(['Inspect','AtelierCopy','AtelierSave'].includes(action))return;
+ // La Boîte à outils traite ses propres échanges. Le Dépôt privé demande la même lecture par ici.
+ if(['Inspect','AtelierCopy','AtelierSave'].includes(action)&&exclusive?.action!==action)return;
  if(action==='SaveStyle'){displayState.result(response);return}
  if(action==='LastView'){window.wxReprise?.result(response);return}
  // Le masquage n’attend pas son tour. Sa réponse peut croiser celle d’une commande.

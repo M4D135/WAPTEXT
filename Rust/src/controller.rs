@@ -154,6 +154,9 @@ fn switches(v: &Value) -> &'static [&'static str] {
         ("PingBatch", _) => &["Ping", "pingBatch"],
         ("PurgeCache", _) => &["Cache", "cachePurge"],
         ("Api", "warranties") | ("Warranties", _) => &["Garanties"],
+        ("Api", "packageCard") => &["Depot", "packageCard"],
+        ("Api", "depot") => &["Depot", "repoHealth"],
+        ("Admin", "Deploy") if !v["rollback"].is_null() => &["Depot", "packageCard", "rollback"],
         ("Api", "wakeInfo") => &["wakeInfo"],
         ("Api", "extended") => &["extended"],
         ("Api", "fleetRead") => &["Applications"],
@@ -837,6 +840,7 @@ impl<'a> Controller<'a> {
                 || matches!(string(&v["op"]), "probe" | "connect" | "kept" | "SetupTLS");
             let previous = self.session.revision;
             self.session.sends_off = self.off("sendReceipts");
+            self.session.back_off = self.off("rollback");
             let response = self
                 .session
                 .handle_with_metrics(v, self.root, gui, active, || {
@@ -1284,7 +1288,9 @@ impl<'a> Controller<'a> {
             }
             "ExportTable" => crate::desktop::export_table(v),
             #[cfg(windows)]
-            "BuildWapt" | "SignWapt" | "UploadWapt" | "Inspect" => crate::workshop::run(action),
+            "BuildWapt" | "SignWapt" | "UploadWapt" | "Inspect" => {
+                crate::workshop::run(action, &|name, version| self.session.published(name, version))
+            }
             #[cfg(windows)]
             "Paste" | "Copy" | "AtelierCopy" | "ImportList" | "ExportFleet" | "SaveList"
             | "AtelierSave" => crate::desktop::run(v, &self.fleet),
@@ -2375,6 +2381,9 @@ mod tests {
             (api("fleetUpdates"), "Applications", "fleetUpdate"),
             (api("fleetUpdate"), "Applications", "fleetUpdate"),
             (api("fleetAudit"), "Applications", "fleetAudit"),
+            (api("depot"), "Depot", "repoHealth"),
+            (api("packageCard"), "Depot", "packageCard"),
+            (json!({"action":"Admin","op":"Deploy","rollback":true}), "packageCard", "rollback"),
             (admin("wake"), "Toolbox", "wake"),
             (admin("wuaScan"), "Toolbox", "wuaScan"),
             (admin("removeHost"), "Toolbox", "removeHost"),

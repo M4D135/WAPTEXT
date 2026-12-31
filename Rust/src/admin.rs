@@ -62,6 +62,7 @@ mod opening_tests;
 #[cfg(any(windows, test))]
 mod perime;
 mod receipts;
+mod retour;
 mod task_signature;
 use crate::controller::Ecran;
 use campaign::Campaign;
@@ -141,6 +142,8 @@ fn ticket() -> Result<String, String> {
 const CONFIRM: Duration = Duration::from_secs(180);
 struct Pending {
     campaign: bool,
+    /// Retour à la version d’avant, préparé après relecture de chaque poste.
+    back: bool,
     plan: deploy::Plan,
     token: String,
     created: Instant,
@@ -192,6 +195,8 @@ pub struct Session {
     /// Reçus des envois directs coupés dans les réglages. Le contrôleur le
     /// réécrit avant chaque demande.
     pub(crate) sends_off: bool,
+    /// Retour à la version d’avant coupé : aucune version n’est gardée ni proposée.
+    pub(crate) back_off: bool,
     /// Écran gardé après une coupure, coupé dans les réglages.
     pub(crate) ecran_off: bool,
 }
@@ -428,6 +433,14 @@ impl Session {
             ));
         }
         let task = transport::task(&input, &self.server, &self.windows_user)?;
+        let mut task = task;
+        // La version d’avant vient du coffre. Illisible, la fiche reste utile sans elle.
+        if op == "packageCard" && !self.back_off {
+            match retour::known(&self.server, &self.user, string(&task["package"])) {
+                Ok(before) => task["before"] = before,
+                Err(e) => task["backIssue"] = json!(e),
+            }
+        }
         let agent_target = if op == "agentUsers" {
             match self.agent_target(&input) {
                 Ok(index) => Some(index),
@@ -598,6 +611,9 @@ impl Session {
             crate::queries::extended::finish(&self.hosts, &mut data)?;
             data["revision"] = json!(self.revision);
         }
+        if op == "packageCard" && task["backIssue"].is_string() {
+            data["backIssue"] = task["backIssue"].clone();
+        }
         if op == "wakeInfo" && actuel {
             self.fiche.woke(&data);
         }
@@ -732,6 +748,61 @@ impl Session {
         Ok(())
     }
 
+    /// La version de chaque poste avant une installation. Un échec n’empêche jamais l’envoi.
+    fn observe(&mut self, preview: &Value, stop: &dyn Fn() -> bool) {
+        if self.back_off || preview["op"] != "install" || stop() {
+            return;
+        }
+        let Some(client) = self.transport.as_ref() else { return };
+        let rows = self.queries.campaign_rows(Some(string(&preview["package"])), |uri| client.raw(uri, None));
+        retour::before(&self.server, &self.user, preview, rows);
+    }
+    /// Retour préparé poste par poste. Tout est relu, puis le plan ordinaire prend la suite.
+    fn go_back(&mut self, v: &Value, stop: &dyn Fn() -> bool) -> Result<Value, String> {
+        use crate::depot::Step;
+        self.pending = None;
+        let step = match string(&v["operation"]) {
+            "remove" => Step::Remove,
+            "install" => Step::Install,
+            _ => return Err("Un retour désinstalle ou réinstalle. Rien d’autre.".into()),
+        };
+        let uuids = retour::distinct(&v["uuids"])?;
+        let name = string(&v["package"]);
+        let plan = deploy::plan(&json!({"op":v["operation"],"package":name,"uuids":uuids}), &self.hosts)?;
+        if let Some(refusal) = self.check_sends(&plan.preview())? {
+            return Ok(refusal);
+        }
+        let before = retour::known(&self.server, &self.user, name)?;
+        let client = self.transport.as_ref().ok_or("Connectez-vous au serveur WAPT.")?;
+        let lines = self.queries.check_back(name, step, &uuids, &before, |uri| {
+            if stop() {
+                return Err("Lecture interrompue.".into());
+            }
+            client.raw(uri, None)
+        });
+        if stop() {
+            return Err("Lecture interrompue.".into());
+        }
+        let lines = lines?;
+        let mut p = self.preview(plan, false)?;
+        if let Some(pending) = self.pending.as_mut() {
+            pending.back = true;
+        }
+        let left = self.pending.as_ref().map_or(CONFIRM, |p| CONFIRM.saturating_sub(p.created.elapsed()));
+        crate::effects::rollback(&p, &lines)?.join(&mut p, left);
+        p["lines"] = json!(lines);
+        p["rollback"] = json!(true);
+        Ok(p)
+    }
+    /// Comparer une archive au dépôt de cette session. `None` : dépôt non lu.
+    pub(crate) fn published(&self, name: &str, version: &str) -> Option<Value> {
+        let client = self.transport.as_ref()?;
+        let rows = self.queries.clone().campaign_rows(None, |uri| client.raw(uri, None)).ok()?;
+        let check = crate::depot::Depot::read(&rows).ok()?.publish(name, version);
+        let text = format!("{} Dépôt comparé : {}.", crate::depot::compared(&check, name, version), self.server);
+        Some(json!({"state":check["state"],"text":text}))
+    }
+
     fn preview(&mut self, plan: deploy::Plan, campaign: bool) -> Result<Value, String> {
         let token = ticket()?;
         let mut p = plan.preview();
@@ -748,6 +819,7 @@ impl Session {
             .join(&mut p, CONFIRM.saturating_sub(created.elapsed()));
         self.pending = Some(Pending {
             campaign,
+            back: false,
             plan,
             token,
             created,
@@ -938,6 +1010,7 @@ impl Session {
                 wads::save_new(&native::pick("save")?, &group)
             }
             "CampaignPreview" | "CampaignRead" | "CampaignPrepare" => self.campaign(v, &stop),
+            "Deploy" if !v["rollback"].is_null() => self.go_back(v, &stop),
             "Deploy" => {
                 self.pending = None;
                 let plan = deploy::plan(
@@ -971,6 +1044,7 @@ impl Session {
             "DeployConfirm" => {
                 let campaign = self.pending.as_ref().is_some_and(|p| p.campaign);
                 let created = self.pending.as_ref().map(|p| p.created);
+                let back = self.pending.as_ref().is_some_and(|p| p.back);
                 let plan = Pending::take(&mut self.pending, v)?;
                 if campaign {
                     let checked = self.campaign(v, &stop)?;
@@ -985,11 +1059,18 @@ impl Session {
                 let config = profile::config()?;
                 if !campaign {
                     self.check_direct(&plan.preview())?;
+                    if back {
+                        // Sans cette trace, la relecture ne saurait pas dire l’issue du pas.
+                        retour::step(&self.server, &self.user, &plan.preview())?;
+                    } else {
+                        self.observe(&plan.preview(), &stop);
+                    }
                     return self.send_direct(plan, &exe, &config, stop, progress);
                 }
                 if let Some(refusal) = self.check_sends(&plan.preview())? {
                     return Err(string(&refusal["message"]).into());
                 }
+                self.observe(&plan.preview(), &stop);
                 let c = self.campaign.as_mut().ok_or("Campagne absente.")?;
                 let keys = c.keys(&self.hosts, &self.server, &self.user);
                 let stamp = receipts::reserve(&keys, c.states())?;
@@ -1039,6 +1120,8 @@ impl Session {
             "CampaignPreview" | "CampaignRead" | "CampaignPrepare" | "Deploy" | "DeployConfirm" => {
                 "deployment"
             }
+            "depot" => "catalog",
+            "packageCard" => "package",
             op @ ("hosts" | "package" | "server" | "catalog" | "host" | "inventory"
             | "equipment" | "updates" | "software" | "report" | "extended") => op,
             _ if v["action"] == "ApiLogout" => "logout",
@@ -1563,6 +1646,7 @@ mod tests {
     fn confirmation_used_once() {
         let id = "11111111-2222-4333-a111-123456789012";
         let make = || Pending {
+            back: false,
             campaign: false,
             plan: deploy::plan(
                 &json!({"op":"audit","uuids":[id]}),

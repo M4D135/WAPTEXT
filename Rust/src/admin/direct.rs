@@ -1119,7 +1119,7 @@ mod tests {
             Ok(json!({"http_status":200,"content":{"success":true,"result":rows}}))
         }, &|| false);
         let report = report.unwrap();
-        assert_eq!(asked, ["/api/v3/packages?limit=10000", "/api/v3/hosts_for_package?limit=10000&package=ancien",
+        assert_eq!(asked, ["/api/v3/packages?sections=base,wsus,group,restricted,selfservice,waptupgrade,config,profile,unit&limit=10000", "/api/v3/hosts_for_package?limit=10000&package=ancien",
             "/api/v3/hosts_for_package?limit=10000&package=outil", "/api/v1/hosts?limit=10000"]);
         assert_eq!(steps, ["Lecture 1 / 4", "Lecture 2 / 4", "Lecture 3 / 4", "Lecture 4 / 4"]);
         assert_eq!((&report["lifted"], &report["left"], &report["unread"]), (&json!(1), &json!(3), &json!(1)));

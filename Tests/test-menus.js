@@ -166,7 +166,7 @@ const vues=JSON.parse(read('vues.json')),arbre=JSON.parse(read('arbre-ad.json'))
    await aller('Depot');await t.click('#depotRefresh');
    await t.answer('catalog',{packages:[{name:'demo-outil',version:'4.2'},{name:'demo-autre',version:''}]});
    const paquet=page.locator('#depotContent [data-object]',{hasText:'demo-outil'});
-   assert.deepEqual(await open(paquet),['demo-outil Paquet · version 4.2',['Installations','Suivre cette version','Copier le nom','Copier le nom et la version','Préparer une installation…']]);
+   assert.deepEqual(await open(paquet),['demo-outil Paquet · version 4.2',['Fiche du paquet','Installations','Suivre cette version','Copier le nom','Copier le nom et la version','Préparer une installation…']]);
    await t.shot('Menu-paquet'+suffix);
    await pick('Installations');assert.equal(await t.on(),'Requetes');
    await t.answer('package',{server:'https://wapt.exemple.invalid',rows:[{name:'PC-LAB-0001',package:'demo-outil',version:'4.2',status:'OK',uuid:'00000000-0000-4000-8000-000000000001'},

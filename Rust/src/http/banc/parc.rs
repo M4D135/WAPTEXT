@@ -104,7 +104,7 @@ pub(crate) fn version(nom: &str, titre: &str, version: &str, plus: Value) -> Val
         "keywords":["démo"],"licence":"Libre","homepage":"","depends":"","conflicts":"",
         "impacted_process":"","audit_schedule":"","min_wapt_version":"2.0","installed_size":0,
         "min_os_version":"10.0","max_os_version":"","forced_install_on":null,"valid_from":null,
-        "valid_until":null,"changelog":"","signer":"Atelier fictif","signature_date":"2026-11-02T09:00:00",
+        "valid_until":null,"changelog":"","signer":"Atelier fictif","signer_fingerprint":"ab".repeat(32),"signature_date":"2026-11-02T09:00:00",
         "size":24_117_248,"repo":"wapt","repo_url":"https://wapt.wxdemo.local/wapt",
         "filename":format!("{nom}_{version}_all.wapt"),
         "package_uuid":format!("{nom}-{version}")

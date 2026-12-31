@@ -133,6 +133,17 @@ fn items(v: &Value) -> Option<Vec<String>> {
     let clean = |s: &&str| s.len() <= 512 && !s.chars().any(|c| c.is_control() || matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}'));
     list.iter().all(clean).then(|| list.into_iter().map(str::to_owned).collect())
 }
+/// Empreinte entière, sans séparateur ni casse.
+pub(crate) fn print(raw: &str) -> String {
+    raw.trim().replace([':', ' '], "").to_ascii_lowercase()
+}
+fn prod(e: &Entry) -> bool {
+    matches!(e.maturity.as_str(), "" | "PROD")
+}
+/// Dépendances écrites en texte ou en liste, réduites aux noms. `None` : illisibles.
+pub(crate) fn needs(v: &Value) -> Option<Vec<String>> {
+    items(v).map(|l| l.iter().map(|t| Term::read(t).name).collect())
+}
 impl Entry {
     fn read(row: &Value) -> Option<Self> {
         let one = |keys: &[&str]| keys.iter().find_map(|k| items(&row[*k]).filter(|l| !l.is_empty())).map(|l| l.join(","));
@@ -151,7 +162,7 @@ impl Entry {
             locale: kinds(["locale", "locale"]),
             maturity: one(&["maturity"]).unwrap_or_default().to_ascii_uppercase(),
             signer: one(&["signer"]).unwrap_or_default(),
-            fingerprint: one(&["signer_fingerprint"]).unwrap_or_default().to_ascii_lowercase(),
+            fingerprint: print(&one(&["signer_fingerprint"]).unwrap_or_default()),
             complete: depends.is_some() && conflicts.is_some(),
             depends: depends.unwrap_or_default(),
             conflicts: conflicts.unwrap_or_default(),
@@ -311,6 +322,166 @@ impl Depot {
         self.needed.get(key).into_iter().flatten().map(|&(i, rank)| (i, &self.entries[i].depends[rank])).collect()
     }
 
+    fn shown(&self, i: usize, judged: &[Reason], hosts: Option<u64>) -> Value {
+        let e = &self.entries[i];
+        json!({"version":e.version,"architecture":e.architecture.join(", "),"locale":e.locale.join(", "),"maturity":e.maturity,"signer":e.signer,
+            "fingerprint":e.fingerprint,"depends":e.depends.iter().map(|t|&t.text).collect::<Vec<_>>(),"conflicts":e.conflicts.iter().map(|t|&t.text).collect::<Vec<_>>(),
+            "level":worst(judged).code(),"reasons":told(judged),"hosts":hosts})
+    }
+    /// Versions de référence : la plus récente en production pour chaque architecture. Sans
+    /// version de production, la plus récente tout court.
+    fn goals(&self, list: &[usize]) -> Vec<Version> {
+        let only = list.iter().any(|&i| prod(&self.entries[i]));
+        let mut best: HashMap<&[String], Version> = HashMap::new();
+        for e in list.iter().map(|&i| &self.entries[i]).filter(|e| !only || prod(e)) {
+            if let Some(v) = e.parsed {
+                best.entry(&e.architecture).and_modify(|b| *b = v.max(*b)).or_insert(v);
+            }
+        }
+        let mut out: Vec<_> = best.into_values().collect();
+        out.sort_unstable();
+        out
+    }
+    /// Fiche d’un paquet. `rows` : `[{uuid,version,status}]` lu sur les postes. `before` : ce que
+    /// ce PC a vu avant ses propres envois. `whole` : la liste des postes est complète.
+    pub(crate) fn card(&self, name: &str, approved: Option<&HashSet<String>>, rows: &[Value], whole: bool) -> Value {
+        let key = name.to_ascii_lowercase();
+        let judged = self.judged(approved);
+        let list = self.names.get(&key).map(Vec::as_slice).unwrap_or_default();
+        let goals = self.goals(list);
+        let text = |v: &Value| v.as_str().unwrap_or("").trim().to_owned();
+        let (mut used, mut stray) = (HashMap::<String, u64>::new(), BTreeMap::<String, u64>::new());
+        let mut counts = BTreeMap::from([("current", 0u64), ("late", 0), ("error", 0), ("newer", 0), ("unknown", 0)]);
+        let told_rows: Vec<_> = rows.iter().map(|row| {
+            let version = text(&row["version"]);
+            let state = match standing(&text(&row["status"])) {
+                Standing::Error => "error",
+                Standing::Moving => "unknown",
+                Standing::Set => match (Version::read(&version), goals.last()) {
+                    (Some(v), Some(&top)) if v > top => "newer",
+                    (Some(v), Some(&top)) if v == top => "current",
+                    // Plus récente pour une architecture, dépassée pour une autre : on ne tranche pas.
+                    (Some(v), Some(_)) if goals.contains(&v) => "unknown",
+                    (Some(_), Some(_)) => "late",
+                    _ => "unknown",
+                },
+            };
+            *counts.entry(state).or_default() += 1;
+            let known = list.iter().any(|&i| self.entries[i].version.eq_ignore_ascii_case(&version));
+            *if known { used.entry(version.to_ascii_lowercase()).or_default() } else { stray.entry(version.clone()).or_default() } += 1;
+            json!({"uuid":row["uuid"],"name":row["name"],"version":version,"status":row["status"],"state":state})
+        }).collect();
+        let versions: Vec<_> = list.iter().map(|&i| {
+            // Une liste incomplète ne permet pas d’écrire zéro.
+            let seen = used.get(&self.entries[i].version.to_ascii_lowercase()).copied();
+            self.shown(i, &judged[i], if whole { Some(seen.unwrap_or(0)) } else { seen })
+        }).collect();
+        let dependents = self.dependents(&key);
+        let depends: Vec<_> = list.first().map(|&i| self.entries[i].depends.iter().map(|t| {
+            let (state, version) = match self.find(t, Some(i)) {
+                Find::Got(d) => ("ready", self.entries[d].version.as_str()),
+                Find::NoPackage => ("missing", ""),
+                Find::NoVersion(d) => ("older", self.entries[d].version.as_str()),
+                Find::Unsure => ("check", ""),
+            };
+            json!({"name":t.name,"needs":t.text,"state":state,"version":version})
+        }).collect()).unwrap_or_default();
+        let newest = list.iter().find(|&&i| prod(&self.entries[i])).or(list.first()).map(|&i| self.entries[i].version.as_str()).unwrap_or("");
+        let other = list.first().map(|&i| &self.entries[i]).filter(|e| e.version != newest && !prod(e));
+        let names = |l: &[(usize, &Term)]| l.iter().map(|(i, _)| self.entries[*i].name.as_str()).collect::<Vec<_>>().join(", ");
+        // Une borne haute casse dès qu’une version plus récente paraît.
+        let top = goals.last().copied();
+        let capped: Vec<_> = dependents.iter().filter(|(_, t)| matches!(t.test, Test::Against("<" | "<=" | "=" | "==", v) if top.is_some_and(|top| v >= top && (t.test != Test::Against("<", v) || v > top)))).copied().collect();
+        let (late, held) = (counts["late"], rows.len() as u64);
+        let mut update = vec![];
+        if !newest.is_empty() {
+            update.push(if late > 0 { format!("{} en retard {} la version {newest} à la prochaine mise à niveau.", hosts(late), if late < 2 { "recevrait" } else { "recevraient" }) }
+                else if whole { "Aucun poste en retard sur la version de référence.".into() } else { "Nombre de postes en retard inconnu : la liste des postes est incomplète.".into() });
+            update.push(if capped.is_empty() { "Aucune dépendance déclarée ne limite une version plus récente.".into() }
+                else { format!("Une version plus récente que {newest} peut sortir des limites de : {}.", capped.iter().map(|(i, t)| format!("{} ({})", self.entries[*i].name, t.text)).collect::<Vec<_>>().join(", ")) });
+        }
+        let mut removal = vec![];
+        if dependents.is_empty() {
+            removal.push("Aucun paquet du dépôt ne déclare en dépendre.".into());
+        } else {
+            removal.push(format!("Retiré du dépôt, il bloquerait : {}.", names(&dependents)));
+            removal.push("Désinstallé d’un poste, il entraîne les paquets installés qui en dépendent : l’agent WAPT les retire aussi.".into());
+        }
+        if held > 0 {
+            removal.push(format!("Retiré du dépôt, il resterait sur {} sans pouvoir y être réinstallé.", hosts(held)));
+        }
+        json!({"name":list.first().map_or(name, |&i| self.entries[i].name.as_str()),"known":!list.is_empty(),"newest":newest,
+            "other":other.map(|e| json!({"version":e.version,"maturity":e.maturity})),"versions":versions,"whole":whole,"rows":told_rows,"counts":counts,
+            "stray":stray.into_iter().map(|(v, n)| json!({"version":v,"hosts":n})).collect::<Vec<_>>(),"depends":depends,
+            "dependents":dependents.iter().map(|(i, t)| json!({"name":self.entries[*i].name,"needs":t.text})).collect::<Vec<_>>(),
+            "level":list.first().map(|&i| worst(&judged[i]).code()),"update":update,"removal":removal})
+    }
+
+    /// Le pas qui ramène un poste à la version vue avant l’envoi, ou la raison de ne rien proposer.
+    /// `before` : `None` si rien n’a été vu, vide si le paquet était absent.
+    pub(crate) fn back(&self, name: &str, before: Option<&str>, now: &Now) -> (Step, String) {
+        let refuse = |why: String| (Step::Refused, why);
+        let Some(before) = before else { return refuse("La version d’avant l’envoi n’a pas été vue.".into()) };
+        let current = match now {
+            Now::Unknown(why) => return refuse((*why).into()),
+            Now::Absent => None,
+            Now::At(v) => Some(*v),
+        };
+        if before.is_empty() {
+            return match current {
+                None => (Step::Nothing, "Absent, comme avant l’envoi.".into()),
+                Some(_) => (Step::Remove, "Le paquet était absent avant l’envoi.".into()),
+            };
+        }
+        if current.is_some_and(|v| v.eq_ignore_ascii_case(before)) {
+            return (Step::Nothing, "La version d’avant est en place.".into());
+        }
+        let Some(old) = Version::read(before) else { return refuse(format!("Version d’avant non comparable : {before}.")) };
+        if let Some(v) = current {
+            match Version::read(v) {
+                None => return refuse(format!("Version actuelle non comparable : {v}.")),
+                Some(v) if v < old => return refuse(format!("La version d’avant, {before}, est plus récente que l’actuelle.")),
+                _ => (),
+            }
+        }
+        let list = self.names.get(&name.to_ascii_lowercase()).map(Vec::as_slice).unwrap_or_default();
+        let same: Vec<_> = list.iter().copied().filter(|&i| self.entries[i].parsed == Some(old)).collect();
+        if same.is_empty() {
+            return refuse(format!("La version {before} n’est plus au dépôt."));
+        }
+        // L’agent prend toujours la plus récente : tant qu’elle est au dépôt, le retour ne tient pas.
+        let (above, beside) = self.above(list, &same, old);
+        if let Some(i) = above {
+            return refuse(format!("La version {} est encore au dépôt. WAPT installe toujours la plus récente : retirez-la du dépôt, puis relisez cette fiche.", self.entries[i].version));
+        }
+        if let Some(why) = same.iter().flat_map(|&i| self.own(i, None)).find(|r| r.level == Level::Blocked) {
+            return refuse(format!("La version {before} ne pourrait pas s’installer. {}", why.text));
+        }
+        let note = beside.map_or(String::new(), |i| {
+            let e = &self.entries[i];
+            format!(" La version {}, de maturité {}, est aussi au dépôt : un poste réglé pour cette maturité la recevrait.", e.version, e.maturity)
+        });
+        match current {
+            Some(_) => (Step::Remove, format!("Désinstaller, puis réinstaller la version {before}.{note}")),
+            None => (Step::Install, format!("Réinstaller la version {before}, la plus récente au dépôt.{note}")),
+        }
+    }
+    /// Une version plus récente que tout poste recevrait, puis une autre réservée à certaines maturités.
+    /// La maturité de la version d’avant était acceptée par le poste : elle compte comme la production.
+    fn above(&self, list: &[usize], same: &[usize], old: Version) -> (Option<usize>, Option<usize>) {
+        let newer: Vec<_> = list.iter().copied()
+            .filter(|&i| self.entries[i].parsed.is_none_or(|v| v > old) && same.iter().any(|&s| self.entries[s].fits(&self.entries[i])))
+            .collect();
+        let taken = |i: &usize| prod(&self.entries[*i]) || same.iter().any(|&s| self.entries[s].maturity.eq_ignore_ascii_case(&self.entries[*i].maturity));
+        (newer.iter().copied().find(taken), newer.iter().copied().find(|i| !taken(i)))
+    }
+    /// Ce que demande cette version d’un paquet, d’après le dépôt. `None` : il ne la connaît pas.
+    pub(crate) fn demands(&self, name: &str, version: &str) -> Option<Vec<String>> {
+        let list = self.names.get(&name.to_ascii_lowercase())?;
+        let e = list.iter().map(|&i| &self.entries[i]).find(|e| e.version.eq_ignore_ascii_case(version))?;
+        e.complete.then(|| e.depends.iter().map(|t| t.name.clone()).collect())
+    }
+
     /// Vue du dépôt. `installed` : `[{name,version,hosts}]` relevé sur les postes, s’il a été lu.
     pub(crate) fn health(&self, approved: Option<&HashSet<String>>, installed: Option<&[Value]>) -> Value {
         let judged = self.judged(approved);
@@ -319,17 +490,19 @@ impl Depot {
             *m.entry((text(&r["name"]), text(&r["version"]))).or_default() += r["hosts"].as_u64().unwrap_or(0);
             m
         });
+        // Un signataire se reconnaît à son empreinte. Sans elle, son nom ne prouve rien.
+        let mut signers: BTreeMap<(&str, &str), HashSet<&str>> = BTreeMap::new();
+        for e in self.entries.iter().filter(|e| !e.signer.is_empty() || !e.fingerprint.is_empty()) {
+            signers.entry((&e.signer, &e.fingerprint)).or_default().insert(&e.key);
+        }
         let mut counts = [0usize; 3];
         let mut packages = BTreeMap::new();
         for (key, list) in &self.names {
             let level = worst(&judged[list[0]]);
             counts[level as usize] += 1;
             let versions: Vec<_> = list.iter().map(|&i| {
-                let e = &self.entries[i];
-                let hosts = installed.map(|_| used.get(&(key.clone(), e.version.to_ascii_lowercase())).copied().unwrap_or(0));
-                json!({"version":e.version,"architecture":e.architecture.join(", "),"locale":e.locale.join(", "),"maturity":e.maturity,"signer":e.signer,
-                    "depends":e.depends.iter().map(|t|&t.text).collect::<Vec<_>>(),"conflicts":e.conflicts.iter().map(|t|&t.text).collect::<Vec<_>>(),
-                    "level":worst(&judged[i]).code(),"reasons":told(&judged[i]),"hosts":hosts})
+                let hosts = installed.map(|_| used.get(&(key.clone(), self.entries[i].version.to_ascii_lowercase())).copied().unwrap_or(0));
+                self.shown(i, &judged[i], hosts)
             }).collect();
             packages.insert(key, json!({"name":self.entries[list[0]].name,"level":level.code(),"versions":versions,
                 "dependents":self.dependents(key).iter().map(|(i, t)|json!({"name":self.entries[*i].name,"needs":t.text})).collect::<Vec<_>>()}));
@@ -340,6 +513,8 @@ impl Depot {
             *gone.entry(name).or_default() += hosts;
         }
         json!({"packages":packages.into_values().collect::<Vec<_>>(),"counts":{"ready":counts[0],"check":counts[1],"blocked":counts[2]},"allVersions":self.all_versions,
+            "signers":signers.into_iter().map(|((name, print), packages)|json!({"signer":name,"fingerprint":print,"packages":packages.len(),
+                "approved":approved.filter(|_|!print.is_empty()).map(|a|a.contains(print))})).collect::<Vec<_>>(),
             "gone":gone.into_iter().map(|(name, hosts)|json!({"name":name,"hosts":hosts})).collect::<Vec<_>>()})
     }
 
@@ -392,6 +567,59 @@ impl Depot {
         };
         json!({"state":state,"published":published.version,"broken":broken})
     }
+}
+
+fn hosts(n: u64) -> String {
+    format!("{} poste{}", crate::queries::grouped(n as usize), if n < 2 { "" } else { "s" })
+}
+#[derive(PartialEq)]
+pub(crate) enum Standing {
+    Set,
+    Error,
+    /// En cours, en attente, ou état absent : la version affichée ne prouve rien.
+    Moving,
+}
+pub(crate) fn standing(status: &str) -> Standing {
+    match status.trim().to_ascii_uppercase().as_str() {
+        "OK" | "WARNING" => Standing::Set,
+        "ERROR" => Standing::Error,
+        _ => Standing::Moving,
+    }
+}
+/// Ce que WAPT dit du paquet sur un poste.
+pub(crate) enum Now<'a> {
+    Unknown(&'static str),
+    Absent,
+    At(&'a str),
+}
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) enum Step {
+    Nothing,
+    Remove,
+    Install,
+    Refused,
+}
+impl Step {
+    pub(crate) fn code(self) -> &'static str {
+        ["none", "remove", "install", "refused"][self as usize]
+    }
+}
+/// Phrase de comparaison avant publication, pour la fenêtre Windows et pour l’atelier.
+pub(crate) fn compared(check: &Value, name: &str, version: &str) -> String {
+    let published = check["published"].as_str().unwrap_or("");
+    let broken = check["broken"].as_array().map(Vec::as_slice).unwrap_or_default();
+    let mut text = match check["state"].as_str().unwrap_or("") {
+        "first" => format!("{name} n’est pas encore au dépôt. Version de l’archive : {version}."),
+        "newer" => format!("Version supérieure : {version} dans l’archive, {published} au dépôt."),
+        "same" => format!("Version égale : {version} est déjà au dépôt. Augmentez le numéro si le contenu a changé."),
+        "older" => format!("Version inférieure : {version} dans l’archive, {published} au dépôt. Les postes garderont {published}."),
+        _ => format!("Versions non comparables : {version} dans l’archive, {published} au dépôt."),
+    };
+    if !broken.is_empty() {
+        let list = broken.iter().map(|b| format!("{} ({})", b["name"].as_str().unwrap_or(""), b["needs"].as_str().unwrap_or(""))).collect::<Vec<_>>();
+        text += &format!(" Elle sort des limites de : {}.", list.join(", "));
+    }
+    text
 }
 
 #[cfg(test)]
@@ -550,5 +778,105 @@ mod tests {
         let rows: Vec<_> = (0..3000).map(|i| pack(&format!("p{i}"), "1.0-1", &if i % 10 == 0 { String::new() } else { format!("p{}", i - 1) })).collect();
         let health = Depot::read(&rows).unwrap().health(None, None);
         assert_eq!(health["counts"], json!({"ready":3000,"check":0,"blocked":0}));
+    }
+
+    fn row(n: usize, version: &str, status: &str) -> Value {
+        json!({"uuid":format!("00000000-0000-4000-8000-{n:012}"),"name":format!("P{n}"),"version":version,"status":status})
+    }
+    #[test]
+    fn la_fiche_compte_les_postes_par_etat_et_par_version() {
+        let rows = [pack("outil", "1.0", ""), pack("outil", "2.0", "socle(>=1)"), with(pack("outil", "3.0", ""), "maturity", json!("DEV")),
+            pack("socle", "1.0", ""), pack("suite", "1.0", "outil(<=2.0)"), pack("autre", "1.0", "outil")];
+        let depot = Depot::read(&rows).unwrap();
+        let held = [row(1, "2.0", "OK"), row(2, "1.0", "WARNING"), row(3, "1.0", "ERROR"), row(4, "3.0", "OK"), row(5, "", "OK"), row(6, "2.0", "RUNNING"), row(7, "0.9", "OK")];
+        let c = depot.card("OUTIL", None, &held, true);
+        assert_eq!(c["counts"], json!({"current":1,"late":2,"error":1,"newer":1,"unknown":2}));
+        assert_eq!(c["newest"], "2.0");
+        assert_eq!(c["other"], json!({"version":"3.0","maturity":"DEV"}));
+        let per: Vec<_> = c["versions"].as_array().unwrap().iter().map(|v| (v["version"].as_str().unwrap(), v["hosts"].as_u64().unwrap())).collect();
+        assert_eq!(per, [("3.0", 1), ("2.0", 2), ("1.0", 2)]);
+        // Une version absente n’est pas zéro : elle reste à part, comme celle qui a quitté le dépôt.
+        assert_eq!(c["stray"], json!([{"version":"","hosts":1},{"version":"0.9","hosts":1}]));
+        assert_eq!(c["dependents"].as_array().unwrap().len(), 2);
+        let text = c.to_string();
+        assert!(text.contains("2 postes en retard recevraient la version 2.0") && text.contains("limites de : suite (outil(<=2.0))"), "{text}");
+        assert!(text.contains("il bloquerait : autre, suite") && text.contains("resterait sur 7 postes"), "{text}");
+        // Une liste incomplète n’écrit aucun zéro.
+        let c = depot.card("outil", None, &held[..1], false);
+        assert_eq!(c["versions"][2]["hosts"], Value::Null);
+        assert!(c["update"][0].as_str().unwrap().contains("inconnu"));
+        let c = depot.card("inconnu", None, &[], true);
+        assert_eq!((&c["known"], &c["level"]), (&json!(false), &Value::Null));
+    }
+    #[test]
+    fn deux_architectures_ne_font_pas_un_faux_retard() {
+        let old = with(pack("outil", "2.0", ""), "architecture", json!("x86"));
+        let new = with(pack("outil", "3.0", ""), "architecture", json!("x64"));
+        let c = Depot::read(&[old, new]).unwrap().card("outil", None, &[row(1, "2.0", "OK"), row(2, "3.0", "OK"), row(3, "1.0", "OK")], true);
+        assert_eq!(c["counts"], json!({"current":1,"late":1,"error":0,"newer":0,"unknown":1}));
+    }
+    #[test]
+    fn la_fiche_compte_deux_mille_huit_cent_quarante_quatre_postes() {
+        let repo = Depot::read(&["1.0", "2.0", "3.0"].map(|v| pack("outil", v, ""))).unwrap();
+        let rows: Vec<_> = (0..2844).map(|i| match i {
+            0..1500 => row(i, "3.0", "OK"),
+            1500..2500 => row(i, "2.0", "OK"),
+            2500..2780 => row(i, "1.0", "OK"),
+            _ => row(i, "1.0", "ERROR"),
+        }).collect();
+        let c = repo.card("outil", None, &rows, true);
+        assert_eq!(c["counts"], json!({"current":1500,"late":1280,"error":64,"newer":0,"unknown":0}));
+        assert_eq!([0, 1, 2].map(|i| c["versions"][i]["hosts"].clone()), [json!(1500), json!(1000), json!(344)]);
+        // Une version sans poste dans une liste incomplète reste inconnue.
+        assert!(repo.card("outil", None, &[], false)["versions"][0]["hosts"].is_null());
+    }
+    #[test]
+    fn le_retour_n_est_propose_que_s_il_tient() {
+        let one = Depot::read(&[pack("outil", "1.0", "")]).unwrap();
+        let two = Depot::read(&[pack("outil", "1.0", ""), pack("outil", "2.0", "")]).unwrap();
+        let step = |d: &Depot, before, now| d.back("outil", before, &now).0;
+        assert_eq!(step(&one, Some("1.0"), Now::At("2.0")), Step::Remove);
+        assert_eq!(step(&one, Some("1.0"), Now::Absent), Step::Install);
+        assert_eq!(step(&one, Some("1.0"), Now::At("1.0")), Step::Nothing);
+        assert_eq!(step(&one, Some(""), Now::At("1.0")), Step::Remove);
+        assert_eq!(step(&one, Some(""), Now::Absent), Step::Nothing);
+        for (before, now, why) in [(None, Now::At("2.0"), "pas été vue"), (Some("1.0"), Now::Unknown("Motif."), "Motif."), (Some("0.5"), Now::At("2.0"), "plus au dépôt"),
+            (Some("1.0"), Now::At("0.9"), "plus récente que l’actuelle"), (Some("a"), Now::At("2.0"), "non comparable"), (Some("1.0"), Now::At("?"), "non comparable")] {
+            let (step, text) = one.back("outil", before, &now);
+            assert!(step == Step::Refused && text.contains(why), "{text}");
+        }
+        // Tant que la version récente est au dépôt, WAPT la remettrait.
+        let (step, text) = two.back("outil", Some("1.0"), &Now::At("2.0"));
+        assert!(step == Step::Refused && text.contains("2.0 est encore au dépôt"), "{text}");
+        // Une préproduction plus récente se dit sans bloquer, sauf si la version d’avant avait cette maturité.
+        let mixed = |old: &str| {
+            let rows = [with(pack("outil", "1.0", ""), "maturity", json!(old)), with(pack("outil", "2.0", ""), "maturity", json!("PREPROD"))];
+            Depot::read(&rows).unwrap().back("outil", Some("1.0"), &Now::Absent)
+        };
+        let (step, text) = mixed("PROD");
+        assert!(step == Step::Install && text.contains("2.0, de maturité PREPROD, est aussi au dépôt"), "{text}");
+        assert_eq!(mixed("PREPROD").0, Step::Refused);
+        let broken = Depot::read(&[pack("outil", "1.0", "absent")]).unwrap();
+        assert!(broken.back("outil", Some("1.0"), &Now::Absent).1.contains("ne pourrait pas s’installer"));
+    }
+    #[test]
+    fn signataires_compares_par_empreinte_entiere() {
+        let print = "AB".repeat(32);
+        let signed = |n: &str, p: &str| with(with(pack(n, "1.0", ""), "signer", json!("Atelier")), "signer_fingerprint", json!(p));
+        let depot = Depot::read(&[signed("a", &print), signed("b", &"cd".repeat(32)), signed("c", "")]).unwrap();
+        let approved = HashSet::from([super::print(&print)]);
+        let list = depot.health(Some(&approved), None)["signers"].clone();
+        assert_eq!(list.as_array().unwrap().iter().map(|s| s["approved"].clone()).collect::<Vec<_>>(), [Value::Null, json!(true), json!(false)]);
+        // Liste non lue : aucun jugement.
+        assert!(depot.health(None, None)["signers"].as_array().unwrap().iter().all(|s| s["approved"].is_null()));
+    }
+    #[test]
+    fn la_comparaison_avant_publication_se_lit_en_une_phrase() {
+        let depot = Depot::read(&[pack("outil", "1.5", ""), pack("suite", "1.0", "outil(<2)")]).unwrap();
+        for (version, word) in [("2.0", "supérieure"), ("1.5", "égale"), ("1.0", "inférieure"), ("x", "non comparables")] {
+            assert!(compared(&depot.publish("outil", version), "outil", version).contains(word));
+        }
+        assert!(compared(&depot.publish("outil", "2.0"), "outil", "2.0").contains("limites de : suite"));
+        assert!(compared(&depot.publish("neuf", "1.0"), "neuf", "1.0").contains("pas encore au dépôt"));
     }
 }

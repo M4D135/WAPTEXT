@@ -5,9 +5,9 @@
  const format=n=>Number(n).toLocaleString('fr-FR');
  const css=el('style','',[
  '#pinGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(445px,100%),1fr));gap:13px}',
- '#pinGrid h3,.dp-list strong{overflow-wrap:anywhere}',
+ '#pinGrid h3{overflow-wrap:anywhere}',
  '#pinGrid .card{padding:14px;gap:12px}',
- '#pinGrid .actions button,.dp-list button{font-size:12px;padding:5px 8px;min-height:31px}',
+ '#pinGrid .actions button{font-size:12px;padding:5px 8px;min-height:31px}',
  '#pinGrid .wx-graph{padding:10px}',
  '#pins{gap:10px}',
  '#pins h2{font-size:16px}',
@@ -16,11 +16,6 @@
  '#repSelect{max-width:100%;font-size:13px}',
  '#repLookup{gap:5px;flex:1;min-width:190px}',
  '#repLookup span{display:block;color:var(--secondary);font-size:10px;font-weight:650;letter-spacing:.55px;text-transform:uppercase;margin-bottom:5px}',
- '.dp-list{gap:0;max-height:53vh;overflow:auto;scrollbar-width:thin}',
- '.dp-list>div{border-bottom:1px solid #e1e9f4;padding:9px 3px;gap:8px;font-size:13px}',
- '.dp-list .tag{font-variant-numeric:tabular-nums}',
- '.dp-list strong{min-width:min(200px,100%);flex:1}',
- '.dp-head{gap:11px}',
  '#dpSearch{max-width:400px}',
  '@media(max-width:670px){#repLookup{min-width:100%}#pins .card:only-child .wc-wheel{grid-template-columns:1fr}}'
  ].join('\n'));
@@ -580,58 +575,11 @@
   if(waiting.delete(id))checked.add(id);
   draw()
  });
- const root=$('depotContent'),search=el('input'),list=box('stack dp-list'),summary=el('small'),pager=box('actions');
- let pkgs=[],pg=1,loaded=false;
- search.id='dpSearch';search.type='search';search.placeholder='Rechercher un paquet ou une version…';search.setAttribute('aria-label','Rechercher un paquet');
- const load=btn('Charger le dépôt','rotate','',()=>window.wxSource.catalog(data=>{
-   loaded=true;pkgs=data.packages||[];pg=1;load.lastElementChild.textContent='Actualiser';
-   pkgs.sort((a,b)=>a.name.localeCompare(b.name,'fr',{numeric:true})||b.version.localeCompare(a.version,'fr',{numeric:true}));render()
- }));
- load.id='depotRefresh';
- function tab(t){show('Toolbox');$('at-'+t+'-tab').click()}
- function follow(p){
-  tab('suivi');
-  for(const [id,value] of [['package',p.name],['version',p.version]]){
-    const n=$('at-wapt-'+id);n.value=value;n.dispatchEvent(new Event('input'))
-  }
- }
- // Les deux suites d’un paquet du dépôt, reprises par le clic droit.
- window.wxDepot=Object.freeze({launch,follow});
- function render(){
-  const q=search.value.toLowerCase().trim();
-  const rows=pkgs.filter(p=>(p.name+' '+p.version).toLowerCase().includes(q));
-  summary.textContent=loaded?format(new Set(rows.map(r=>r.name)).size)+' paquets · '+format(rows.length)+' versions':'Catalogue à charger avec votre compte WAPT';
-  list.replaceChildren();pager.replaceChildren();
-  if(loaded&&!rows.length)list.append(el('p','','Aucun paquet pour cette recherche.'));
-  list.hidden=!loaded;
-  for(const p of rows.slice(40*(pg-1),40*pg)){
-   const row=box('between',el('strong','',p.name),el('span','tag blue',p.version||'Sans version'),
-    btn('Installations','list','outline',()=>launch('package',p.name,true)),btn('Suivre cette version','wave','link',()=>follow(p)));
-   row.dataset.object=JSON.stringify({on:'package',name:p.name,version:p.version});list.append(row)
-  }
-  const last=Math.ceil(rows.length/40);pager.hidden=last<2;
-  for(const [n,t] of [[-1,'Précédent'],[1,'Suivant']]){
-   const b=btn(t,'','outline',()=>{pg+=n;render();list.scrollTop=0});
-   b.disabled=n===1?pg>=last:pg<=1;
-   if(n===1)pager.append(el('small','','Page '+pg+' sur '+last));
-   pager.append(b)
-  }
- }
- search.oninput=()=>{pg=1;render()};
- const author=box('card',box('between',box('title-row',box('icon-box',icon('shield')),el('h2','','Atelier de paquets')),el('span','tag blue','wapt-get')),
-  el('p','','Sélectionnez une source ou une archive locale de confiance. WAPT demandera les secrets nécessaires dans sa fenêtre de commande. Vérifiez le résultat dans cette fenêtre.'),
-  box('actions',btn('Inspecter','scan','outline',()=>tab('paquet')),btn('Construire et signer','box','gradient',()=>send('BuildWapt')),
-  btn('Signer une archive','shield','outline',()=>send('SignWapt')),btn('Publier une archive…','upload','outline',()=>send('UploadWapt'))),
-  el('small','','Pour une publication, vérifiez l’URL du dépôt dans la confirmation Windows. La configuration de publication peut différer du serveur consulté ici.'));
- root.append(box('card tint dp-head',box('between',box('title-row',box('icon-box',icon('box')),el('h2','','Catalogue WAPT')),load),
-   box('between',search,summary),list,pager),author);
- const actions=author.querySelectorAll('button');
- ['inspect','build','sign','upload'].forEach((key,i)=>actions[i].dataset.packageAction=key);
- $('native').onclick=()=>{if(locked())return;show('Depot');author.scrollIntoView({block:'nearest'})};
- render();
+ // Les suites d’un paquet du dépôt (paquet.js) passent par Requêtes WAPT.
+ window.wxRequete=Object.freeze({launch});
  window.addEventListener('wxClear',()=>{
   active=null;clearHistory();cache.clear();matches.clear();checked.clear();categories.clear();waiting.clear();mode='union';editing=false;hostIndex=null;
   editDlg.close();modal.close();draw();nextData=proposed=null;
-  pkgs=[];loaded=false;search.value='';pg=1;load.lastElementChild.textContent='Charger le dépôt';render();syncReport()
+  syncReport()
  });
 })();

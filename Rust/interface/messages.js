@@ -64,7 +64,8 @@
   software:'Lecture des logiciels non terminée',updates:'Lecture des mises à jour non terminée',notes:'Lecture des notes non terminée',warranties:'Lecture des garanties non terminée',
   wakeInfo:'Lecture des adresses de réveil non terminée',extended:'Relevé étendu non terminé',
    fleetRead:'Lecture des relevés du parc non terminée',fleetSoftware:'Recherche du logiciel non terminée',
-  fleetUpdates:'Lecture des correctifs non terminée',fleetUpdate:'Recherche du correctif non terminée',fleetAudit:'Lecture des audits non terminée'
+  fleetUpdates:'Lecture des correctifs non terminée',fleetUpdate:'Recherche du correctif non terminée',fleetAudit:'Lecture des audits non terminée',
+  depot:'Contrôle du dépôt non terminé',packageCard:'Lecture de la fiche du paquet non terminée'
  };
  const saves={
   SaveAccount:'Enregistrement du profil non terminé',SaveViews:'Enregistrement des vues non terminé',SavePins:'Enregistrement des widgets non terminé',

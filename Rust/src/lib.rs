@@ -274,7 +274,7 @@ fn route(raw: &str) -> Route {
             "probe" | "connect" | "kept" | "hosts" | "apply" | "catalog" | "package" | "host" | "inventory"
             | "tracking" | "tasks" | "reports" | "equipment" | "agentUsers" | "server"
             | "software" | "updates" | "notes" | "warranties" | "wakeInfo" | "extended" | "fleetRead" | "fleetSoftware"
-            | "fleetUpdates" | "fleetUpdate" | "fleetAudit" => (),
+            | "fleetUpdates" | "fleetUpdate" | "fleetAudit" | "depot" | "packageCard" => (),
             "report" => {
                 let arg = string(&v["arg"]);
                 if arg.is_empty()

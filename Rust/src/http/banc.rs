@@ -84,6 +84,8 @@ const ROUTES: &[Route] = &[
     lire("GET POST", "/api/v3/hosts_for_package", VOIR, lectures::installations),
     lire("GET POST", "/api/v3/host_tasks_status", VOIR, lectures::file),
     lire("GET POST", "/api/v3/packages", VOIR, lectures::depot),
+    lire("GET POST", "/api/v3/packages_for_hosts", VOIR, lectures::poses),
+    lire("GET", "/api/v3/trusted_signers_certificates", &["admin", "manage_accounts"], lectures::approuves),
     lire("GET", "/api/v2/waptagent_version", VOIR, lectures::agent),
     lire("GET", "/api/v3/get_ad_sites", VOIR, lectures::sites),
     lire("GET", "/api/v3/get_ad_ou", VOIR, lectures::unites),
