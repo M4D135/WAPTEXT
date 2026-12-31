@@ -44,6 +44,7 @@
  #perm-confirm .per-diff>div{border:1px solid #dfe7f3;border-radius:9px;padding:10px;font-size:13px}
  #perm-confirm .per-diff strong{font-size:13px;line-height:1.4}
  #perm-confirm .per-diff .tag{font-size:11px}
+ #perm-confirm .field code{font-size:14px;letter-spacing:normal;text-transform:none;color:var(--ink);user-select:text;overflow-wrap:anywhere}
  @media(max-width:980px){#perm-panel .per-body{grid-template-columns:minmax(0,1fr)}#perm-panel .per-people{max-height:178px;min-height:0}#perm-panel{padding:12px}}
  @media(max-width:520px){#perm-panel .per-line{flex-wrap:wrap}#perm-panel .per-line select{flex:1 1 118px}}
  `);
@@ -193,7 +194,9 @@
      call('Apply',params,result=>show(result,account.id),clear)
    });
    apply.disabled=true;answer.oninput=()=>{apply.disabled=answer.value!==account.name};
-   const verify=el('label','field');verify.append(el('span','','Saisissez le nom exact du compte « '+account.name+' » pour confirmer.'),answer);
+   // L’étiquette s’affiche en capitales. Le nom à recopier garde sa casse, que la réponse doit respecter.
+   const verify=el('label','field'),wording=el('span','','Recopiez exactement le nom du compte ');
+   wording.append(el('code','',account.name));verify.append(wording,answer);
    const inner=box('dialog-content stack',id(el('h2','','Modifier les droits de '+account.name),'title'),diff);
    if(data.diff.some(c=>c.code==='admin'&&c.after==='allow'))inner.append(el('div','note warning','Le compte obtiendra les droits d’administration sur tout le serveur.'));
    delay?.stop();delay=window.wxMessages.limit(data,expire);
