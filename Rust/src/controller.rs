@@ -117,7 +117,7 @@ fn phase(action: &str) -> &'static str {
         "Restart" => "restart",
         "StartService" | "RestartService" | "Service" | "Services" | "ChangeService"
         | "SeriesStates" | "SeriesRestart" => "service",
-        "PlanRestart" | "CancelRestart" => "restart",
+        "PlanRestart" | "CancelRestart" | "LastStart" => "restart",
         "Diagnostic" | "PrintJobs" | "DropPrintJob" | "Sessions" | "SessionMessage"
         | "CloseSession" | "SeriesSessions" | "Trust" | "Admins" | "Policies"
         | "RefreshPolicies" | "Crashes" => "diagnostic",
@@ -1086,8 +1086,8 @@ impl<'a> Controller<'a> {
             | "RestartService" | "Restart" | "Diagnostic" | "Cache" | "OpenCache" | "Journaux"
             | "OpenLogs" | "Services" | "ChangeService" | "PrintJobs" | "DropPrintJob"
             | "Sessions" | "SessionMessage" | "CloseSession" | "PlanRestart" | "CancelRestart"
-            | "Trust" | "Admins" | "Policies" | "RefreshPolicies" | "Crashes" | "SeriesStates"
-            | "SeriesRestart" | "SeriesSessions" => {
+            | "Trust" | "Admins" | "Policies" | "RefreshPolicies" | "Crashes" | "LastStart"
+            | "SeriesStates" | "SeriesRestart" | "SeriesSessions" => {
                 let local = if action == "Fleet" {
                     self.fleet.clear();
                     ops::only_local(string(&v["text"]))

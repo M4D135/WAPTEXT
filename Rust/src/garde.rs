@@ -52,6 +52,7 @@ const ACTIONS: &[&str] = &[
     "Admins",
     "Policies",
     "Crashes",
+    "LastStart",
     "SeriesStates",
     "SeriesSessions",
     "FindOU",

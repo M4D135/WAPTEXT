@@ -209,6 +209,7 @@ fn allow_local(action: &str) -> bool {
             | "QuickCheck"
             | "Profiles"
             | "Crashes"
+            | "LastStart"
             | "Sessions"
             | "Trust"
             | "Admins"
@@ -639,7 +640,7 @@ pub fn run(v: &Value, cred: Cred<'_>, stop: Stop<'_>, progress: Progress<'_>) ->
         }
         "Diagnostic" | "StartService" | "RestartService" | "Services" | "ChangeService"
         | "PrintJobs" | "DropPrintJob" | "Protection" | "Policies" | "RefreshPolicies"
-        | "Profiles" | "Crashes" => {
+        | "Profiles" | "Crashes" | "LastStart" => {
             with_session(if local { "." } else { &name }, cred, stop, false, |c| {
                 let (os, pc) = identity(c, if local { "." } else { &name })?;
                 check(stop)?;
@@ -651,6 +652,7 @@ pub fn run(v: &Value, cred: Cred<'_>, stop: Stop<'_>, progress: Progress<'_>) ->
                     "Protection" => protection::read(c, &os, stop),
                     "Profiles" => profiles::read(c),
                     "Crashes" => crashes::read(c),
+                    "LastStart" => Ok(shutdown::last(&os, &v["since"])),
                     "Policies" => policies::read(c, stop),
                     "RefreshPolicies" => policies::refresh(c, stop, Duration::from_secs(5)),
                     "DropPrintJob" => {

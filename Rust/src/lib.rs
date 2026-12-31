@@ -284,7 +284,8 @@ fn route(raw: &str) -> Route {
         | "ResetLaps" | "DirectoryCard" | "Studio" | "ReadOnly" | "Mask" | "Services"
         | "ChangeService" | "PrintJobs" | "DropPrintJob" | "Sessions" | "SessionMessage"
         | "CloseSession" | "PlanRestart" | "CancelRestart" | "Trust" | "Admins" | "Policies"
-        | "RefreshPolicies" | "Crashes" | "SeriesStates" | "SeriesRestart" | "SeriesSessions" => (),
+        | "RefreshPolicies" | "Crashes" | "LastStart" | "SeriesStates" | "SeriesRestart"
+        | "SeriesSessions" => (),
         _ => return reject(op, "Action indisponible."),
     }
     Route::Native(v)

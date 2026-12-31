@@ -51,6 +51,7 @@
   done:data=>(list(data.sessions).length?F.plural(list(data.sessions).length,'session ouverte','sessions ouvertes'):'Aucune session ouverte')+' sur ce poste.',
   draw(data,body,p){
    const rows=list(data.sessions);
+   window.dispatchEvent(new Event('wxSessions'));
    if(!data.detail){
     body.append(P.list({caption:'Personnes connectées',empty:'Aucune personne vue par Windows.',rows,columns:[{title:'Personne',cell:r=>r.user}]}));return
    }

@@ -41,7 +41,7 @@
   DirectoryCard:'Lecture de la fiche non terminée',Services:'Lecture des services non terminée',
   PrintJobs:'Lecture de la file d’impression non terminée',Sessions:'Lecture des sessions non terminée',
   Trust:'Lecture de l’approbation non terminée',Admins:'Lecture des administrateurs non terminée',
-  Policies:'Lecture des stratégies non terminée',Crashes:'Lecture des plantages non terminée',
+  Policies:'Lecture des stratégies non terminée',Crashes:'Lecture des événements non terminée',LastStart:'Lecture du dernier démarrage non terminée',
   SeriesStates:'Lecture des postes non terminée',SeriesSessions:'Lecture des sessions non terminée',TestAccount:'Vérification du compte non terminée',
   RefreshAdMetrics:'Relevé de l’annuaire non terminé',SupervisionDemo:'Chargement de la démonstration non terminé',
   Capabilities:'Contrôle du client WAPT non terminé',Deploy:'Contrôle avant envoi non terminé',CampaignPrepare:'Contrôle avant envoi non terminé',
@@ -134,7 +134,7 @@
  const asked=new Map();
  let last=null,shown=null,expired=false,job=null,clock=0;
  function sent(action,params={}){
-  const request={...describe(action,params),rid:params.rid};
+  const request={...describe(action,params),target:clean(params.target),rid:params.rid};
   last=null;asked.set(params.rid||action,request);
   if(locked()){expired=false;start(request)}
  }
@@ -146,6 +146,7 @@
   const key=response.rid??[...asked].find(([,r])=>r.action===action)?.[0],request=asked.get(key);
   if(!request)return;
   asked.delete(key);
+  if(request.name&&request.target&&response.effect!=='none')window.dispatchEvent(new CustomEvent('wxWritten',{detail:{...request,ok:response.ok,effect:clean(response.effect),said:clean(response.ok?response.data?.message:response.error)}}));
   // Une lecture en tâche de fond peut finir pendant une écriture ou sa question. Elle n’en ferme aucune.
   if(job&&(response.rid==null?job.action===action:job.rid===response.rid)){
    stop();

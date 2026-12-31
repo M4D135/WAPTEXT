@@ -26,7 +26,7 @@ pub(crate) fn features(v: &Value) -> &'static [&'static str] {
         "DropPrintJob" => &["printJobs", "printDrop"],
         "Sessions" => &["sessions"],
         "SessionMessage" | "CloseSession" => &["sessions", "sessionActions"],
-        "PlanRestart" => &["planRestart"],
+        "PlanRestart" | "LastStart" => &["planRestart"],
         "Trust" => &["trust"],
         "Admins" => &["localAdmins"],
         "Policies" => &["appliedPolicies"],
@@ -157,7 +157,7 @@ mod tests {
     }
     #[test]
     fn chaque_geste_a_son_interrupteur() {
-        for action in DIRECT.iter().chain(&series::ACTIONS).chain(&["Services", "ChangeService", "PrintJobs", "DropPrintJob", "Policies", "RefreshPolicies", "Crashes"]) {
+        for action in DIRECT.iter().chain(&series::ACTIONS).chain(&["Services", "ChangeService", "PrintJobs", "DropPrintJob", "Policies", "RefreshPolicies", "Crashes", "LastStart"]) {
             let free = *action == "CancelRestart";
             assert_eq!(features(&json!({"action":action})).is_empty(), free, "{action}");
         }
