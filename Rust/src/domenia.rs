@@ -75,6 +75,11 @@ fn date_ok(s: &str) -> bool {
 fn field<'a>(v: &'a Value, k: &str) -> &'a str {
     v[k].as_str().unwrap_or("").trim()
 }
+/// UUID, nom et adresse DNS désignent ce seul poste du relevé. Un diagnostic ou un
+/// lien n’en ouvre pas d’autre.
+pub(crate) fn sure(hosts: &[Value], i: usize) -> bool {
+    Index::new(hosts).eligible(i)
+}
 fn key(v: &Value) -> Result<usize, String> {
     field(v, "key").parse().map_err(|_| STALE.to_string())
 }

@@ -29,6 +29,7 @@ mod garde;
 mod http;
 mod imaging;
 mod insights;
+mod lien;
 mod liste;
 mod master;
 mod menu;
@@ -107,6 +108,8 @@ struct Launch {
     dns: String,
     ip: String,
     test: bool,
+    /// Lien reçu d’un collègue, lu par la page une fois ouverte.
+    link: String,
 }
 fn parse(mut args: impl Iterator<Item = String>) -> Result<Launch, String> {
     let mut out = Launch {
@@ -117,6 +120,14 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Launch, String> {
         if key == "--verifier" {
             out.test = true;
             continue;
+        }
+        // Tout ce qui suit est le lien. Une faute s’explique dans la fenêtre ouverte.
+        if key == "--open" {
+            out.link = args.collect::<Vec<_>>().join(" ");
+            if out.link.len() > lien::LIMIT {
+                return Err("Lien trop long. Copiez-le de nouveau depuis WAPTEXT.".into());
+            }
+            break;
         }
         let val = args.next().ok_or("Valeur de démarrage manquante.")?;
         if (val.is_empty() && key == "--outil")
@@ -282,7 +293,7 @@ fn route(raw: &str) -> Route {
         | "CopyLaps" | "Fleet" | "Names" | "Network" | "Ping" | "Service" | "StartService"
         | "RestartService" | "Cache" | "Journaux" | "OpenLogs" | "OpenCache" | "Share" | "Laps"
         | "FindOU" | "Move" | "FindName" | "Rename" | "Restart" | "Diagnostic" | "Decision"
-        | "ResetLaps" | "DirectoryCard" | "DirectoryAccount" | "Studio" | "ReadOnly" | "Mask" => (),
+        | "ResetLaps" | "DirectoryCard" | "DirectoryAccount" | "Link" | "Studio" | "ReadOnly" | "Mask" => (),
         _ => return reject(op, "Action indisponible."),
     }
     Route::Native(v)
@@ -437,6 +448,14 @@ mod tests {
         .is_ok());
         assert!(parse(vec!["--outil".into(), "inconnu".into()].into_iter()).is_err());
         assert!(parse(vec!["--dns".into(), "-commande".into()].into_iter()).is_err());
+        let open = |args: &[&str]| parse(args.iter().map(|s| s.to_string()));
+        for words in [&["--open", "poste PC-01"][..], &["--open", "poste", "PC-01"]] {
+            let launch = open(words).unwrap();
+            assert_eq!((launch.link.as_str(), launch.page.as_str()), ("poste PC-01", "Parc"));
+        }
+        // Rien de ce qui suit le lien ne redevient une option.
+        assert_eq!(open(&["--open", "x", "--poste", "PC-02"]).unwrap().computer, "");
+        assert!(open(&["--open", &"a".repeat(lien::LIMIT + 1)]).is_err());
     }
     #[test]
     fn scopes() {

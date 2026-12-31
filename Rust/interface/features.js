@@ -41,7 +41,7 @@
   ['Interface','statusBar','Barre d’état','#wxBar'],
   ['Interface','messageLog','Cloche et historique des messages','#barBell,#barPanel,#footerLog'],
   ['Interface','auto','Actualisation automatique','#autoLabel'],
-  ['Interface','context','Menu contextuel (clic droit)','#wxMenu'],
+  ['Interface','context','Menu contextuel (clic droit)','#wxMenu:not(.cx-wide)'],
   ['Interface','backgroundReads','Travailler pendant une lecture'],
   ['Interface','parallelReads','Plusieurs lectures en même temps'],
   // Couper la case retire l’interrupteur, jamais une lecture seule déjà active.
@@ -326,7 +326,16 @@
   }
   return true
  }
- window.wxFeatures={can,allow,deny,get size(){return features.size}};
+ // Ctrl + K trouve un réglage par son nom et ouvre la liste dessus.
+ function open(key){
+  show('Reglages');
+  if(!features.has(key))return;
+  panel.open=true;build();filter.value=features.get(key).label;filter.oninput();
+  // La page lit ses réglages en s’ouvrant : le curseur se pose quand elle répond de nouveau.
+  const n=items.get(key),aim=()=>{if(page!=='Reglages')return;if(locked()||n.closest('[inert]'))setTimeout(aim,50);else{n.scrollIntoView({block:'center'});n.focus({preventScroll:true})}};queueMicrotask(aim)
+ }
+ const known=()=>Array.from(features,([key,f])=>({key,label:f.label,section:f.section}));
+ window.wxFeatures={can,allow,deny,open,list:known,get size(){return features.size}};
  window.addEventListener('wxPrefs',e=>{if(Object.hasOwn(e.detail||{},'disabled'))apply(e.detail.disabled)});
  document.head.append(el('style','',`
  #wxFeatures{display:block;padding:13px 17px}

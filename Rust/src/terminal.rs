@@ -9,6 +9,7 @@ const USAGE: &str = "waptext-cli [--json] [--demo | --sso] commande [arguments�
 waptext-cli [--json] [--demo | --sso] --eval 'let champ = \"site\"; hosts.stats(champ);'
 waptext-cli [--json] [--demo | --sso] --stdin
 waptext-cli [--json] --config  Vérifier la configuration locale sans afficher son contenu.
+waptext-cli [--json] open poste|recherche|fiche …   Ouvrir dans WAPTEXT un lien copié.
 waptext-cli [--json] --bench   Banc local sur 2 844 postes fictifs, sans accès au réseau.
 Sans option de source, la console reste locale. --demo utilise 2 844 postes fictifs.
 --sso lit le parc via la session Windows et le serveur configuré. Lecture seule.
@@ -252,6 +253,41 @@ fn benchmark() -> Result<Value, Failure> {
     )
 }
 
+/// Seule commande qui ouvre la fenêtre. Le lien se vérifie ici, sa cible dans WAPTEXT,
+/// avec la session et les droits de la personne qui l’ouvre.
+fn window(args: &[String], source: Source) -> Result<Value, Failure> {
+    if source != Source::Local {
+        return Err(usage("open utilise la session de la fenêtre WAPTEXT. Retirez --demo ou --sso."));
+    }
+    let words = args.iter().map(String::as_str).collect::<Vec<_>>();
+    let link = crate::lien::target(&words).map_err(|e| (2, e))?;
+    launch(&link.to_string())?;
+    Ok(json!({"commands":[],"outputs":[{"name":"open","kind":"text","text":"WAPTEXT s’ouvre et relit la cible du lien."}],"revision":0}))
+}
+#[cfg(windows)]
+fn launch(link: &str) -> Result<(), Failure> {
+    use std::process::{Command, Stdio};
+    let program = std::env::current_exe()
+        .ok()
+        .map(|path| path.with_file_name("WAPTEXT.exe"))
+        .filter(|path| path.is_file())
+        .ok_or((1, "WAPTEXT.exe est introuvable à côté de waptext-cli.exe.".to_owned()))?;
+    // La fenêtre n’hérite pas des sorties, sinon l’appelant attendrait sa fermeture.
+    Command::new(program)
+        .arg("--open")
+        .args(link.split(' '))
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(drop)
+        .map_err(|_| (1, "WAPTEXT n’a pas pu s’ouvrir.".into()))
+}
+#[cfg(not(windows))]
+fn launch(_: &str) -> Result<(), Failure> {
+    Err((4, "WAPTEXT nécessite Windows x64 et Edge WebView2.".into()))
+}
+
 fn execute(req: Request) -> Result<Value, Failure> {
     if req.line == "--config" {
         use crate::master;
@@ -293,7 +329,12 @@ fn execute(req: Request) -> Result<Value, Failure> {
     if req.line == "--help" {
         return Ok(json!({"commands":[],"outputs":[{"text":USAGE}],"revision":0}));
     }
-    crate::command_lang::parse(&req.line).map_err(|e| (2, e))?;
+    let calls = crate::command_lang::parse(&req.line).map_err(|e| (2, e))?;
+    if let [call] = &calls[..] {
+        if call.name.eq_ignore_ascii_case("open") {
+            return window(&call.args, req.source);
+        }
+    }
     match req.source {
         Source::Local => run(&req.line, &[], 0, None),
         Source::Demo => run(
@@ -438,6 +479,26 @@ mod tests {
         for site in ["AM", "VA"] {
             assert!(hosts.iter().any(|h| h["businessSite"] == site))
         }
+    }
+    #[test]
+    fn open_checks_the_link_before_the_window() {
+        let code = |args: &[&str]| execute(input(args, &[]).unwrap()).unwrap_err().0;
+        for args in [
+            &["open", "poste"][..],
+            &["open", "poste", "PC-01;calc"],
+            &["open", "restart", "PC-01"],
+            &["open", "System"],
+            &["--demo", "open", "poste", "PC-01"],
+            &["--sso", "open", "Postes"],
+        ] {
+            assert_eq!(code(args), 2, "{args:?}");
+        }
+        // Aucun WAPTEXT.exe à côté des essais. Un lien juste s’arrête à cette dernière étape.
+        let expected = if cfg!(windows) { 1 } else { 4 };
+        assert_eq!(code(&["open", "poste", "PC-01"]), expected);
+        assert_eq!(code(&["--eval", "open(\"poste\", \"PC-01\");"]), expected);
+        // Placé après une autre commande, il reste refusé comme les autres navigations.
+        assert_eq!(code(&["--eval", "version(); open(\"Postes\");"]), 4);
     }
     #[cfg(not(windows))]
     #[test]

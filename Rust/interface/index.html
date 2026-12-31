@@ -446,6 +446,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 #Annuaire :is(.ad-group-create,.ad-edit) form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));align-items:end;gap:10px;margin-top:10px}
 #Annuaire :is(.ad-group-create,.ad-edit) form>:is(.actions,small,label:has([name=description])){grid-column:1/-1}
 #Annuaire .ad-edit-plan p{white-space:pre-wrap}
+#Annuaire .ad-origin{margin-top:12px}
 #Annuaire :is(.ad-group-plan,.ad-edit-plan){min-width:0;overflow-wrap:anywhere;scroll-margin-block:14px}
 #confirmGroup{min-width:0;overflow-wrap:anywhere}
 #confirmGroup code{display:inline-block;max-width:100%;padding:2px 6px;border-radius:5px;background:var(--wx-soft);color:var(--ink);font-size:14px;letter-spacing:normal;text-transform:none;user-select:text}
@@ -1123,9 +1124,9 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
  </div></dialog>
  <dialog id="searchBox" aria-label="Recherche rapide"><div class="dialog-content stack">
    <div class="between"><div class="title-row"><span class="icon-box"><i data-i="scan"></i></span><h2>Accès rapide</h2></div><button class="link" id="closeSearch">Fermer</button></div>
-   <input id="quickInput" type="search" placeholder="Poste, utilisateur, IP ou outil…" autocomplete="off" aria-label="Recherche">
+   <input id="quickInput" type="search" placeholder="Poste, compte, groupe, paquet, site, réglage ou « ping PC01 »" autocomplete="off" aria-label="Recherche">
    <div class="stack" id="quickRows"></div>
-   <div class="between quick-help"><small id="quickCount" role="status"></small><small><kbd>↑</kbd> <kbd>↓</kbd> Parcourir　<kbd>Entrée</kbd> Ouvrir</small></div>
+   <div class="between quick-help"><small id="quickCount" role="status"></small><small><kbd>↑</kbd> <kbd>↓</kbd> Parcourir　<kbd>Entrée</kbd> Ouvrir　<kbd>Tab</kbd> Gestes</small></div>
  </div></dialog>
 <script>
 'use strict';
@@ -2459,6 +2460,7 @@ const commandView=(()=>{
   search.oninput();catalog.scrollTop=top
  }
  function navigate(out,revision){
+  if(out.kind==='link')return window.wxLiens.open('open '+out.link)!==false;
   if(out.kind==='open'&&(out.page==='Liste'||Object.hasOwn(pages,out.page))){show(out.page);return true}
   if(out.kind==='report'&&/^[1-9]\d*$/.test(str(out.arg))&&Number.isSafeInteger(Number(out.arg))){
    const tab=document.querySelector('#queries [data-query-op="report"]'),argument=$('q-argument');
@@ -2496,7 +2498,7 @@ const commandView=(()=>{
   for(const out of arr(outputs)){
    if(!out)continue;
    if(out.kind==='clear')clear();
-   else if(['open','filter','report'].includes(out.kind))destination=out;
+   else if(['open','link','filter','report'].includes(out.kind))destination=out;
    write(out.text)
   }
   notice();
@@ -2926,6 +2928,7 @@ function deliver(action,response,data,asked){
     if(data.engine)document.querySelector('.brand span').title='Moteur '+data.engine;
     window.wxPins?.init?.(data.pins||[],data.portablePins||[]);initialTarget=str(data.target);initialIP=str(data.ip);$('target').value=initialTarget;
     profileData(data);show(data.page,null,false,true);notice(data.message||'Prêt.');window.wxSource?.init?.(data);
+    if(data.link)window.wxLiens.start(data.link);
     if(data.masterRefused){
      // Le bandeau est vite remplacé par la détection du serveur. Cette carte reste.
      const alert=el('div','card master-refused',data.masterRefused);

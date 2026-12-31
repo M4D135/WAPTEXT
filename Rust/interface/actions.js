@@ -24,11 +24,12 @@
   if(returnFocus&&previous?.isConnected)previous.focus({preventScroll:true});anchor=null;previous=null
  }
  // Une ligne ouvre la liste des gestes de sa cible. Le menu se ferme dès que la liste change.
- function popup(row,on,target,{name,heads},event,keyboard){
-  if(window.wxFeatures?.can('context')===false)return;
-  event.preventDefault();event.stopPropagation();close();
+ // whole : le bouton « Autres gestes » d’un écran. Il reste utilisable sans le clic droit.
+ function popup(row,on,target,{name,heads},event,keyboard,whole=false){
+  if(!whole&&window.wxFeatures?.can('context')===false)return;
+  event?.preventDefault();event?.stopPropagation();close();
   if(locked()||!row.isConnected||!name||document.querySelector('dialog[open]'))return;
-  const box=row.getBoundingClientRect();previous=keyboard?event.target:row;anchor=row;row.classList.add('cx-active');
+  const box=row.getBoundingClientRect();previous=event&&keyboard?event.target:row;anchor=row;row.classList.add('cx-active');
   menu.setAttribute('aria-label','Outils de '+name);
   for(const head of heads)menu.append(el('div','cx-head',head));
   const gestures=window.wxGestes.of(on,target);
@@ -44,7 +45,8 @@
    menu.append(b)
   }
   if(!gestures.length)menu.append(el('p','cx-none','Aucune action'));
-  positionMenu(box,event,keyboard)
+  menu.classList.toggle('cx-wide',whole);
+  positionMenu(box,event||{clientX:box.left,clientY:box.bottom+5},keyboard)
  }
  function positionMenu(box,event,keyboard){
   menu.style.left=menu.style.top='0';menu.hidden=false;menu.scrollTop=0;
@@ -64,7 +66,7 @@
  }
  const called=host=>{const name=txt(host.name)||txt(host.fqdn);return {name,heads:[txt(host.fqdn)||name]}};
  window.wxActions={
-  attach,bind:(row,host)=>attach(row,'host',host,{...called(host),open:()=>wxSource.open(host)}),
+  attach,menu:(anchor,on,target,name)=>popup(anchor,on,target,{name,heads:[name]},null,false,true),bind:(row,host)=>attach(row,'host',host,{...called(host),open:()=>wxSource.open(host)}),
   packageMenu(row,host,event,keyboard,name){
    const {name:owner,heads}=called(host);
    popup(row,'installed',{host,package:name},{name:owner,heads:[...heads,name]},event,keyboard)

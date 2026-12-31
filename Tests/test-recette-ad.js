@@ -1,7 +1,7 @@
 'use strict';
 // Les onze scénarios AD de docs/ANNUAIRE.md, joués au clic dans la vraie page,
-// puis la lecture seule, le masquage de l’écran sur une écriture préparée et le
-// chemin d’un compte verrouillé jusqu’au poste en cause.
+// puis la lecture seule, le masquage de l’écran sur une écriture préparée, le
+// chemin d’un compte verrouillé jusqu’au poste en cause et la prise d’appel.
 // Le contrôleur Rust livré répond depuis un processus d’essai. Seuls l’annuaire
 // et Windows sont fictifs. L’état final se relit toujours hors de la console.
 const {spawn,spawnSync}=require('node:child_process');
@@ -70,7 +70,8 @@ const pont=()=>{
   postMessage(message){
    // Aucun serveur WAPT ici. Le relevé fictif donné au pilote se lit aussi dans la page.
    if(message.action==='Api'&&window.parcFictif){
-    const base={server:'https://wapt.exemple.invalid',user:'technicien',savedUser:'technicien'},data=message.op==='probe'?base:{...base,...parcFictif};
+    const base={server:'https://wapt.exemple.invalid',user:'technicien',savedUser:'technicien'},vu='2026-12-31T06:00:00';
+    const data=message.op==='probe'?base:message.op==='inventory'?{uuid:message.arg,text:'',tree:{wapt:{errors_count:2,running_tasks_count:0}},contact:vu,inventory:vu,queue:{state:'quiet',ageSeconds:240,message:'',packages:{}}}:{...base,...parcFictif};
     return void setTimeout(()=>wxDire(JSON.stringify({action:'Api',ok:true,rid:message.rid,data})),5)
    }
    // Le presse-papiers du poste qui joue la recette n’est jamais modifié.
@@ -144,8 +145,11 @@ async function fenetre(browser,bin,html){
   async parc(postes){
    const stamp='31/12/2026 08:00:00';
    await page.addInitScript(p=>{window.parcFictif=p},{revision:1,stamp,hosts:postes});
-   await hote.ordre({op:'rouvrir'});await hote.ordre({op:'parc',postes,revision:1});
-   await s.ouvrir();await page.waitForFunction(n=>wxSource.current()?.hosts.length===n&&!wxBusy(),postes.length)
+   // La page démarre sans relevé, comme le moteur. La session fictive s’ouvre ensuite.
+   await hote.ordre({op:'rouvrir'});await s.ouvrir();await hote.ordre({op:'parc',postes,revision:1});
+   await page.evaluate(()=>{show('Postes');wxSource.hosts(()=>{})});await page.locator('#apiSubmit').click();
+   await page.waitForFunction(n=>wxSource.current()?.hosts.length===n&&!wxBusy(),postes.length);
+   await page.evaluate(()=>show('Annuaire'));await page.waitForFunction(()=>!wxBusy());await app.locator('[data-op=find]').first().waitFor()
   },
   async unite(...chemin){
    if(await s.bouton('Charger les sous-unités').count())await s.clic('Charger les sous-unités');
@@ -738,6 +742,32 @@ const scenarios={
   await s.vue('verrouillage-homonyme');
   assert.match(await s.question('Déverrouiller le compte utilisateur'),/camille\.exemple/);await s.accepter();
   assert.deepEqual(await s.constat(cible,'lockoutTime'),['0']);assert.equal((await s.ecritures()).length,1);
+ },
+
+ // Prise d’appel : une saisie, la personne et ses postes, puis le déverrouillage sans changer d’écran.
+ async appel(s){
+  const {page}=s,cible=compte('Camille Exemple'),nom='P990001AA123001';
+  await s.banc({op:'verrouiller',dn:cible,evenements:[[2,'P990001AA123002'],[3]]});
+  await s.parc([releve(1,nom,'wxdemo.local','WXDEMO\\camille.exemple'),releve(2,'P990001AA123002')]);
+  const vue=page.locator('#Appel'),libre=()=>page.waitForFunction(()=>!wxBusy()),lire=cible=>s.lire(vue.locator(cible));
+  const chercher=async texte=>{await vue.locator('#apQuery').fill(texte);await vue.locator('#apQuery').press('Enter');await libre()};
+  await page.evaluate(()=>show('Appel'));
+  // Deux comptes portent ce mot, puis une faute de frappe : la liste, jamais un choix.
+  await chercher('jetable');assert.match(await lire('#apSaid'),/^2 réponses/);assert(await vue.locator('#apFile').isHidden());
+  await chercher('camile exemple');assert.match(await lire('#apSaid'),/^Aucune réponse exacte/);assert.match(await lire('#apRows'),/^Noms proches Camille Exemple/i);
+  await chercher('introuvable zz');assert.match(await lire('#apSaid'),/^Aucune réponse dans l’annuaire ni dans le parc/);
+  // Son identifiant ouvre sa fiche. Le journal désigne un autre poste que celui où elle travaille.
+  await chercher('camille.exemple');
+  assert.match(await lire('#apUser'),/Camille Exemple.*Verrouillé.*GG Accueil.*Verrouillages 1 .*Poste appelant P990001AA123002/i);
+  assert.deepEqual(await vue.locator('[data-block=host] h3').allTextContents(),[nom,'P990001AA123002']);
+  assert.match(await vue.locator('[data-block=host]').first().innerText(),/Erreurs\s+2/);await s.vue('appel');
+  const ouvrir=vue.locator('[data-command=accountUnlock]');
+  assert.match(await s.question(ouvrir),/camille\.exemple/);await s.refuser();
+  assert.deepEqual(await s.ecritures(),[]);assert.match(await lire('#apUser'),/Verrouillé depuis/);
+  await s.question(ouvrir);await s.accepter();await libre();
+  assert.deepEqual(await s.constat(cible,'lockoutTime'),['0']);assert.equal((await s.ecritures()).length,1);
+  // L’écran n’a pas changé et la fiche dit l’état relu.
+  assert.equal(await page.evaluate(()=>document.body.dataset.page),'Appel');assert.match(await lire('#apUser'),/Non verrouillé/);assert(await ouvrir.isDisabled())
  }
 };
 // Un poste du relevé WAPT fictif, avec la session que WAPT y a vue.

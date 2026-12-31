@@ -33,6 +33,7 @@ const ACTIONS: &[&str] = &[
     // Lectures et calculs.
     "Convert",
     "Waves",
+    "Link",
     "SupervisionDemo",
     "RefreshAdMetrics",
     "LiveHardware",

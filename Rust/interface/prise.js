@@ -1,0 +1,359 @@
+;(()=>{
+ 'use strict';
+ // Prise d’appel. Une saisie, le compte à gauche, ses postes à droite, les gestes sous chacun.
+ // Chaque bloc se lit en tâche de fond et garde son propre refus. Plusieurs réponses : la liste,
+ // sans choisir. Aucune : les proches, sans choisir.
+ const root=$('Appel'),{date,plural,state,stateNode}=window.wxFormat,{read,called}=window.wxComptes;
+ const clean=v=>String(v??'').trim(),can=key=>window.wxFeatures?.can(key)!==false;
+ const box=(css,...nodes)=>{const n=el('div',css);n.append(...nodes.filter(Boolean));return n};
+ const named=(id,n)=>{n.id='ap'+id;return n};
+ // Sans type, un bouton du formulaire relancerait la recherche.
+ const btn=(title,img,css,run)=>{const b=button(title,img,css,()=>{if(!locked())run()});b.type='button';return b};
+ const list=v=>Array.isArray(v)?v:[],park=()=>window.wxSource.current();
+ const label=h=>clean(h?.name)||clean(h?.fqdn)||'Poste sans nom';
+ const same=(a,b)=>!!clean(a)&&clean(a).toLowerCase()===clean(b).toLowerCase();
+ const sentence=reason=>window.wxMessages?.shape(clean(reason)||'Lecture impossible.','error')||{text:clean(reason)};
+ document.head.append(el('style','',[
+ '#Appel{container-type:inline-size}#Appel .ap-ask{gap:10px}#Appel .ap-line{display:flex;gap:9px;align-items:end;flex-wrap:wrap}#Appel .ap-line .field{flex:1 1 300px}#Appel .ap-state{display:flex;gap:4px 14px;align-items:center;flex-wrap:wrap}#Appel .ap-state:not(:has(>:is(button:not([hidden]),p:not(:empty)))){display:none}#apSaid{margin:0;font-size:13px;color:var(--secondary)}#apSaid[data-kind=warn]{color:var(--wx-warn)}#apSaid:empty{display:none}#apBack{padding:3px 6px;margin-left:-6px;min-height:28px;font-size:13px}#apRows:empty{display:none}',
+ '#Appel h3{font-size:13px;margin:0;color:var(--secondary);font-weight:650}#apRows{display:grid;gap:9px}#apRows>div{display:grid;gap:5px}#Appel .ap-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;text-align:left;justify-content:stretch;align-items:center;padding:9px 13px;background:var(--surface);border:1px solid var(--line);border-radius:11px;box-shadow:none;color:var(--ink);font-weight:500;white-space:normal}',
+ '#Appel .ap-row:is(:hover,:focus-visible){background:var(--wx-hover);border-color:var(--wx-accent)}#Appel .ap-row b{font-size:14px;font-weight:650;overflow-wrap:anywhere}#Appel .ap-row small{grid-column:1;font-size:12.5px;overflow-wrap:anywhere}#Appel .ap-row .ap-tags{grid-row:1/span 2;grid-column:2;justify-content:end}',
+ '#Appel .ap-file{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}@container(max-width:760px){#Appel .ap-file{grid-template-columns:minmax(0,1fr)}}#Appel .ap-side{gap:12px;padding:15px 17px}#Appel .ap-side>.between{gap:8px}#Appel .ap-side h2{font-size:17px;margin:0;overflow-wrap:anywhere}#Appel .ap-side p{margin:0;font-size:13px;line-height:1.5}',
+ '#Appel .ap-tags{display:flex;gap:5px;flex-wrap:wrap}#Appel .ap-facts{display:grid;grid-template-columns:minmax(104px,auto) minmax(0,1fr);gap:6px 14px;margin:0;font-size:13px;line-height:1.45}#Appel .ap-facts dt{color:var(--secondary)}#Appel .ap-facts dd{margin:0;overflow-wrap:anywhere;user-select:text}#Appel .ap-facts :is(dt,dd){text-transform:none;letter-spacing:normal;font-size:13px;font-weight:500}',
+ '#Appel .ap-block{display:grid;gap:8px;padding:11px 13px;border-radius:12px;background:var(--wx-soft);min-width:0}#Appel .ap-block .ap-top{display:flex;gap:6px 9px;align-items:center;flex-wrap:wrap}#Appel .ap-block .ap-top h3{color:var(--ink);font-size:14px;flex:1;min-width:120px;overflow-wrap:anywhere}#Appel .ap-block select{width:auto;font-size:12.5px;padding:4px 28px 4px 9px;min-height:28px}#Appel .ap-fail{color:var(--wx-warn)}',
+ '#Appel .actions{gap:6px}#Appel .ap-side .actions button,#Appel .ap-block button{font-size:12.5px;min-height:30px;padding:5px 10px}#Appel .rp-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:5px}#Appel .rp-tile{background:var(--wx-raised);border-radius:9px;padding:6px 9px;min-width:0}#Appel .rp-tile small{font-size:11.5px}#Appel .rp-tile strong{display:block;font-size:13px;overflow-wrap:anywhere;user-select:text}',
+ '#apNote>summary{cursor:pointer;font-weight:650;font-size:14px}#apNote{display:block}#apNote[open]>summary{margin-bottom:10px}#apNoteText{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;font-size:12.5px;line-height:1.6;max-height:260px;overflow:auto;margin:0}#apNote .check{font-size:12.5px}#apNote .ap-include{gap:8px 20px}'
+ ].join('\n')));
+
+ const query=named('Query',el('input')),said=named('Said',el('p')),rows=named('Rows',box('')),file=named('File',box('ap-file')),form=el('form','card ap-ask');
+ const field=el('label','field'),find=named('Find',btn('Chercher','scan','gradient',()=>{})),fresh=named('New',btn('Nouvel appel','rotate','outline',()=>{reset();query.focus()}));
+ query.type='search';query.autocomplete='off';query.spellcheck=false;query.maxLength=120;query.placeholder='Nom, identifiant, téléphone ou poste';
+ field.append(el('span','','Qui appelle ?'),query);find.type='submit';said.setAttribute('role','status');
+ const back=named('Back',btn('Revenir à la liste','list','link',()=>{const kept=answers;close();answers=kept;drawRows();say(pick(kept))}));
+ form.append(box('ap-line',field,find,fresh),box('ap-state',back,said));
+ const person=named('User',el('section','card ap-side')),machines=named('Hosts',el('section','card ap-side'));
+ person.setAttribute('aria-label','Compte');machines.setAttribute('aria-label','Postes');file.append(person,machines);
+ const note=named('Note',el('details','card')),noteText=named('NoteText',el('pre','panel-log')),choices=box('actions ap-include');
+ noteText.tabIndex=0;noteText.setAttribute('aria-label','Aperçu de la note');
+ // Rien de personnel n’entre dans la note sans une case cochée pour cet appel.
+ const include=Object.fromEntries([['person','Nom et identifiant'],['contact','Téléphone et adresse e-mail'],['host','Noms des postes']].map(([key,title])=>{
+  const n=el('input'),line=el('label','check');n.type='checkbox';n.dataset.include=key;n.onchange=drawNote;line.append(n,el('span','',title));choices.append(line);return [key,n]
+ }));
+ const copy=named('NoteCopy',btn('Copier la note','copy','gradient',()=>send('Copy',{text:noteText.textContent})));
+ note.append(el('summary','','Note pour le ticket'),box('stack',el('p','','Relisez l’aperçu puis collez-le dans votre outil. Rien n’est envoyé.'),choices,noteText,box('actions',copy)));
+ note.ontoggle=()=>{if(note.open)drawNote()};
+ root.append(form,rows,file,note);
+
+ // epoch : l’appel en cours. Une réponse arrivée après un autre appel est écartée.
+ let epoch=0,answers=null,account=null,card=null,locks=null,shown=[],failed='',ready=null,readyFor=null,timer=0;
+ const say=(text,kind='')=>{said.textContent=text;said.dataset.kind=kind};
+ const pick=a=>plural(a.total||a.near.length,'réponse')+(a.total>a.users.length+a.hosts.length?', dont '+(a.users.length+a.hosts.length)+' affichées. Précisez la saisie.':'. Choisissez la bonne.');
+ const known=()=>{const now=park();if(readyFor!==now){readyFor=now;ready=now?window.wxAppel.index({hosts:now.hosts}):null}return ready};
+ const active=()=>!!(account||shown.length);
+ function close(){
+  epoch++;answers=account=card=locks=null;shown=[];failed='';
+  rows.replaceChildren();person.replaceChildren();machines.replaceChildren();
+  noteText.textContent='';note.open=false;for(const n of Object.values(include))n.checked=false;
+  for(const n of [file,note,back])n.hidden=true
+ }
+ function reset(){clearTimeout(timer);query.value='';close();idle()}
+ function idle(){say(park()?'Tapez au moins deux caractères, puis Entrée pour chercher aussi dans l’annuaire.':'Le parc n’est pas chargé. La recherche porte sur l’annuaire seul.')}
+
+ // Pendant la frappe, le relevé déjà chargé répond seul. L’annuaire n’est lu qu’à la demande.
+ query.oninput=()=>{
+  clearTimeout(timer);
+  timer=setTimeout(()=>{
+   if(active())return;
+   const text=clean(query.value),index=known();epoch++;
+   if(!window.wxAppel.read(text).kinds.length||!index){answers=null;rows.replaceChildren();idle();return}
+   const got=window.wxAppel.answers(text,{index,limit:8});
+   answers=got;drawRows();
+   say(got.total?plural(got.total,'poste')+' dans le relevé. Entrée cherche aussi le compte dans l’annuaire.':'Aucun poste pour l’instant. Entrée cherche dans l’annuaire.')
+  },120)
+ };
+ form.onsubmit=e=>{e.preventDefault();if(!locked())ask()};
+ function ask(text=clean(query.value)){
+  clearTimeout(timer);
+  const kinds=window.wxAppel.read(text).kinds;
+  if(!kinds.length){close();say('Tapez au moins deux caractères.','warn');return}
+  close();
+  const mine=epoch,index=known(),settle=directory=>{
+   if(mine!==epoch)return;
+   answers=window.wxAppel.answers(text,{index,directory});
+   const one=answers.open;
+   if(one){one.type==='user'?openAccount(one.item):openHost(one.item);return}
+   drawRows();
+   const partial=clean(directory?.warning);
+   if(answers.total)say(pick(answers)+(partial?' '+partial:'')+(failed?' '+failed:''),partial||failed?'warn':'');
+   else if(answers.near.length)say('Aucune réponse exacte. Voici '+(answers.near.length>1?'des noms proches':'un nom proche')+'.'+(partial?' '+partial:'')+(failed?' '+failed:''),'warn');
+   else say(failed||partial||(index?'Aucune réponse dans l’annuaire ni dans le parc.':'Aucune réponse dans l’annuaire. Le parc n’est pas chargé.'),'warn')
+  };
+  // Une adresse ou un UUID désigne un poste. L’annuaire n’a rien à en dire.
+  if(!can('Annuaire')||['ip','mac','uuid'].some(k=>kinds.includes(k))){settle(undefined);return}
+  say('Lecture de l’annuaire…');
+  if(!read({op:'find',kind:'user',text},r=>{
+   if(mine!==epoch)return;
+   if(!r.ok)failed=sentence(r.error).text;
+   settle(r.ok?r.data:null)
+  },{label:'Recherche d’un compte'})){failed='L’annuaire n’a pas été interrogé.';settle(null)}
+ }
+
+ const tag=(text,tone='')=>el('span','tag'+(tone?' '+tone:''),text);
+ function tags(item){
+  const n=box('ap-tags');
+  if(item.locked===true)n.append(tag('Verrouillé','warn'));
+  if(item.enabled===false)n.append(tag('Désactivé','warn'));
+  return n
+ }
+ function row(c){
+  const {item}=c,user=c.type==='user',b=btn('','','ap-row',()=>{
+   const kept=answers;user?openAccount(item):openHost(item);
+   if(kept.total+kept.near.length>1){answers=kept;back.hidden=false}
+  });
+  const about=user?[item.login,item.title,item.department,item.unit]:[item.user,item.ip,item.businessSite||item.site];
+  b.replaceChildren(el('b','',user?called(item):label(item)),el('small','',[...new Set(about.map(clean).filter(Boolean)),c.why].join(' · ')),user?tags(item):box('ap-tags',stateNode(item.status,'host')));
+  b.dataset.kind=c.type;return b
+ }
+ function drawRows(){
+  back.hidden=true;rows.replaceChildren();
+  if(!answers)return;
+  const group=(title,items)=>{if(items.length)rows.append(box('',el('h3','',title),...items.map(row)))};
+  group('Comptes',answers.users);group('Postes',answers.hosts);group('Noms proches',answers.near);
+ }
+
+ // Le compte : ce qui est déjà connu s’affiche, la fiche complète suit.
+ function openAccount(item,keep=[]){
+  clearTimeout(timer);close();account=item;shown=keep;file.hidden=note.hidden=false;
+  say('');drawPerson('read');drawHosts();readCard()
+ }
+ function readCard(){
+  const mine=epoch,form=account.id?{op:'card',id:account.id}:{op:'card',login:account.login};
+  const done=text=>{if(mine===epoch)drawPerson(text?'fail':'',text)};
+  if(!read(form,r=>{
+   if(mine!==epoch)return;
+   if(!r.ok)return done(sentence(r.error).text);
+   card=account=r.data;linkHosts();drawPerson();drawHosts();drawNote();
+   if(card.locked===true&&can('lockouts'))readLocks();
+   const only=shown.filter(h=>h.host&&!h.past);
+   if(only.length===1)readHost(only[0])
+  },{label:'Fiche de '+called(account)}))done('La lecture n’a pas pu démarrer.')
+ }
+ function readLocks(days=locks?.days||1){
+  const mine=epoch,turn={days,wait:true};locks=turn;drawPerson();
+  const done=text=>{if(mine===epoch&&locks===turn){turn.wait=false;turn.error=text;drawPerson();drawNote()}};
+  if(!read({op:'lockouts',id:card.id,days},r=>{
+   if(mine!==epoch||locks!==turn)return;
+   if(r.ok){turn.data=r.data;caller()}
+   done(r.ok?'':sentence(r.error).text)
+  },{label:'Verrouillages de '+called(card)}))done('La lecture n’a pas pu démarrer.')
+ }
+ // Les postes viennent de la fiche. Le poste appelant s’y ajoute s’il est unique dans le relevé.
+ function linkHosts(){
+  const old=new Map(shown.filter(s=>s.host).map(s=>[clean(s.host.uuid).toLowerCase(),s])),now=list(park()?.hosts);
+  const next=list(card?.hosts).map(h=>{
+   const host=h.uuid&&now.find(x=>same(x.uuid,h.uuid))||null,kept=host&&old.get(clean(h.uuid).toLowerCase());
+   return Object.assign(kept||{},{host,name:h.name,source:h.source,stamp:h.stamp,past:h.past===true,conflict:h.conflict===true})
+  });
+  // Un poste ouvert avant son compte reste à l’écran, même si WAPT n’y a plus vu cette personne.
+  for(const s of shown)if(s.host&&!next.includes(s)&&(s.chosen||s.guest))next.push(s);
+  shown=next
+ }
+ function caller(){
+  const host=locks?.data?.seen?.host,found=host?.uuid&&list(park()?.hosts).find(h=>same(h.uuid,host.uuid));
+  // Venu du seul journal, il repart si une autre période ne le nomme plus.
+  shown=shown.filter(s=>!s.guest||s.host===found);for(const s of shown)s.caller=!!found&&s.host===found;
+  if(found&&!shown.some(s=>s.host===found))shown.push({host:found,name:label(found),source:'',caller:true,guest:true});
+  drawHosts()
+ }
+
+ const facts=pairs=>{const dl=el('dl','ap-facts');for(const [name,value] of pairs){const dd=el('dd');dd.append(...[].concat(value||'–'));dl.append(el('dt','',name),dd)}return dl};
+ const lockText=c=>c.locked===true?'Verrouillé'+(c.lockedAt?' depuis le '+date(c.lockedAt):''):c.locked===false?'Non verrouillé':'–';
+ function passText(c){
+  const set=c.pwdSetAt?'Changé le '+date(c.pwdSetAt):'',late=c.pwdUntil&&' le '+date(c.pwdUntil);
+  const end=c.mustChange===true?'À changer à la prochaine ouverture de session':c.pwdNever===true?'N’expire jamais':c.pwdExpired===true?'Expiré'+(late||''):late?'Expire'+late:'';
+  return [set,end].filter(Boolean).join('. ')||'–'
+ }
+ const endText=c=>c.accountExpiry==='never'?'Aucune':c.accountUntil?(window.wxFormat.instant(c.accountUntil)?.time<Date.now()?'Expiré le ':'Le ')+date(c.accountUntil):'–';
+ const lastText=c=>c.lastLogonApprox?'Vers le '+date(c.lastLogonApprox):'–';
+ function groupsNode(c){
+  const names=list(c.groups);
+  if(!names.length)return c.groupsPartial||c.groupsDoubt?'Liste incomplète':'Aucun groupe direct';
+  const text=names.slice(0,8).join(', ')+(names.length>8?' et '+(names.length-8)+' autres':''),n=el('span','',text+(c.groupsPartial?' (liste incomplète)':''));
+  n.title=names.join('\n');return n
+ }
+ // Les gestes viennent du registre commun. Les plus utiles pendant un appel restent visibles.
+ function gestures(on,target,mains,name){
+  const all=window.wxGestes.of(on,target),bar=box('actions ap-gestures');
+  for(const id of mains){
+   const g=all.find(g=>g.id===id);if(!g)continue;
+   const b=btn(g.title,g.icon,'outline',()=>g.run(target));b.dataset.command=g.id;
+   if(g.reason){b.disabled=true;b.title=b.dataset.why=g.reason}
+   bar.append(b)
+  }
+  if(all.some(g=>!mains.includes(g.id))){
+   const more=btn('Autres gestes','menu','link',()=>window.wxActions.menu(more,on,target,name));more.setAttribute('aria-haspopup','menu');bar.append(more)
+  }
+  return bar
+ }
+ const trouble=(text,again)=>box('ap-top',el('p','ap-fail',text),btn('Réessayer','rotate','outline',again));
+ function drawPerson(status='',text=''){
+  person.replaceChildren();
+  if(!account){
+   person.append(el('h2','','Compte'));
+   const logins=accountsOf(shown[0]?.host);
+   if(!can('Annuaire'))person.append(el('p','','L’annuaire est coupé dans Fonctionnalités.'));
+   else if(logins.length)person.append(el('p','','Choisissez la personne qui appelle parmi les comptes vus sur ce poste.'),box('actions',...logins.map(l=>{
+    const b=btn(l.account,'user','outline',()=>openAccount({login:l.login,name:l.account},shown.filter(s=>s.chosen)));b.title=l.about;return b})));
+   else person.append(el('p','','Aucun compte vu sur ce poste. Cherchez la personne par son nom.'));
+   return
+  }
+  const title=el('h2','',called(account)),reload=btn('Relire','rotate','link',()=>{drawPerson('read');readCard()});
+  person.append(box('between',title,reload),box('ap-tags',account.enabled===true?tag('Actif','ok'):null,...tags(account).childNodes));
+  const about=[account.title,account.department,account.office].map(clean).filter(Boolean).join(' · ');
+  const who=[['Identifiant',clean(account.account)||clean(account.login)],['Fonction',about],['Téléphone',list(account.phones).join(', ')],['Adresse e-mail',clean(account.mail)]];
+  if(!card){
+   person.append(facts(who.filter(x=>x[1])));
+   person.append(status==='fail'?trouble(text,()=>{drawPerson('read');readCard()}):el('p','','Lecture de la fiche…'));return
+  }
+  person.append(facts([...who,['Verrouillage',lockText(card)],['Mot de passe',passText(card)],['Fin du compte',endText(card)],['Dernière connexion',lastText(card)],['Groupes',groupsNode(card)]]));
+  if(clean(card.warning))person.append(el('p','ap-fail',card.warning));
+  if(can('lockouts'))person.append(lockBlock());
+  person.append(gestures('account',card,['accountUnlock','passwordReset','card'],called(card)));
+  if(status==='fail')person.append(trouble(text,()=>{drawPerson('read');readCard()}))
+ }
+ function lockBlock(){
+  const block=box('ap-block'),top=box('ap-top',el('h3','','Verrouillages récents')),period=el('select');
+  period.setAttribute('aria-label','Période');
+  for(const [days,text] of [[1,'24 heures'],[3,'3 jours'],[7,'7 jours'],[30,'30 jours']])period.add(new Option(text,days));
+  period.value=String(locks?.days||1);period.onchange=()=>{if(!locked()&&locks)readLocks(Number(period.value))};
+  block.dataset.block='lockouts';
+  if(!locks){top.append(btn('Lire','lock','outline',()=>readLocks()));block.append(top);return block}
+  top.append(period);block.append(top);
+  if(locks.wait){block.append(el('p','','Lecture des journaux de sécurité…'));return block}
+  if(locks.error){block.append(trouble(locks.error,()=>readLocks()));return block}
+  const {seen,notes,source}=locks.data;
+  if(!seen)block.append(el('p','','Aucun verrouillage dans les journaux lus sur cette période.'));
+  else{
+   const origin=el('span','',clean(seen.caller)||'–');
+   block.append(facts([['Verrouillages',clean(seen.count)],['Le dernier',date(seen.when)],['Échecs juste avant',clean(seen.before)?clean(seen.before)+' dans les cinq minutes':'–'],['Poste appelant',origin],
+    ...clean(seen.session)?[['Session',seen.session]]:[],...list(seen.elsewhere).length?[['Autres postes',seen.elsewhere.map(h=>h.name).join(', ')+(seen.more?' et '+seen.more+' autres':'')]]:[]]));
+   if(clean(seen.note))block.append(el('p','ap-fail',seen.note));
+   const found=shown.find(s=>s.caller);
+   if(found)block.append(box('actions',btn('Voir ce poste','monitor','outline',()=>{const n=machines.querySelector('[data-caller]');n?.scrollIntoView({block:'center'});n?.querySelector('button')?.focus({preventScroll:true})})))
+  }
+  for(const text of list(notes))block.append(el('p','ap-fail',text));
+  if(clean(source))block.append(el('small','','Journal lu sur '+source+'.'));
+  return block
+ }
+
+ // Les postes : ceux où WAPT a vu ce compte. L’état du serveur se lit même poste éteint.
+ function accountsOf(host){
+  const seen=new Map(),add=(account,about)=>{const login=clean(account);if(login&&!seen.has(login.toLowerCase()))seen.set(login.toLowerCase(),{login,account:login,about})};
+  if(!host)return [];
+  for(const r of list(host.relationUsers))add(r.account||r.login,r.source==='connected'?'Session ouverte dans le relevé':r.source==='wmi'?'Relevé de l’agent':'Vu lors d’un relevé précédent');
+  if(!seen.size)for(const one of clean(host.user).split(/[,;|\n]/))add(one,'Relevé WAPT');
+  return [...seen.values()]
+ }
+ function openHost(host){
+  clearTimeout(timer);close();shown=[{host,name:label(host),source:'',chosen:true}];file.hidden=note.hidden=false;
+  say('');drawPerson();drawHosts();readHost(shown[0]);drawNote();
+  const logins=accountsOf(host);
+  // Un seul compte vu sur ce poste : sa fiche se lit. Plusieurs : le technicien choisit.
+  if(logins.length===1&&can('Annuaire')){account={login:logins[0].login,name:logins[0].account};drawPerson('read');readCard()}
+ }
+ function readHost(s){
+  if(s.wait||!s.host?.uuid)return;
+  const mine=epoch;s.wait=true;s.error='';
+  const started=window.wxSource.inventory(s.host.uuid,data=>{if(mine!==epoch)return;s.wait=false;s.data=same(data.uuid,s.host.uuid)?data:null;s.error=s.data?'':'WAPT a répondu pour une autre fiche. Actualisez le parc.';drawHosts();drawNote()});
+  if(started===false){s.wait=false;s.error='La lecture n’a pas pu démarrer.'}
+  drawHosts()
+ }
+ window.addEventListener('wxQuery',e=>{
+  const {op,arg,status,error}=e.detail||{};
+  if(op!=='inventory'||!['error','cancel'].includes(status))return;
+  for(const s of shown)if(s.wait&&same(s.host?.uuid,arg)){s.wait=false;s.error=clean(error)||'Lecture interrompue.';drawHosts()}
+ });
+ function reach(s){
+  const mine=epoch;s.net={wait:true};drawHosts();
+  const done=net=>{if(mine===epoch){s.net=net;drawHosts();drawNote()}};
+  if(!send('Network',{target:clean(s.host.fqdn)||clean(s.host.name)},{own:true,quiet:true,label:'Réseau · '+label(s.host),
+   reply:r=>done(r.ok?{dns:r.data?.DNS,ping:r.data?.Ping,warning:r.data?.Warning}:{error:sentence(r.error).text}),drop:()=>done({error:'Lecture interrompue.'})}))done({error:'Le contrôle n’a pas pu démarrer.'})
+ }
+ function drawHosts(){
+  machines.replaceChildren(el('h2','','Postes'));
+  const total=Number.isSafeInteger(card?.hostsTotal)?card.hostsTotal:null;
+  if(!park()){machines.append(el('p','','Le parc n’est pas chargé. Les postes de cette personne sont inconnus.'),box('actions',btn('Charger le parc','rotate','outline',()=>window.wxSource.hosts(()=>{},true))));return}
+  if(!shown.length)machines.append(el('p','',!card&&account?'Les postes s’affichent avec la fiche du compte.':'Aucun poste WAPT ne cite ce compte dans le relevé.'));
+  for(const s of shown){
+   const block=box('ap-block'),h=s.host,top=box('ap-top',el('h3','',s.name||label(h)));block.dataset.block='host';
+   if(s.caller){top.append(tag('Poste appelant','warn'));block.dataset.caller=''}
+   if(!h){
+    block.append(top,el('p','ap-fail','Fiche absente ou en double dans le relevé. Vérifiez le poste avant d’agir.'));machines.append(block);continue
+   }
+   top.append(stateNode(h.status,'host'),stateNode(h.reachable,'reach'));
+   const origin=[clean(s.source),s.stamp?date(s.stamp):''].filter(Boolean).join(' · ');
+   block.append(top,facts([...s.data?[]:[['Dernier contact',date(h.contact)]],['Adresse IP',clean(h.ip)],['Site',clean(h.siteName)||clean(h.businessSite||h.site)],...origin?[['Compte vu',origin]]:[]]));
+   if(s.conflict)block.append(el('p','ap-fail','Les relevés de ce poste ne citent pas tous le même compte.'));
+   if(s.data){const tiles=box('rp-metrics');window.wxRepair.drawQueue(tiles,s.data,h);block.append(tiles)}
+   else if(s.wait)block.append(el('p','','Lecture des erreurs et de la file…'));
+   if(s.error)block.append(trouble(s.error,()=>readHost(s)));
+   if(s.net)block.append(s.net.wait?el('p','','Contrôle du réseau…'):s.net.error?el('p','ap-fail',s.net.error):facts([['Résolution DNS',clean(s.net.dns)],['Réponse au ping',clean(s.net.ping)],...clean(s.net.warning)?[['À vérifier',s.net.warning]]:[]]));
+   const bar=gestures('host',h,['host','repair','tracking'],label(h));
+   const ping=btn(s.net&&!s.net.wait?'Contrôler de nouveau':'Contrôler le réseau','wave','outline',()=>reach(s));ping.dataset.act='network';
+   if(s.net?.wait){ping.disabled=true;ping.dataset.why='Le contrôle est en cours.'}
+   bar.prepend(ping);
+   if(!s.data&&!s.wait&&!s.error)bar.prepend(btn('Lire les erreurs et la file','list','outline',()=>readHost(s)));
+   block.append(bar);machines.append(block)
+  }
+  const listed=list(card?.hosts).length;
+  if(total>listed)machines.append(el('small','',plural(total-listed,'autre poste','autres postes')+'. Utilisez « Ses postes dans le parc ».'))
+ }
+
+ // La note reprend ce qui a été lu, rien de plus. Une lecture qui manque se dit.
+ function build(at=Date.now()){
+  const day=v=>date(v,{relative:false}),lines=[['Appel',day(at)]],hidden='non inclus',parts=[lines],on=key=>include[key].checked;
+  if(card){
+   lines.push(['Compte',on('person')?called(card)+' ('+(clean(card.account)||clean(card.login))+')':hidden]);
+   if(on('contact'))lines.push(['Téléphone',list(card.phones).join(', ')||'–'],['Adresse e-mail',clean(card.mail)||'–']);
+   lines.push(['État',card.enabled===true?'Actif':card.enabled===false?'Désactivé':'–'],['Verrouillage',card.locked===true?'Verrouillé'+(card.lockedAt?' depuis le '+day(card.lockedAt):''):lockText(card)],
+    ['Mot de passe',card.pwdSetAt?'Changé le '+day(card.pwdSetAt):'–'],['Dernière connexion',card.lastLogonApprox?'Vers le '+day(card.lastLogonApprox):'–']);
+   const seen=locks?.data?.seen;
+   if(locks?.data)lines.push(['Verrouillages lus',seen?clean(seen.count)+' sur '+clean(locks.data.period)+', le dernier le '+day(seen.when):'Aucun sur '+clean(locks.data.period)]);
+   if(seen)lines.push(['Poste appelant',on('host')?clean(seen.caller)||'–':clean(seen.caller)?hidden:'–'])
+  }else lines.push(['Compte','non lu']);
+  shown.filter(s=>s.host).forEach((s,i)=>{
+   const w=s.data?.tree?.wapt||{},count=key=>Number.isSafeInteger(w[key])&&w[key]>=0?String(w[key]):'–';
+   parts.push([['Poste '+(i+1),on('host')?label(s.host):hidden],['État WAPT',state(s.host.status,'host').text],['Connexion',state(s.host.reachable,'reach').text],['Dernier contact',day(s.host.contact)],
+    ...s.data?[['Erreurs',count('errors_count')],['Tâches en cours',count('running_tasks_count')]]:[['Erreurs et file','non lues']],...s.net&&!s.net.wait&&!s.net.error?[['Ping',clean(s.net.ping)||'–']]:[]])
+  });
+  return parts.map(p=>p.map(x=>x.join(' · ')).join('\n')).join('\n\n')
+ }
+ function drawNote(){if(note.open&&active())noteText.textContent=build()}
+
+ // Une action finie se relit : la fiche dit le nouvel état, pas l’intention.
+ window.wxComptes.changed(target=>{if(card&&same(card.id,target.id)){locks=null;drawPerson('read');readCard()}});
+ function open({account:who,host,text}={}){
+  if(!can('Appel'))return window.wxFeatures.deny();
+  show('Appel');
+  if(who){query.value='';openAccount(who)}
+  else if(host){query.value='';openHost(host)}
+  else if(clean(text)){query.value=clean(text);ask()}
+  return true
+ }
+ window.addEventListener('wxPage',e=>{if(e.detail==='Appel')queueMicrotask(()=>{if(!active()){if(!answers)idle();if(!document.querySelector('dialog[open]'))query.focus({preventScroll:true})}})});
+ // Un nouveau relevé garde l’appel ouvert. Les postes se retrouvent par leur UUID, puis la fiche se relit.
+ window.addEventListener('wxData',()=>{
+  if(!active()){if(!answers)idle();return}
+  const now=list(park()?.hosts);
+  for(const s of shown)if(s.host)s.host=now.find(h=>same(h.uuid,s.host.uuid))||null;
+  drawHosts();if(card)readCard()
+ });
+ // Se déconnecter ou changer de compte Windows referme l’appel. Rien ne passe d’une session à l’autre.
+ for(const event of ['wxClear','wxLogout','wxCredentialsChanged'])window.addEventListener(event,reset);
+ // Le rideau efface la note préparée. Les lectures restent, comme sur les autres écrans.
+ window.addEventListener('wxMask',()=>{note.open=false;noteText.textContent=''});
+ for(const event of ['wxFeaturesChanged','wxReadOnly'])window.addEventListener(event,()=>{if(active()){drawPerson();drawHosts()}});
+ close();idle();
+ // Le geste « Prise d’appel » n’a rien à proposer sur la personne ou le poste déjà affichés.
+ const shows=t=>page==='Appel'&&(!!card&&same(card.id,t?.id)||shown.some(s=>s.host===t));
+ window.wxPrise=Object.freeze({open,shows})
+})();

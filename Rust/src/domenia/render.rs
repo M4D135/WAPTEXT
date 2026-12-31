@@ -888,7 +888,7 @@ impl State {
         let _ = write!(
             out,
             r#"<section class="card tint"><div class="between"><div><span class="caps">{} · {}</span><h2>{}</h2></div>
-            <div class="actions"><button data-op="detail">{}</button><button class="outline" data-op="close">Fermer la fiche</button></div></div>
+            <div class="actions"><button data-op="detail">{}</button>{}<button class="outline" data-op="close">Fermer la fiche</button></div></div>
             <p class="mono">{}</p><dl class="ws-grid">"#,
             kind(row),
             if detail { "Détail" } else { "Aperçu" },
@@ -898,6 +898,7 @@ impl State {
             } else {
                 "Lire la fiche et les groupes"
             },
+            crate::lien::button(row),
             label(row, "dn")
         );
         for (key, name) in [

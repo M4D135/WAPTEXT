@@ -3,7 +3,7 @@
 const path=require('node:path'),assert=require('node:assert/strict');
 global.window={};
 require(path.resolve(__dirname,'../Rust/interface/appel.js'));
-const {read,index,candidates,verbs}=window.wxAppel;
+const {read,index,candidates,answers,verbs}=window.wxAppel;
 const freeze=v=>{if(v&&typeof v==='object'){Object.values(v).forEach(freeze);Object.freeze(v)}return v};
 const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 
@@ -59,6 +59,26 @@ for(const [text,name] of [['rouseau','Hélène Rousseau'],['roussseau','Hélène
 for(const text of ['rousea','rosuseax','lucc','rosseaau','rouseua','luca','marrtim','pd-1','zz'])assert.equal(ask(text).total,0,text);
 assert.deepEqual([candidates('x'),candidates('pc'),candidates('pc',{hosts:'non',accounts:null}).total],[{exact:[],near:[],total:0,single:null,ambiguous:false},{exact:[],near:[],total:0,single:null,ambiguous:false},0]);
 
+// Annuaire et parc réunis : la réponse qui s’ouvre d’elle-même, ou la liste.
+const ad=(name,login,over={})=>({id:id(200+login.length),kind:'user',name,display:name,login,mail:login+'@exemple.test',phones:[],...over}),found=(rows,over={})=>({op:'find',near:false,total:rows.length,warning:'',rows,...over});
+const zoe=ad('Zoé Petit','z.petit',{phones:['04 72 00 99 12'],id:id(301)}),zoe2=ad('Zoé Petit','z.petit2',{id:id(302)}),both=(text,directory)=>answers(text,{index:ready,directory});
+const names=r=>[r.users.map(c=>c.item.login),r.hosts.map(c=>c.item.name),r.near.map(c=>c.item.name),r.open?.item.name||null];
+assert.deepEqual(names(both('z.petit',found([zoe]))),[['z.petit'],[],[],'Zoé Petit']);
+assert.deepEqual(names(both('zoé petit',found([zoe,zoe2]))),[['z.petit','z.petit2'],[],[],null],'Deux homonymes');
+assert.deepEqual(names(both('z.petit',found([zoe,zoe2]))),[['z.petit','z.petit2'],[],[],'Zoé Petit'],'Un identifiant exact ne désigne qu’un compte');
+assert.deepEqual(names(both('pc-02',found([]))),[[],['PC-02'],[],'PC-02']);
+const short=answers('pc-0',{index:ready,limit:2});assert.deepEqual([short.hosts.length,short.total,short.open],[2,4,null],'Une liste coupée garde son vrai total');
+assert.deepEqual(names(both('pc-0',found([]))),[[],['PC-01','PC-02','PC-03','PC-04'],[],null]);
+// Un compte et un poste du même nom : personne ne tranche à la place du technicien.
+assert.equal(both('pc-02',found([ad('Compte de service','pc-02')])).open,null);
+// Une réponse coupée, refusée ou absente ne prouve pas qu’une seule personne correspond.
+assert.equal(both('petit',found([zoe])).open.item.login,'z.petit');assert.equal(both('petit',found([zoe],{warning:'Recherche incomplète.'})).open,null);
+assert.equal(both('pc-04.ex',null).open,null,'Annuaire refusé');assert.equal(both('pc-04.ex',undefined).open.item.name,'PC-04');assert.equal(both('pc-04',null).open.item.name,'PC-04');
+// Le serveur a comparé un champ que la page ne voit pas. Sa réponse reste proposée, sans s’ouvrir au milieu d’autres.
+assert.deepEqual(both('durand',found([zoe,zoe2])).users.map(c=>c.why),['Trouvé dans l’annuaire','Trouvé dans l’annuaire']);
+const far=both('zoé pettit',found([zoe],{near:true}));assert.deepEqual([far.users,far.total,far.open,far.near.map(c=>[c.item.login,c.why])],[[],0,null,[['z.petit','Une lettre d’écart']]]);
+assert.deepEqual(both('zorglub',found([zoe],{near:true})).near.map(c=>c.why),['Nom proche']);assert.deepEqual(names(both('zzz',found([]))),[[],[],[],null]);
+
 // Verbes : début ou fin de phrase, forme la plus complète d’abord.
 const catalog=freeze([{key:'ping',title:'Ping',aliases:['tester'],target:'host'},{key:'unlock',title:'Déverrouiller',aliases:['débloquer'],target:'user',risk:true},{key:'updates',title:'Windows Update',aliases:['mises à jour'],target:'host'},{key:'agent',title:'Mises à jour de l’agent',aliases:['maj'],target:'host'}]);
 const v=text=>verbs(text,catalog).map(x=>[x.verb.key,x.rest,x.exact]);
@@ -74,4 +94,4 @@ for(const text of runs)candidates(text,{index:many});
 const cost=process.cpuUsage(start).user/1000/runs.length;
 assert.equal(candidates('poste-9999',{index:many}).single.item.name,'POSTE-9999');assert.equal(candidates('p2999',{index:many}).single.linked.length,3);
 assert.ok(cost<100,'une frappe coûte '+cost.toFixed(0)+' ms');
-console.log('Appel OK · saisie, candidats, homonymes, fautes de frappe, verbes et 10 000 postes ('+cost.toFixed(0)+' ms par frappe)');
+console.log('Appel OK · saisie, candidats, réponses réunies, homonymes, fautes de frappe, verbes et 10 000 postes ('+cost.toFixed(0)+' ms par frappe)');
