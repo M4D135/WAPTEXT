@@ -32,7 +32,9 @@ rcgen = {version="0.14",default-features=false,features=["ring","pem","x509-pars
 opt-level = "s"
 lto = true
 strip = "symbols"
-panic = "abort"
+# Une lecture en tâche de fond peut échouer sans fermer la console. Une panique du
+# contrôleur ou de la fenêtre arrête toujours WAPTEXT (controller/moteur.rs).
+panic = "unwind"
 codegen-units = 1
 
 [[bin]]

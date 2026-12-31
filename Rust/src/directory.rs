@@ -150,6 +150,7 @@ fn field<'a>(v: &'a Value, k: &str) -> &'a str {
     v[k].as_str().unwrap_or("").trim()
 }
 
+#[derive(Clone)]
 struct Credential {
     user: String,
     password: Zeroizing<String>,
@@ -737,6 +738,16 @@ fn first_free(prefix: &str, used: &[String]) -> Result<String> {
 }
 
 impl Directory {
+    /// Compte actif et affectations, pour une lecture en tâche de fond. Le plan
+    /// de rangement, le secret LAPS et leurs échéances restent au contrôleur.
+    pub(crate) fn lecture(&self) -> Self {
+        Self {
+            active: self.active.clone(),
+            account: self.account.clone(),
+            bindings: self.bindings.clone(),
+            ..Self::default()
+        }
+    }
     pub(crate) fn service_status(&self, remote: Option<&str>) -> Data {
         #[cfg(windows)]
         if let Some(target) = remote {

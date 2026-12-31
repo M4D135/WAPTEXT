@@ -65,7 +65,7 @@ impl Drop for Fixture {
 fn session_transport() {
     let fixture = Fixture::new("ok");
     {
-        let mut client = fixture
+        let client = fixture
             .login("localhost")
             .expect("Connexion TLS avec l’autorité de recette");
         assert!(client.mtls && client.writable);
@@ -109,12 +109,12 @@ fn session_transport() {
 fn refused_initial_and_expired() {
     let fixture = Fixture::new("ok");
     for first in [true, false] {
-        let mut client = fixture.login("localhost").unwrap();
+        let client = fixture.login("localhost").unwrap();
         if !first {
             client.raw("/api/v1/hosts?limit=2000", None).unwrap();
         }
         let text = client.raw("/api/v1/hosts?status=401", None).unwrap_err();
-        assert!(client.closed && text.contains("401"));
+        assert!(client.closed() && text.contains("401"));
         assert_eq!(text.contains("première lecture"), first);
         assert_eq!(text.contains("expirée"), !first);
         assert!(client.raw("/api/v1/hosts?limit=2000", None).is_err());
@@ -137,7 +137,7 @@ fn tls_and_login_fail_closed() {
 #[test]
 fn unknown_version_read_only() {
     let fixture = Fixture::new("newer");
-    let mut client = fixture.login("localhost").unwrap();
+    let client = fixture.login("localhost").unwrap();
     assert!(!client.writable);
     assert!(client.admin("/api/v3/users_acls", None).is_ok());
     assert!(client.admin("/api/v3/users_acls", Some(json!([]))).is_err());

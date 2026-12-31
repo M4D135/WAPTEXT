@@ -38,7 +38,7 @@ impl Scope {
             .is_some_and(|values| values.iter().any(|v| v == self.name()))
     }
 }
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Bindings {
     profiles: Vec<Value>,
     unreadable: bool,

@@ -6,13 +6,15 @@ use super::{
     annuaire::{self, Annuaire, Panne},
     domaine, fichiers, wldap,
 };
-use crate::{controller::Controller, Launch, END};
+use crate::{
+    controller::{Arrets, Controller, Evenement, Moteur},
+    Launch, END,
+};
 use serde_json::{json, Value};
 use std::{
     io::{BufRead, Write},
     path::{Path, PathBuf},
     sync::{
-        atomic::AtomicU8,
         mpsc::{channel, RecvTimeoutError},
         Arc,
     },
@@ -61,7 +63,8 @@ fn constater(v: &Value) -> Value {
         _ => Value::Null,
     })
 }
-fn ordre(v: &Value, console: &mut Controller<'static>) -> Value {
+fn ordre(v: &Value, moteur: &mut Moteur<'static>) -> Value {
+    let console = moteur.console();
     match texte(v, "op") {
         "rouvrir" => *console = ouvrir(),
         // La fenêtre contrôle ses échéances toutes les demi-secondes.
@@ -105,17 +108,16 @@ fn ouvrir() -> Controller<'static> {
 fn piloter() {
     // Nom du poste fictif, dans ce seul processus.
     std::env::set_var("COMPUTERNAME", "LAB");
-    let actif = Arc::new(AtomicU8::new(0));
+    let arrets = Arc::new(Arrets::default());
     let (entree, file) = channel::<String>();
     let (vue, sorties) = channel::<String>();
     let banc = vue.clone();
-    let arret = actif.clone();
+    let registre = arrets.clone();
     std::thread::spawn(move || {
         for ligne in std::io::stdin().lock().lines() {
             let ligne = ligne.expect("message UTF-8");
-            if !ligne.strip_prefix("@vue ").is_some_and(|m| crate::stops(m, &arret)) {
-                let _ = entree.send(ligne);
-            }
+            let arret = ligne.strip_prefix("@vue ").is_some_and(|m| crate::stops(m, &registre));
+            let _ = entree.send(if arret { "@arret".into() } else { ligne });
         }
     });
     let ecrivain = std::thread::spawn(move || {
@@ -130,27 +132,32 @@ fn piloter() {
         }
     });
     domaine::installer();
-    let mut console = ouvrir();
+    // Les lectures restent dans ce fil, où vit l’annuaire fictif.
+    let (mut moteur, fins) = Moteur::en_ligne(ouvrir(), arrets, vue);
     loop {
         let ligne = match file.recv_timeout(Duration::from_millis(500)) {
             Ok(ligne) => ligne,
             Err(RecvTimeoutError::Timeout) => {
-                console.expire();
+                moteur.console().expire();
                 continue;
             }
             Err(RecvTimeoutError::Disconnected) => break,
         };
         if let Some(raw) = ligne.strip_prefix("@vue ") {
             assert_ne!(raw, END);
-            let reponse = crate::answer(raw.to_owned(), &mut console, &vue, &actif);
-            assert_eq!(wldap::fuites(), 0, "ressource WinLDAP non libérée");
-            vue.send(reponse.expect("réponse")).expect("vue");
+            moteur.traiter(Evenement::Message(raw.to_owned()));
+        } else if ligne == "@arret" {
+            moteur.traiter(Evenement::Reveil);
         } else if let Some(raw) = ligne.strip_prefix("@banc ") {
             let demande = serde_json::from_str(raw).expect("ordre du banc");
-            let reponse = ordre(&demande, &mut console);
+            let reponse = ordre(&demande, &mut moteur);
             banc.send(format!("@banc {reponse}")).expect("banc");
         }
+        while let Ok(fin) = fins.try_recv() {
+            moteur.traiter(fin);
+        }
+        assert_eq!(wldap::fuites(), 0, "ressource WinLDAP non libérée");
     }
-    drop((console, vue, banc));
+    drop((moteur, banc));
     ecrivain.join().expect("sortie");
 }
