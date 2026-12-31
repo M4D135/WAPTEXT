@@ -43,6 +43,17 @@ const contrast=()=>{
   const bg=ground(n.parentElement),r=ratio(over(rgba(getComputedStyle(n).borderTopColor),bg),bg);
   if(r<3)out.push(seen(n,'bord',r))
  }
+ // Un choix actif se voit à côté de ses voisins : fond, texte ou bord nettement différent.
+ for(const n of document.getAnimations())n.finish();
+ for(const on of document.querySelectorAll('[aria-pressed=true],[aria-selected=true]')){
+  const key=on.hasAttribute('aria-pressed')?'aria-pressed':'aria-selected',usable=n=>!n.disabled&&n.checkVisibility({visibilityProperty:true});
+  const off=[...on.parentElement.children].find(n=>n.getAttribute(key)==='false'&&usable(n));
+  if(!off||!usable(on))continue;
+  const a=getComputedStyle(on),b=getComputedStyle(off),slide=on.parentElement.id==='pageModes'?rgba(getComputedStyle(on.parentElement,'::before').backgroundColor):[0,0,0,0];
+  const pairs=[[over(slide,ground(on)),ground(off)],[rgba(a.color),rgba(b.color)],[rgba(a.borderTopColor),rgba(b.borderTopColor)]];
+  const gap=Math.max(...pairs.flatMap(([x,y])=>[0,1,2].map(i=>Math.abs(x[i]-y[i]))));
+  if(gap<30)out.push(seen(on,'choix',gap))
+ }
  return out
 };
 
