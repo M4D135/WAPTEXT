@@ -35,13 +35,13 @@ const answers=list=>({lines:list.map(m=>'08:00:'+String((m.at-NOW)/1000).padStar
   await t.progress('Ping',answers(Array.from({length:90},(_,i)=>sample(6+i,10+i))));await settle();
   assert.equal((await facts())['Réponses'],'94 sur 96');assert.equal((await facts())['Durée'],'1 min 35 s');
   assert.equal((await page.getAttribute('#pgChart .ms-curve','d')).split('L').length,80);
-  // La copie commence par le résumé. L’export reprend les mesures dessinées.
+  // La copie commence par le résumé et dit qu’elle s’arrête aux dernières. L’export garde tout, pertes comprises.
   await t.click('#copyPing');await settle();
   const text=(await last('Copy')).text.split('\r\n');
-  assert.match(text[0],new RegExp('^Ping de '+A+' du 12/10/2026 08:00:00 au 12/10/2026 08:01:35$'));assert.equal(text[1],'96 envois, 94 réponses, 2 pertes (2,1 %)');assert.match(text[2],/^Minimum 10 ms, moyenne /);assert.equal(text.length,84);
+  assert.match(text[0],new RegExp('^Ping de '+A+' du 12/10/2026 08:00:00 au 12/10/2026 08:01:35$'));assert.equal(text[1],'96 envois, 94 réponses, 2 pertes (2,1 %)');assert.match(text[2],/^Minimum 10 ms, moyenne /);assert.equal(text[4],'Les 80 dernières mesures :');assert.equal(text.length,85);
   await t.click('#pgExport');
-  const saved=await last('ExportTable');assert.deepEqual(saved.columns,['Heure','Adresse','Latence (ms)','Résultat']);assert.equal(saved.rows.length,80);assert.deepEqual(saved.rows.at(-1),['12/10/2026 08:01:35','192.0.2.1','99','Réponse']);
-  await t.answer('ExportTable',{message:'80 lignes enregistrées dans mesures.csv.'});await settle();assert.match(await t.status(),/80 lignes enregistrées/);
+  const saved=await last('ExportTable');assert.deepEqual(saved.columns,['Heure','Adresse','Latence (ms)','Résultat']);assert.equal(saved.rows.length,96);assert.equal(saved.rows.filter(r=>r[3]==='Sans réponse ICMP').length,2);assert.deepEqual(saved.rows.at(-1),['12/10/2026 08:01:35','192.0.2.1','99','Réponse']);
+  await t.answer('ExportTable',{message:'96 lignes enregistrées dans mesures.csv.'});await settle();assert.match(await t.status(),/96 lignes enregistrées/);
   // Un refus d’écraser se lit tel quel, les mesures restent.
   await t.click('#pgExport');await t.answer('ExportTable',{}, {ok:false,error:'Ce fichier existe déjà. Choisissez un autre nom.'});await settle();
   assert.match(await t.status(),/existe déjà/);assert.equal((await facts())['Réponses'],'94 sur 96');
@@ -102,6 +102,12 @@ const answers=list=>({lines:list.map(m=>'08:00:'+String((m.at-NOW)/1000).padStar
   await off.page.evaluate(()=>show('Ping'));assert(await off.page.locator('#pgBatch').isHidden());assert(await off.page.locator('#pgWake').isHidden());
   await off.page.evaluate(()=>show('Postes'));await off.page.locator('#machineTable tbody input[type=checkbox]').first().check();assert(await off.page.locator('#machinePing').isHidden());
   await off.end();
+  // Le panneau du réveil est dans la Boîte à outils. Sans elle, aucun bouton n’y mène.
+  for(const [key,seen] of [['Toolbox',true],['wakeInfo',false]]){
+   const shut=await start(browser,{style:{disabled:[key]}});
+   await shut.page.evaluate(name=>{wxSource.selectTarget(wxSource.current().hosts.find(h=>h.fqdn===name));show('Ping')},A);
+   assert.deepEqual([await shut.page.locator('#pgWake').isVisible(),await shut.page.locator('#pgWakeGo').isVisible()],[seen,false],key);await shut.end()
+  }
   for(const [name,options] of [['ping-petit-sombre',{viewport:{width:900,height:600},theme:'dark',style:{theme:'dark'}}],['ping-petit-clair',{viewport:{width:900,height:600}}],['ping-sombre',{viewport:{width:1366,height:768},theme:'dark',style:{theme:'dark'}}]]){
    const s=await start(browser,options);
    await s.page.evaluate(name=>{wxSource.selectTarget(wxSource.current().hosts.find(h=>h.fqdn===name));show('Ping')},A);await s.click('#startPing');

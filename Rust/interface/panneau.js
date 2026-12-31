@@ -39,10 +39,12 @@
   misses.set(key,n);
   if(n<3)return '';
   const box=el('div','note'),bar=el('div','actions divider');
-  for(const [label,img,view] of [['Ouvrir le partage C$','folder','Partage'],['Voir le relevé WAPT','inventory','Inventaire']]){
+  const ways=[['Ouvrir le partage C$','folder','Partage','le partage C$'],['Voir le relevé WAPT','inventory','Inventaire','le dernier relevé WAPT']].filter(w=>window.wxFeatures?.can(w[2])!==false);
+  for(const [label,img,view] of ways){
    const b=button(label,img,'outline',()=>{if(!locked())show(view)});b.type='button';b.dataset.view=view;bar.append(b)
   }
-  box.append(el('p','',n+' lectures Windows de suite ont échoué sur ce poste. Le partage C$ ou le dernier relevé WAPT peuvent encore répondre.'),bar);
+  box.append(el('p','',n+' lectures Windows de suite ont échoué sur ce poste.'+(ways.length?' Essayez '+ways.map(w=>w[3]).join(' ou ')+'.':'')));
+  if(ways.length)box.append(bar);
   return box
  }
 
@@ -130,8 +132,10 @@
   if(!usable(p)){window.wxFeatures?.deny?.();return false}
   if(host&&!window.wxSource?.selectTarget(host))return false;
   show('Toolbox');$('at-poste-tab').click();reveal(p);
+  // Avant la lecture : elle gèle la vue, puis rend le clavier à l’endroit où il était.
+  p.heading.focus({preventScroll:true});
   if(!p.data&&p.auto)p.read();
-  p.heading.focus({preventScroll:true});p.card.scrollIntoView({block:'nearest'});return true
+  p.card.scrollIntoView({block:'nearest'});return true
  }
  // La grille seule, sans rien lire.
  function deck(host){
@@ -179,6 +183,6 @@
   if(reason){b.disabled=true;b.title=b.dataset.why=reason}
   return b
  }
- window.wxPanneau=Object.freeze({add,open,deck,settle(f){settled=f;refresh()},facts,list,write,tried,closed,raise,root,panels:()=>panels.map(p=>p.id),any:()=>panels.some(usable)});
+ window.wxPanneau=Object.freeze({add,open,deck,settle(f){settled=f;refresh()},facts,list,write,tried,closed,raise,root,panels:()=>panels.filter(usable).map(p=>p.id),any:()=>panels.some(usable)});
  moved()
 })();

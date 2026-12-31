@@ -48,8 +48,8 @@
  }
  $('pgHalt').onclick=()=>window.wxReads.stop(asking.rid);
  window.addEventListener('wxReads',going);
- const copy=()=>send('Copy',{text:[M.summary(live,aim).text,'',...lines].join('\r\n').replace(/\r?\n/g,'\r\n')});
- $('pgExport').onclick=()=>store(M.table(live),'des mesures');
+ const copy=()=>send('Copy',{text:[M.summary(live,aim).text,'',...(live.stats.sent>lines.length?['Les '+lines.length+' dernières mesures :']:[]),...lines].join('\r\n').replace(/\r?\n/g,'\r\n')});
+ $('pgExport').onclick=()=>store(M.table(live),live.stats.sent>live.all.length?'des '+F.number(live.all.length)+' dernières mesures':'des mesures');
  if(window.ResizeObserver)new ResizeObserver(curve).observe(chart);
 
  // Le serveur et l’inventaire ne connaissent pas toujours les mêmes adresses. Un refus ne vaut pas une liste vide.
@@ -66,7 +66,7 @@
  function drawWake(){
   const h=O.record(),why=O.blocked(),read=button('Lire auprès du serveur','scan','soft',()=>{if(!locked())askWake()}),had=document.activeElement?.id;
   read.type='button';read.id='pgWakeRead';if(why){read.disabled=true;read.dataset.why=why}
-  const go=button('Réveiller le poste…','power','outline',()=>P.open('wake',O.record()));go.type='button';go.id='pgWakeGo';go.hidden=!window.wxFeatures?.can('wake');
+  const go=button('Réveiller le poste…','power','outline',()=>P.open('wake',O.record()));go.type='button';go.id='pgWakeGo';go.hidden=!P.panels().includes('wake');
   if(why){go.disabled=true;go.dataset.why=why}
   wakeBar.replaceChildren(...(routes?[window.wxFormat.readNode(routes.at)]:[]),read,go);
   const own=[].concat(h?.mac_addresses||[]).flatMap(v=>clean(v).split(/[ ,;|]+/)).filter(Boolean);
