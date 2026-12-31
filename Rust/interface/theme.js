@@ -82,7 +82,7 @@
  & dialog{box-shadow:var(--wx-popup-shadow)}
  & dialog::backdrop{background:#020815a6;backdrop-filter:blur(5px)}
  & :is(.inset,.panel-log,#delta,.at-filter){color:var(--ink);background:var(--wx-soft);border-color:var(--line)}
- & :is(.card .divider,#apiDialog .dialog-content .apiSteps,#apiDialog #logPane[open],#perm-confirm .per-diff>div){border-color:var(--line)}
+ & :is(.card .divider,#apiDialog .dialog-content .apiSteps,#apiDialog #logPane[open],#perm-confirm .per-diff>div,#serverDesk .sv-row,#queries .q-recent){border-color:var(--line)}
  & :is(input:not([type=checkbox],[type=radio]),select,textarea,.list-box textarea,#autoRefresh){color:var(--ink);background:var(--wx-field);border-color:var(--wx-stroke)}
  & :is(input,textarea)::placeholder{color:#97abc7}
  & :is(input:not([type=checkbox],[type=radio]),select,textarea):focus,& .target-wrap:focus-within{

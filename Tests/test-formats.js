@@ -87,12 +87,13 @@ assert.equal(F.bytes(1.5*1024*1024*1024),'1,5 Gio');assert.equal(F.bytes(-1),'�
 global.document={
  createTextNode:text=>({textContent:text}),
  createElement(tag){
-  const el={tagName:tag.toUpperCase(),children:[],attrs:{},dataset:{},setAttribute(k,v){this.attrs[k]=v},append(...nodes){this.children.push(...nodes)},set textContent(v){this._text=v},get textContent(){return this._text??this.children.map(c=>c.textContent??'').join('')}};
+  const el={tagName:tag.toUpperCase(),children:[],attrs:{},dataset:{},setAttribute(k,v){this.attrs[k]=v},append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this._text=undefined;this.children=nodes},set textContent(v){this._text=v},get textContent(){return this._text??this.children.map(c=>c.textContent??'').join('')}};
   return el
  }
 };
 const node=F.dateNode('2026-12-30T17:24:00Z',{now:at(2026,12,30,21,24,0)});
 assert.equal(node.tagName,'TIME');assert.equal(node.textContent,'30/12/2026 18:24 · il y a 3 h');
+assert.deepEqual(node.children.map(n=>n.textContent),['30/12/2026 18:24',' ','· il y a 3 h']);
 assert.equal(node.title,'UTC 2026-12-30 17:24:00');assert.equal(node.dateTime,'2026-12-30T17:24:00.000Z');
 assert.equal(F.dateNode('2026-12-30',{now:at(2026,12,31)}).dateTime,'2026-12-30');
 const snode=F.stateNode('ERROR','host');
