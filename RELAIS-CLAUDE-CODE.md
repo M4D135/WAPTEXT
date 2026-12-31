@@ -174,8 +174,8 @@ Le [vérificateur du ZIP](Tests/verifier-portable.py) et la [recette Chromium](T
 
 ~~~sh
 python3 -B Tests/test_verifier_portable.py
-python3 -B Tests/verifier-portable.py ../recette/WAPTEXT-3.5-28-Portable-x64.zip ../recette/SHA256.txt
-python3 -B Tests/recette-navigateur.py --zip ../recette/WAPTEXT-3.5-28-Portable-x64.zip
+python3 -B Tests/verifier-portable.py ../recette/WAPTEXT-3.5-29-Portable-x64.zip ../recette/SHA256.txt
+python3 -B Tests/recette-navigateur.py --zip ../recette/WAPTEXT-3.5-29-Portable-x64.zip
 ~~~
 
 - Le vérificateur de l’archive contrôle la liste fermée de fichiers, les en-têtes x64, les chargeurs, les ressources disponibles et les mesures. Le fichier d’empreinte doit avoir une provenance de confiance. La correspondance avec une somme fournie ne prouve pas à elle seule l’origine du programme. Actualiser le contrôle pour la version suivante en même temps que le manifeste. Ne pas élargir la liste pour faire passer un fichier privé ou inattendu.
