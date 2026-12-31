@@ -18,7 +18,7 @@
   '.tw table{border-collapse:separate;border-spacing:0;text-align:left;font-size:12px;font-variant-numeric:tabular-nums;table-layout:fixed}',
   '.tw :is(td,th){padding:var(--tw-pad,5px) 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid var(--line);background:var(--surface);color:var(--ink)}',
   '.tw th{position:sticky;top:0;z-index:2;background:var(--wx-raised,var(--wx-soft));font-weight:600}.tw tbody tr:last-child>td{border-bottom:0}',
-  '.tw .tw-tick{padding:4px 0;text-align:center;overflow:visible}.tw .tw-pin{position:sticky;z-index:1}.tw th.tw-pin{z-index:3}.tw .tw-edge{box-shadow:1px 0 var(--line)}',
+  '.tw .tw-tick{padding:min(4px,var(--tw-pad,5px)) 0;text-align:center;overflow:visible}.tw .tw-pin{position:sticky;z-index:1}.tw th.tw-pin{z-index:3}.tw .tw-edge{box-shadow:1px 0 var(--line)}',
   '.tw tbody tr{cursor:pointer}.tw tbody tr:hover>td{background:var(--wx-soft)}.tw tbody tr.tw-on>td{background:var(--wx-hover)}',
   '.tw tbody tr:focus-visible{outline:2px solid var(--wx-accent,#2767ed);outline-offset:-2px}.tw tbody tr.tw-active{scroll-margin-block:4px}.tw tbody tr.tw-active>td:first-child{box-shadow:inset 3px 0 var(--wx-accent,#2767ed)}',
   // Une cellule figée passe au-dessus du contour de sa ligne : elle le redessine, sa bordure du bas comprise.
