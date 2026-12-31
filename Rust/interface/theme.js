@@ -154,7 +154,7 @@
  & :is(#dashboard,#machines,#queries,.pa-admin,#fleetTable,#atelier,#serverDesk) tbody tr:hover:not(.tw-on) td{background:#1e3553}
  & :is(.pa-admin .pa-metric,#serverDesk .sv-tile,#imaging .pa-metric,#perm-panel .per-line,.pa-admin button.pa-choice,#perm-panel .per-person,#atelier .at-grid button){
   color:var(--ink);background:var(--wx-raised);border-color:var(--line)}
- & :is(.pa-admin .pa-metric strong,.pa-admin details>summary,#serverDesk .sv-tile strong,.pa-admin .pa-choice svg,#atelier details summary){color:var(--blue)}
+ & :is(.pa-admin .pa-metric:not(.ok,.warn,.bad) strong,.pa-admin details>summary,#serverDesk .sv-tile strong,.pa-admin .pa-choice svg,#atelier details summary){color:var(--blue)}
  & .pa-admin .pa-metric.ok strong{color:var(--teal)}
  & :is(.pa-admin .pa-tips,#atelier .at-filter){color:var(--wx-outline)}
  & :is(.pa-admin .pa-empty,#queries .q-plain,#perm-panel .per-sidebar,#atelier .at-filter){background:var(--wx-soft);border-color:var(--line)}
@@ -252,7 +252,7 @@
  const outside=e=>{if(!menu.hidden&&!menu.contains(e.target)&&!toggle.contains(e.target))close()};
  document.addEventListener('pointerdown',outside,true);document.addEventListener('focusin',outside,true);
  window.addEventListener('resize',reposition);window.addEventListener('blur',()=>close());
- new MutationObserver(()=>{if(toggle.closest('[inert]'))close()}).observe(toggle.parentNode,{attributes:true,attributeFilter:['inert']});
+ new MutationObserver(()=>{if(toggle.closest('[inert]'))close()}).observe(toggle.closest('header')||toggle.parentNode,{attributes:true,attributeFilter:['inert']});
  window.addEventListener('wxPrefs',e=>{if(typeof e.detail?.theme==='string')render(e.detail.theme)});
  media.addEventListener('change',()=>render(mode,true));
  render(mode)

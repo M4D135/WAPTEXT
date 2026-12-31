@@ -397,7 +397,8 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 @media(min-width:1281px) and (max-width:1499px){header:has(#apiOpen:not(.is-online)) #finder{flex:none;min-width:0;padding:9px;width:36px}header:has(#apiOpen:not(.is-online)) #finder span{display:none}}
 @media(max-width:1420px){#apiState .wide{display:none}}
 @media(max-width:830px){#finder{flex:none;padding:9px;width:36px;height:36px}#finder span{display:none}#apiOpen{padding-inline:10px}}
-@media(max-width:715px){:root{--pad:13px;--side:56px}nav{padding-inline:6px}#apiOpen{flex:none;padding:9px;width:36px;height:36px}#apiOpen .cn-badge{display:none}.page-head p{font-size:12px}#viewsBar .segment button{font-size:12px;padding:6px 8px}.target-wrap{min-width:0}.target-wrap svg{display:none}#homeLinks{grid-template-columns:1fr}}
+@media(max-width:715px){:root{--pad:13px;--side:56px}nav{padding-inline:6px}.page-head p{font-size:12px}#viewsBar .segment button{font-size:12px;padding:6px 8px}.target-wrap{min-width:0}.target-wrap svg{display:none}#homeLinks{grid-template-columns:1fr}}
+@media(max-width:560px){#apiOpen{flex:none;padding:9px;width:36px;height:36px}#apiOpen .cn-badge{display:none}}
 @media(max-width:510px){#autoLabel{margin-left:auto}#viewsBar button svg{display:none}#accountBtn{padding:0}header{gap:5px}.target-wrap{padding:0 6px}body #dashboard .db-metric{padding:10px 8px;min-height:86px}}
 
 
@@ -696,7 +697,8 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
  <label class="target-wrap"><i data-i="monitor"></i><input id="target" aria-label="Poste cible" type="text" maxlength="253" spellcheck="false" autocomplete="off" placeholder="Poste cible ou nom DNS"><span id="targetInfo"></span></label>
  <button id="openLots" data-go="Lots" title="Lots et vagues" aria-label="Lots et vagues"><i data-i="list"></i><span class="wide">Lot</span><strong id="openLotsCount">0</strong></button>
  <button class="outline" id="apiOpen" aria-label="Connexion WAPT" title="Gérer la connexion au serveur WAPT"><span class="light"></span><span class="cn-badge"><span id="apiBadge">Connexion WAPT</span><small id="apiState"></small></span></button>
- <button id="accountBtn" data-go="Compte" title="Gérer les comptes"><span class="avatar" id="avatar"><i data-i="user"></i></span><span class="text-ellipsis"><small>Compte commun</small><span class="text-ellipsis" id="active">Session Windows</span></span><i data-i="down"></i></button>
+ <button class="outline" id="headMore" type="button" aria-label="Autres commandes" title="Autres commandes" aria-expanded="false" aria-controls="headExtra"><i data-i="more"></i></button>
+ <div id="headExtra"><button id="accountBtn" data-go="Compte" title="Gérer les comptes"><span class="avatar" id="avatar"><i data-i="user"></i></span><span class="text-ellipsis"><small>Compte commun</small><span class="text-ellipsis" id="active">Session Windows</span></span><i data-i="down"></i></button></div>
 </header>
 <main id="main">
  <div class="content">
@@ -712,6 +714,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
    </div>
    <p id="subtitle" hidden></p>
   </div>
+  <div id="lotsBand" role="group" aria-label="Sélection et panier" hidden></div>
   <section class="page" id="Lots" hidden>
    <div class="card stack">
     <div class="between"><div><h2>Périmètre du lot</h2><small id="lotsOrigin"></small></div>
@@ -1134,6 +1137,7 @@ const el=(tag,cls='',text='')=>{const out=document.createElement(tag);out.classN
 const svgNS='http://www.w3.org/2000/svg';
 const icons={
  client:'M3 4H21V20H3ZM7 9L10 12L7 15M13 13L15 15L19 10',
+ more:'M4 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0M11 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0M18 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0',
  bundle:'M3 4H21V9H3ZM5 9V21H19V9M10 13H14',
  company:'M3 21H21M5 21V3H15V21M15 10H19V21M8 7H9M11 7H12M8 11H9M11 11H12M9 21V16H11V21',
  location:'M20 10C20 16 12 22 12 22S4 16 4 10A8 8 0 1 1 20 10ZM15 10A3 3 0 1 1 9 10A3 3 0 1 1 15 10Z',
@@ -1213,7 +1217,7 @@ const pages={
  Ou:['Annuaire','Rangement OU','tree','Vérifiez les deux emplacements avant de déplacer le poste dans l’annuaire.'],
  Laps:['Annuaire','Windows LAPS','key','Consultez le compte local géré du poste sélectionné avec les droits du compte actif.'],
  Serveur:['Serveur WAPT','Serveur','network','État du serveur, sites Active Directory et unités d’organisation.'],
- Depot:['Serveur WAPT','Dépôt privé','box','Consultez les versions, suivez les installations et préparez vos paquets.'],
+ Depot:['Serveur WAPT','Dépôt privé','box','Consultez les versions, suivez les installations, examinez un fichier .wapt et préparez vos paquets.'],
  acl:['Serveur WAPT','Droits et ACL','key','Identifiez les habilitations déclarées et les points à vérifier.'],
  ClientWapt:['Configuration','Client WAPT','client','Localisez wapt-get et vérifiez les fonctions disponibles sur ce poste.'],
  Pack:['Configuration','Configuration portable','bundle','Réunissez les sites et la préproduction. En mode portable, les réglages sont enregistrés à côté de WAPTEXT.exe.'],
@@ -1226,6 +1230,8 @@ const pages={
 // Les raccourcis et les commandes natives conservent leur destination exacte.
 // Seule la navigation latérale regroupe les vues d’une même intervention.
 const modeSets=[
+ // `instead` : un mode coupé dans les réglages laisse la place au premier encore permis.
+ {home:'Lots',title:'Déploiement',instead:true,modes:{Lots:'Lots et vagues',deploiement:'Actions à distance',Operations:'Suivi'}},
  // La fiche d’un poste a ses propres onglets. Le menu ne montre que son entrée.
  {home:'Accueil',title:'Vue du poste',tabs:true,modes:{Accueil:'Résumé',Inventaire:'Matériel'}},
  // Ouverte depuis la fiche, elle n’ajoute pas d’entrée au menu.
@@ -1662,7 +1668,7 @@ const waveView=(()=>{
   const urgent=btn('Correctif urgent','waveUrgent',()=>{mode.value='sites';pilot.value=5;online.checked=true;discard();build.click()});
   urgent.title='Pilote de cinq postes joignables, sites mélangés. Aucun envoi.';form.append(urgent);
   const live=elem('div','','wavePreview');
-  summary=elem('small','','waveSummary');summary.setAttribute('aria-live','polite');
+  summary=elem('small','','waveSummary');
   result=elem('div','','wavePlan');result.className='stack';
   target.append(elem('h3','Déploiement par vagues'),form,live,summary,result);update()
  }
@@ -2781,6 +2787,11 @@ function show(next,studioEntry,back=false,loadingPage=false){
  if(!Object.prototype.hasOwnProperty.call(pages,next))next='Accueil';
  const prefs=window.wxFeatures;
  if(prefs&&!prefs.can(next)){
+  const set=modeSet(next),other=set?.instead&&Object.keys(set.modes).find(prefs.can);
+  if(other){
+   show(other,null,back,loadingPage);
+   notice('« '+set.modes[next]+' » est désactivé dans les réglages. « '+set.modes[other]+' » s’ouvre à la place.','warn');return
+  }
   if(prefs.can(page)&&page&&!loadingPage)return prefs.deny();
   next='Reglages';studioEntry=null
  }
@@ -2802,6 +2813,8 @@ function show(next,studioEntry,back=false,loadingPage=false){
  all('.page').forEach(n=>n.hidden=n.id!==page);
  const [section,title,,description]=pages[page];
  set('section',section);set('title',window.wxFiche?.name(page)||modes?.title||title);set('subtitle',description);
+ // Le groupe du menu ne se répète pas devant un écran du même nom.
+ hide('sectionWrap',section===$('title').textContent);
  if(old!==page)pageHint(!modes&&!['Parc','Supervision','Postes','Terrain','Lots','Requetes','Pack','Lieux','Reglages','Console','Analyse'].includes(page));
  all('nav button').forEach(n=>{if(n.dataset.go===menuPage(page)){n.setAttribute('aria-current','page');n.scrollIntoView({block:'nearest'})}else n.removeAttribute('aria-current')});
  $('main').scrollTop=0;updateChip();window.wxAccess?.pageChanged();
@@ -3005,7 +3018,7 @@ function receive(event){
  // Rust ne connaît plus la question : délai passé, écran masqué ou lecture seule. Son refus ferme l’opération, sans effet.
  if(response.action==='Decision'&&!decision&&pending)response.action=pending;
  const action=response.action;
- // La Boîte à outils traite ses propres échanges. Le Dépôt privé demande la même lecture par ici.
+ // La Boîte à outils traite ses propres échanges. Une archive lue que personne n’attend plus est ignorée.
  if(['Inspect','AtelierCopy','AtelierSave'].includes(action)&&exclusive?.action!==action)return;
  if(action==='SaveStyle'){displayState.result(response);return}
  if(action==='LastView'){window.wxReprise?.result(response);return}

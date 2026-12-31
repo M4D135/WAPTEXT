@@ -50,7 +50,9 @@ async function parc(browser,commun){
   },
   // Préparer un envoi depuis la sélection. La demande reste à confirmer.
   async preparer(action,paquet){
-   if(await page.evaluate(()=>page)!=='deploiement')await page.locator('#machineDeploy').click();
+   // Depuis le Suivi, l’action suivante est à un onglet. Depuis Postes, à un bouton.
+   const la=await page.evaluate(()=>page);
+   if(la==='Operations')await s.vers('deploiement');else if(la!=='deploiement')await page.locator('#machineDeploy').click();
    if(!/wapt-get/.test(await page.locator('#deploiement').innerText()))await s.apres(()=>page.locator('#deploy-check').click());
    await page.locator('[data-deploy-op='+action+']').click();
    if(paquet)await page.locator('#deploy-package').fill(paquet);
@@ -61,6 +63,8 @@ async function parc(browser,commun){
    await f.locator('#deploy-number').fill(String(nombre));
    await s.apres(()=>f.locator('#deploy-send').click())
   },
+  // L’envoi d’une étape ouvre le Suivi : un bouton ramène à la campagne.
+  async revenir(){await page.waitForFunction(()=>page==='Operations'&&!wxBusy());await page.locator('#deploy-back').click();await calme()},
   // Un panier d’un ou plusieurs paquets sur ces postes, avec un client WAPT vérifié.
   async panier(rangs,paquets,{pilote=1,taille=2}={}){
    await s.cocher(...rangs);await s.vers('Lots');
@@ -78,12 +82,12 @@ async function parc(browser,commun){
   async relire(){await s.apres(()=>page.locator('#cart-read').click());await s.calme()},
   // Préparer l’étape, confirmer le nombre, puis constater les postes servis sur le serveur.
   async etape(nombre){
-   await s.apres(()=>page.locator('#cart-prepare').click());await s.envoyer(nombre);await s.calme();
+   await s.apres(()=>page.locator('#cart-prepare').click());await s.envoyer(nombre);await s.revenir();
    return (await wapt('journal')).map(j=>j.uuid)
   },
   // Une ligne du contrôle : état, puis verdict et version.
   controle:()=>page.locator('#cart-step tbody tr').evaluateAll(l=>Object.fromEntries(l.map(r=>[r.cells[0].textContent,r.cells[2].textContent+' | '+r.cells[3].innerText.replace(/\s+/g,' ').trim()]))),
-  bilan:()=>page.locator('#deploiement .pa-metric').evaluateAll(l=>Object.fromEntries(l.map(n=>[n.querySelector('.caps').textContent,Number(n.querySelector('strong').textContent)]))),
+  bilan:()=>page.locator('#deploy-outcome .pa-metric').evaluateAll(l=>Object.fromEntries(l.map(n=>[n.querySelector('.caps').textContent,Number(n.querySelector('strong').textContent)]))),
   // Un message envoyé sans passer par les boutons de la page.
   direct:message=>page.evaluate(message=>new Promise(fini=>{
    chrome.webview.addEventListener('message',({data})=>{if(data.action===message.action)fini([data.ok,data.error])});
@@ -337,7 +341,7 @@ const scenarios={
   assert.match(await s.lire('#dpFilters'),/Tous · 9 Prêt · 9/);assert.match(await s.lire('#dpViews'),/Signataires · 1/);
   await s.vue('parc-depot-controle');
   // L’envoi vérifié mène à la fiche du paquet, sans rien envoyer.
-  await s.vers('deploiement');assert.match(await s.lire('#sends-card'),/Installation vérifiée · demo-agenda/);
+  await s.vers('Operations');assert.match(await s.lire('#sends-card'),/Installation vérifiée · demo-agenda/);
   await s.apres(()=>page.locator('#sends-card').getByRole('button',{name:'Revenir à la version d’avant…'}).click());await s.calme();
   const ligne=page.locator('#dpBackPart tbody tr:not([aria-hidden])').first(),lire=()=>s.lire(ligne);
   const preparer=async bouton=>{await ligne.locator('input').check();await s.apres(()=>page.locator(bouton).click());await ask.waitFor()};
@@ -372,7 +376,7 @@ const scenarios={
   await s.wapt('panne',{route:'trigger-action',genre:'perdue'});
   await s.preparer('install','demo-agenda');await s.envoyer(2);
   // La file du poste, lue une fois, montre la tâche : la demande est dite reçue, jamais renvoyée.
-  await page.locator('#deploiement').getByText('Reçue par le poste',{exact:true}).first().waitFor();await s.calme();
+  await page.locator('#deploy-outcome').getByText('Reçue par le poste',{exact:true}).first().waitFor();await s.calme();
   assert.deepEqual(await s.bilan(),{'Acceptées':0,'Reçues par le poste':1,'Échecs':0,'À vérifier':0,'Non envoyées':1});
   assert.deepEqual((await s.wapt('journal')).map(j=>j.uuid),[uuid(1)]);
   await s.vue('parc-incertain');
@@ -381,7 +385,8 @@ const scenarios={
   assert.match(await s.lire('#deploiement'),/attend une relecture.*Rien n’a été envoyé/);
   assert.equal(await page.locator('#deploy-confirm').isVisible(),false);
   await s.wapt('taches',{etape:'finir'});
-  await s.apres(()=>page.locator('#sends-read').click());
+  // Le refus porte son propre bouton : pas besoin d’ouvrir le Suivi pour relire.
+  await s.apres(()=>page.locator('#deploy-read').click());
   assert.deepEqual(await s.wapt('journal'),[]);
   assert.equal((await s.serveur(nom(1))).paquets.find(p=>p.nom==='demo-agenda').etat,'OK');
   // Vérifié sur le serveur : le second poste peut partir seul.
@@ -396,7 +401,7 @@ const scenarios={
   await s.wapt('signataire',{compte:'lecteur'});
   await s.preparer('install','demo-agenda');await s.envoyer(2);
   assert.deepEqual(await s.bilan(),{'Acceptées':0,'Échecs':1,'À vérifier':0,'Non envoyées':1});
-  assert.match(await s.lire('#deploiement'),/droit|autoris|refus/i);
+  assert.match(await s.lire('#deploy-outcome'),/Vérifiez la session WAPT, les ACL, les certificats et l’accès à la clé de signature\./);
   await s.vue('parc-refus');
   assert.deepEqual((await s.wapt('journal')).map(j=>j.refus),[true]);
   assert.equal((await s.serveur(nom(1))).file.pending.length,0)
@@ -446,7 +451,7 @@ const scenarios={
   // Le pilote part seul. La suite attend la version lue sur ce poste.
   assert.deepEqual(await etats(),attendus([1,'Sans preuve de présence']));
   await s.apres(()=>page.locator('#cart-prepare').click());await s.envoyer(1);
-  assert.deepEqual(await envoyees(),[uuid(1)]);
+  assert.deepEqual(await envoyees(),[uuid(1)]);await s.revenir();
   await relire();
   assert.deepEqual(await etats(),attendus([1,'Acceptée, à vérifier']));assert.equal(await bloquee(),true);
   await s.vue('parc-campagne');
@@ -458,7 +463,7 @@ const scenarios={
   await page.locator('#deploy-number').fill('2');await page.locator('#deploy-send').click();
   await page.waitForFunction(()=>/Tentative d’envoi/.test(document.querySelector('#deploiement').textContent));
   await s.apres(()=>page.locator('#stop').click());
-  assert.deepEqual(await envoyees(),[uuid(2)]);
+  assert.deepEqual(await envoyees(),[uuid(2)]);await s.revenir();
   assert.deepEqual(await etats(),attendus([2,'Issue inconnue'],[7,'Non envoyée']));assert.equal(await bloquee(),true);
   await s.vue('parc-campagne-arret');
   // Console fermée puis rouverte. La tâche se retrouve dans la file du poste : la demande est
@@ -471,7 +476,7 @@ const scenarios={
   assert.deepEqual(await etats(),attendus([2,'Version conforme'],[7,'Sans preuve de présence']));
   // Un échec sur l’agent retient la dernière vague.
   await s.wapt('echec',{poste:nom(7),paquet:'demo-polices'});
-  await s.apres(()=>page.locator('#cart-prepare').click());await s.envoyer(1);
+  await s.apres(()=>page.locator('#cart-prepare').click());await s.envoyer(1);await s.revenir();
   await s.wapt('taches',{etape:'finir'});await relire();
   assert.deepEqual(await etats(),attendus([2,'Version conforme'],[7,'Échec']));assert.equal(await bloquee(),true);
   assert.deepEqual(await envoyees(),[uuid(7)]);

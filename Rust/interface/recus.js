@@ -78,17 +78,17 @@
   banner.append(el('strong','',state.unreadable?'Des reçus d’envoi sont illisibles':
     cut.length>1?count(cut.length,'envoi n’a pas','envois n’ont pas')+' de fin connue':cut.length?'Un envoi n’a pas de fin connue':
     waiting.length>1?count(waiting.length,'reçu d’envoi','reçus d’envoi')+' de plus de sept jours':'Un reçu d’envoi a plus de sept jours'),
-   wxFormat.sentence(el('p'),...(state.unreadable?['Les envois directs restent bloqués. Ouvrez Actions à distance pour les retirer.']:
+   wxFormat.sentence(el('p'),...(state.unreadable?['Les envois directs restent bloqués. Ouvrez-les pour les retirer.']:
     [what(first),first.date&&wxFormat.dateNode(first.date),count(first.left,'poste à vérifier','postes à vérifier')+
     '. Rechargez le parc et relisez les états avant tout nouvel envoi. Rien ne repart tout seul.'])),
    box('actions',...(state.unreadable?[]:[act('sends-reload','Recharger et relire','rotate',()=>wxSource.hosts(()=>api.read(),true),'gradient')]),
-    act('sends-see','Voir les envois','right',()=>{show('deploiement');card.scrollIntoView({block:'nearest'})}),
+    act('sends-see','Voir les envois','right',()=>api.show()),
     act('sends-later','Plus tard','',()=>{later=reason();draw()},'link')))
  }
  function update(next){
   // Une réponse sans reçus ne dit rien : garder le dernier état connu.
   if(next===undefined)return;
-  state=next&&typeof next==='object'?next:null;draw()
+  state=next&&typeof next==='object'?next:null;draw();window.dispatchEvent(new Event('wxSends'))
  }
  function purge(request,title){
   wxAdmin.call('SendsPurge',request,d=>{
@@ -104,7 +104,8 @@
     verified=[...new Set([...verified,...list(d.verified)])].filter(name=>!left.has(name));update(d.sends);done?.(d.left+(d.unread||0))})
   },
   state:()=>state,
-  show(){show('deploiement');if(!card.hidden)card.scrollIntoView({block:'nearest'})}
+  // Les reçus sont dans le Suivi. S’il est coupé dans les réglages, ils restent devant l’action à envoyer.
+  show(){show(card.closest('.page').id);if(!card.hidden)card.scrollIntoView({block:'nearest'})}
  };
  window.addEventListener('wxData',e=>update(e.detail?.sends??null));
  window.addEventListener('wxSent',e=>{if(e.detail)update(e.detail.sends)});

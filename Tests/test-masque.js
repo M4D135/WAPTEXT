@@ -215,9 +215,11 @@ function hote(options){
   // Revenir pendant l’envoi montre son avancement. Repartir ne l’arrête pas non plus.
   await s.reprendre();assert.match(await s.statut(),/Contrôle du résultat/);assert(await s.page.locator('#stop').isVisible());
   await s.masquer();await s.lacher();await s.reprendre();
-  assert.deepEqual(await s.noms(),['DeployConfirm','Mask','Mask']);
-  assert.match(await s.page.locator('#deploiement').innerText(),/Dernier envoi[\s\S]*Demande fictive/);
-  assert.match(await s.statut(),/Envoi terminé/);
+  // La fin de l’envoi ouvre le Suivi, qui lit son journal. Aucune autre demande n’est partie.
+  await s.prete();assert.deepEqual(await s.noms(),['DeployConfirm','Mask','Mask','open']);
+  assert.match(await s.page.locator('#Operations').innerText(),/Dernier envoi[\s\S]*Demande fictive/);
+  // Le message de fin revient une fois ce journal lu.
+  await s.passer(100);assert.match(await s.statut(),/Envoi terminé/);
 
   // Secrets : accès LAPS, valeur relue, mots de passe saisis.
   await s.aller('Laps');

@@ -67,20 +67,26 @@
   if(text)voice.textContent=text
  }
  function say(topic,text){news.set(topic,text);clearTimeout(timer);timer=setTimeout(tell,500)}
- // Postes et les écrans d’envoi ont déjà un compteur annoncé. Le redire ici le doublerait.
- const told=()=>[...($(page)?.querySelectorAll('[aria-live]')||[])].some(n=>visible(n)&&/sélectionné/.test(n.textContent));
- const size=()=>window.wxPostes?.checked?.()||0;
- let target='',picked=0;
+ // Les compteurs à l’écran ne parlent pas : la sélection et le filtre se disent ici, une fois et en bref.
+ const size=()=>window.wxPostes?.checked?.()||0,masked=()=>window.wxPostes?.picked?.().masked.length||0;
+ let target='',picked='0 0',view=null;
  window.addEventListener('wxTarget',()=>{
   // Celui qui tape le nom l’entend déjà.
   if(document.activeElement===$('target')){target=pc();return}
   if(pc()!==target)say('target',()=>{target=pc();return target?'Poste cible '+target:'Aucun poste cible'})
  });
  window.addEventListener('wxSelection',()=>{
-  if(size()!==picked)say('lot',()=>{
-   const n=size(),same=n===picked;picked=n;
-   return same||told()?'':n?'Sélection, '+wxFormat.plural(n,'poste'):'Sélection de postes vide'
+  const now=()=>size()+' '+masked();
+  if(now()!==picked)say('lot',()=>{
+   const n=size(),out=masked(),same=now()===picked;picked=now();
+   return same?'':n?'Sélection, '+wxFormat.plural(n,'poste')+(out?', dont '+wxFormat.number(out)+' hors du filtre':''):'Sélection de postes vide'
   })
+ });
+ // Un relevé qui arrive change la liste sans que personne ait filtré : il a déjà son message.
+ window.wxPostes?.screen.watch(({filter,load,clear})=>{
+  const {view:list,rows}=window.wxPostes.screen,n=()=>list().length;
+  if(load||clear){view=n();news.delete('view');return}
+  if(filter&&n()!==view)say('view',()=>{const same=n()===view;view=n();return same?'':'Vue, '+wxFormat.plural(view,'poste')+' sur '+wxFormat.number(rows().length)})
  });
 
  // Un tableau rendu par Rust reçoit le nom de sa rubrique et la portée de ses titres. La vue est

@@ -75,6 +75,11 @@ const ACTIONS: &[Action] = &[
     },
 ];
 
+/// Actions connues, pour que chacune garde sa case dans les réglages.
+#[cfg(test)]
+pub(crate) fn known() -> impl Iterator<Item = &'static str> {
+    ACTIONS.iter().map(|a| a.op)
+}
 /// Libellé d’une action connue, vide sinon.
 pub(crate) fn label(op: &str) -> &'static str {
     ACTIONS.iter().find(|a| a.op == op).map_or("", |a| a.label)

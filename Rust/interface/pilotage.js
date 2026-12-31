@@ -129,7 +129,7 @@
   const count=el('h2'),caption=el('small'),details=disclosure('Voir les postes');
   const go=button('Choisir les postes','fleet',()=>window.show('Postes'));
   const root=card(box('between',box('title-row fill',box('icon-box',ico('monitor')),box('fill',count,caption)),go),details);
-  root.classList.add('pa-hero');count.setAttribute('aria-live','polite');
+  root.classList.add('pa-hero');
   selectionPanels.push(items=>{
    count.textContent=items.length?fmt(items.length)+(items.length>1?' postes sélectionnés':' poste sélectionné'):'Aucun poste sélectionné';
    go.lastChild.textContent=items.length?'Modifier la sélection':'Choisir les postes';
@@ -218,6 +218,8 @@
    if(operation[4]&&!deploy.hidden&&(document.activeElement===loadCatalog||focusFree()))(available?catalog.search:pkg).focus()
   })
  });
+ // Lu depuis un autre écran, il sert aussi ici : inutile de le redemander.
+ window.addEventListener('wxCatalog',({detail})=>{if(deploy.hidden&&!sending)indexPackages(arr(detail?.packages))});
  // Le catalogue déjà lu reste utilisable. L’échec s’explique ici jusqu’au geste suivant.
  window.addEventListener('wxQuery',({detail:q})=>{
   if(q.op!=='catalog'||q.status==='running'||!catalogAsked)return;
@@ -227,7 +229,8 @@
  const pkgRow=box('stack',box('pa-flow',field('Paquet WAPT',pkg),loadCatalog),launch,catalog.root);
  const preview=identify(button('Préparer la demande','right',prepareDeploy,'pa-main'),'deploy-prepare');
  const explanation=el('small');let directReady=false;
- const outcome=box('stack');outcome.hidden=true;
+ // Sa propre classe : la carte garde sa mise en forme quand elle passe au Suivi.
+ const outcome=identify(box('stack pa-admin'),'deploy-outcome');outcome.hidden=true;
  const progress=el('progress');progress.setAttribute('aria-label','Progression de l’envoi WAPT');
  let stageContext='';
  const stage=el('p'),stop=button('Arrêter','stop',()=>{},'danger');
@@ -441,7 +444,12 @@
     {label:'Tous les états',key:'status',options:labels},tracker(arr(data.rows),packageName));
   const action=operations.find(item=>item[0]===data.op)?.[1];
   for(const r of arr(data.rows))if(report&&r.status==='failed'&&clean(r.detail))report.causes.set(norm(r.uuid)+'\n'+norm(packageName),clean(r.detail));
-  outcome.replaceChildren(card(heading('logs',data.cancelled?'Envoi interrompu':'Dernier envoi',el('small','',[action,data.package].filter(Boolean).join(' · '))),
+  const top=heading('logs',data.cancelled?'Envoi interrompu':'Dernier envoi',el('small','',[action,data.package].filter(Boolean).join(' · ')));
+  // Le lecteur d’écran commence par le résultat quand l’écran passe au Suivi.
+  top.querySelector('h2').tabIndex=-1;
+  const on=identify(button('Revenir à la campagne','list',()=>{window.show('deploiement');cart.scrollIntoView({block:'start'});byId('cart-read')?.focus({preventScroll:true})},'pa-main'),'deploy-back');
+  on.hidden=!campaign;
+  outcome.replaceChildren(card(box('between',top,on),
    box('pa-metrics',...labels.map(([key,title,cls])=>metric(title,fmt(data[key]),cls))),
    counters({accepted:data.sent}),
    el('p','',data.message||'Vérifiez les résultats dans WAPT.'),...arr(data.rows).filter(r=>['failed','unknown'].includes(r.status)).slice(0,3).map(r=>help(r,packageName)),detail));
@@ -456,12 +464,14 @@
  function settle(data,plan,since){
   const row=arr(data.rows).find(r=>r.status==='unknown');if(!row||!window.wxEchecs)return;
   row.queue='Lecture de la file du poste…';renderOutcome(data,plan);
-  setTimeout(()=>window.wxEchecs.received(row.uuid,{op:data.op,package:data.package,since},task=>{
+  // Le Suivi lit son journal en s’ouvrant. La file attend la fin de cette lecture, dix secondes au plus.
+  const free=(run,tries)=>locked()&&tries?setTimeout(()=>free(run,tries-1),125):run();
+  setTimeout(()=>free(()=>window.wxEchecs.received(row.uuid,{op:data.op,package:data.package,since},task=>{
    if(latest!==data||outcome.hidden||!outcome.childElementCount)return;
    if(task){row.status='received';row.detail='Tâche n° '+task.id+' retrouvée dans la file du poste.';row.queue='';data.received=1;data.unknown=Math.max(0,data.unknown-1);accepted.add(demand(data,row))}
    else row.queue='La file du poste n’a pas montré cette demande, ou n’a pas pu être lue. Son état reste à vérifier.';
    renderOutcome(data,plan)
-  }),0)
+  }),80),0)
  }
  // Trois preuves différentes, jamais additionnées. Une valeur absente n’a pas été relue.
  function counters({accepted,installed=null,audited=null}){
@@ -496,12 +506,15 @@
  const basket=[],cartList=identify(box('stack'),'cart-list'),cartNotice=message(),cartResult=identify(box('stack'),'cart-result');
  const addPkg=identify(button('Ajouter au panier','plus',()=>{
   const name=pkg.value.trim();
-  if(!availablePackages.some(p=>p.name===name)){err.set('Choisissez un paquet du catalogue chargé.','warning');return}
-  if(basket.some(p=>norm(p)===norm(name))){err.set('Ce paquet est déjà dans le panier.','warning');return}
-  if(basket.length>=12){err.set('Douze paquets maximum par panier.','warning');return}
-  if(campaign){err.set('Fermez la simulation en cours avant de changer le panier.','warning');return}
-  err.set();basket.push(name);drawBasket()
+  err.set(availablePackages.some(p=>p.name===name)?add(name):'Choisissez un paquet du catalogue chargé.','warning')
  }),'cart-add');
+ // Ajoute un paquet du catalogue. Rend la raison d’un refus, sinon un texte vide.
+ function add(name){
+  const why=campaign||sending?'Fermez la simulation en cours avant de changer le panier.':basket.some(p=>norm(p)===norm(name))?'Ce paquet est déjà dans le panier.':
+   basket.length>=12?'Douze paquets maximum par panier.':'';
+  if(!why){basket.push(name);drawBasket()}
+  return why
+ }
  pkgRow.firstChild.append(addPkg);
  const cartHome=byId('lotsCart');cartHome.classList.add('pa-admin');
  const backCart=identify(button('Retour au panier','list',()=>{window.show('Lots');cart.scrollIntoView({block:'nearest'})}),'cart-return');
@@ -627,6 +640,8 @@
   reportCart.hidden=!report||!allowed('campaignReport');
   if(keptCard.hidden!==(!kept||!!campaign||!allowed('campaignKeep')))drawKept();
   window.wxCampagnes?.sync({busy:sending||!!campaign,basket:basket.length});
+  const back=byId('deploy-back');if(back)back.hidden=!campaign;
+  window.dispatchEvent(new Event('wxBasket'));
   const settings=window.wxWaves?.settings();
   cartSummary.hidden=inLots;control.root.hidden=inLots&&!basket.length;
   if(inLots&&!basket.length&&!cartList.childElementCount)cartList.append(window.wxVide({title:'Aucun paquet dans le panier',image:'box',text:'« Ajouter des paquets » ouvre le catalogue. Le dépôt montre les versions, les dépendances et les variantes.',
@@ -978,7 +993,9 @@
  }
  // Le modèle, le profil de paquets et le compte rendu partent d’ici, sans jamais envoyer.
  window.wxCampagne=Object.freeze({
-  basket:()=>[...basket],open:()=>!!campaign||sending,
+  basket:()=>[...basket],open:()=>!!campaign||sending,add,
+  // Le panier dans Lots et vagues, ou l’étape en cours pendant une campagne.
+  show(){window.show(campaign?'deploiement':'Lots');cart.scrollIntoView({block:'start'});cart.querySelector('button:not(:disabled,[hidden])')?.focus({preventScroll:true})},
   // Préremplir le panier. absent : noms que le dépôt chargé ne connaît pas.
   fill(names,absent){if(campaign||sending)return false;fill(names,absent);return true},
   report:()=>report&&summary(),

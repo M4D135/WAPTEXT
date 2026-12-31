@@ -9,8 +9,10 @@ function mock(){
  window.chrome.webview={
   addEventListener(key,fn){if(key==='message')listeners.push(fn)},
   postMessage({action}){
-   if(action!=='Init')throw new Error('Action inattendue '+action);
-   setTimeout(()=>listeners.forEach(f=>f({data:{action,ok:true,data:{page:'Postes',accounts:[],active:'',target:''}}})),10)
+   // Le Suivi, ouvert après chaque envoi, lit le journal de la session.
+   if(!['Init','Studio'].includes(action))throw new Error('Action inattendue '+action);
+   const data=action==='Init'?{page:'Postes',accounts:[],active:'',target:''}:{module:'Operations',revision:87,html:'<p>Journal fictif</p>'};
+   setTimeout(()=>listeners.forEach(f=>f({data:{action,ok:true,data}})),10)
   }
  }
 }
@@ -114,6 +116,9 @@ function fixture(){
   assert.ok(await el('deploy-send').isDisabled());await page.keyboard.press('Escape');
   await click('cart-prepare');await el('deploy-number').fill('2');await click('deploy-send');
   assert.deepEqual((await calls()).at(-1),['DeployConfirm',{token:'sim',answer:'Confirmer les deux postes ?'}]);
+  // L’étape envoyée ouvre le Suivi. Un bouton ramène à la campagne, restée ouverte.
+  await page.waitForFunction(()=>document.body.dataset.page==='Operations'&&!locked());
+  await click('deploy-back');assert.ok(await el('deploiement').locator('#cart').isVisible());assert.ok(await el('cart-read').isEnabled());
   // La campagne est engagée. Les mêmes fiches restent visibles dans un nouvel ordre.
   await reverse('Site métier');
   await page.evaluate(()=>{
@@ -152,8 +157,9 @@ function fixture(){
   await el('deploy-package').fill('autre');await click('deploy-prepare');
   assert.doesNotMatch(await el('deploy-confirm').innerText(),/déjà accepté/);
   await el('deploy-number').fill('5');await click('deploy-send');
-  assert.match(await el('deploiement').innerText(),/Arrêt à la première anomalie/);
-  await click('deploy-prepare');
+  await page.waitForFunction(()=>document.body.dataset.page==='Operations'&&!locked());
+  assert.match(await el('Operations').innerText(),/Arrêt à la première anomalie/);assert.ok(await el('deploy-back').isHidden(),'aucune campagne ouverte');
+  await page.evaluate(()=>window.show('deploiement'));await click('deploy-prepare');
   assert.match(await el('deploy-confirm').innerText(),/2 postes ont déjà accepté cette demande/);
   await click('deploy-rest');assert.ok(await el('deploy-confirm').isHidden());
   await click('deploy-prepare');

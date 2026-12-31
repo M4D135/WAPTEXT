@@ -11,13 +11,17 @@ const fake=()=>{
     if(action==='Init')return setTimeout(()=>emit('Init',{target:'DEMO01',page:'Postes',accounts:[],active:''}),15);
     if(action==='Admin')return window.simulateAdmin(op,params,data=>emit('Admin',data),reason=>emit('Admin',{},false,reason),data=>emit('Progress',data));
     if(action==='Stop'){emit('Stop',{});window.cancelAdmin();return}
+    // Le Suivi, ouvert après chaque envoi, lit le journal de la session.
+    if(action==='Studio')return emit('Studio',{module:params.module,revision:params.revision,html:'<p>Journal fictif</p>'});
     throw new Error('Action inattendue '+action)
    }
  }
 };
 const mock=()=>{
+ // Par l’entrée du menu, puis par l’onglet quand l’écran en réunit plusieurs.
  window.switchAdmin=id=>{
-  document.querySelector('nav [data-go="'+id+'"]').click();
+  document.querySelector('nav [data-go="'+menuPage(id)+'"]').click();
+  if(menuPage(id)!==id)document.querySelector('[data-mode-page="'+id+'"]').click()
  };
  window.hits=[];window.nt=2000;window.catalogReads=0;
  window.wxSource={...window.wxSource,catalog:done=>{
@@ -120,15 +124,17 @@ const mock=()=>{
  await change(1999);assert.ok(!await visible('#deploy-confirm'));assert.equal((await last())[0],'Deploy');
  await change(2000);await click('#deploy-prepare');await page.fill('#deploy-number','2000');await click('#deploy-send');
  assert.deepEqual(await last(),['DeployConfirm',{token:'token',answer:'Déployer le paquet demandé sur 2000 postes ?'}]);
- const results=page.locator('#deploiement .tw tbody'),total=()=>page.locator('#deploiement .tw table').getAttribute('aria-rowcount');
+ // Le résultat s’affiche dans le Suivi.
+ await page.waitForFunction(()=>document.body.dataset.page==='Operations'&&!wxBusy());
+ const results=page.locator('#deploy-outcome .tw tbody'),total=()=>page.locator('#deploy-outcome .tw table').getAttribute('aria-rowcount');
  assert.equal(await total(),'2001');assert(await results.locator('tr').count()<60);
- await page.selectOption('#deploiement .tw-tools select','unknown');assert.equal(await total(),'2');assert.equal(await results.locator('tr').count(),1);
+ await page.selectOption('#deploy-outcome .tw-tools select','unknown');assert.equal(await total(),'2');assert.equal(await results.locator('tr').count(),1);
  assert.notEqual(await page.locator('#footer').getAttribute('data-kind'),'ok','Pied de page vert avec une demande sans confirmation');
  // Une demande déjà acceptée ne repart jamais sans avertissement.
- await click('#deploy-prepare');
+ await switchTab('deploiement');await click('#deploy-prepare');
  assert.match(await page.locator('#deploy-confirm').innerText(),/déjà accepté/i,'1 999 postes déjà acceptés repartent sans avertissement');
  await page.keyboard.press('Escape');
- assert.equal(await page.locator('#deploiement img').count(),0);
+ assert.equal(await page.locator('#deploiement img,#deploy-outcome img').count(),0);
  await change(1);await click('[data-deploy-op=audit]');await click('#deploy-prepare');
  assert.ok(await disabled('#deploy-send'));assert.equal((await last())[1].package,'');await page.keyboard.press('Escape');
  assert.equal((await last())[0],'Deploy');
@@ -137,7 +143,7 @@ const mock=()=>{
  assert.ok(await visible('#stop'));
  await click('#stop');
  assert.equal(await page.evaluate(()=>window.stopped),true);
- assert.match(await page.locator('#deploiement').innerText(),/Envoi interrompu/);
+ assert.match(await page.locator('#Operations').innerText(),/Envoi interrompu/);
  await switchTab('wads');await page.evaluate(()=>window.invalid=true);await click('#wads-prepare');assert.ok(await disabled('#wads-save'));
  await page.evaluate(()=>window.invalid=false);await click('#wads-prepare');assert.ok(!await disabled('#wads-save'));
  await click('#wads-save');assert.equal((await last())[0],'WadsSave');

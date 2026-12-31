@@ -81,7 +81,6 @@
  const diag=section('diagnostic','Diagnostic','wave');
  // Les gestes déclarés dans panneau.js. L’onglet n’apparaît que s’il en reste un d’actif.
  section('poste','Agir sur le poste','tools').append(window.wxPanneau.root);
- const pack=section('paquet','Paquet WAPT','box');
  const compare=section('listes','Comparer deux listes','list');
  const csv=section('export','Analyse du parc','inventory');
  const rollout=section('suivi','Suivi de déploiement','fleet');
@@ -94,25 +93,20 @@
  function unlock(){
   request=null;host.inert=false;host.setAttribute('aria-busy','false');window.wxLock?.(false)
  }
- function send(action,params,label,done){
+ function send(action,params,label){
   if(window.wxFeatures&&(!wxFeatures.can('Toolbox')))return wxFeatures.deny();
   if(request||locked())return;
   if(!bridge){notice('Ouvrez WAPTEXT depuis le lanceur Windows pour cette action.','warn');return}
-  request={action,done};host.inert=true;host.setAttribute('aria-busy','true');window.wxLock?.(true);notice(label,'busy');
+  request={action};host.inert=true;host.setAttribute('aria-busy','true');window.wxLock?.(true);notice(label,'busy');
   try{bridge.postMessage({action,...params})}
   catch{unlock();notice('Impossible de joindre le lanceur WAPTEXT.','error')}
  }
  bridge?.addEventListener('message',e=>{
   const r=e.data;
   if(!request||r?.action!==request.action)return;
-  const current=request;unlock();
-  if(!r.ok){const reason=r.error||'Opération interrompue.';current.done?.('',reason);notice(reason,'error');return}
-  const data=r.data||{},msg=data.message||r.message;
-  if(current.done){
-   const text=typeof data.text==='string'?data.text:'';
-   current.done(text,text?'':msg||'Aucun résultat disponible.');
-   notice(msg||(text?'Compte rendu disponible.':'Aucun résultat disponible.'),text?'ok':'warn')
-  }else notice(msg||(r.action==='AtelierCopy'?'Texte copié.':'Fichier enregistré.'))
+  unlock();
+  if(!r.ok){notice(r.error||'Opération interrompue.','error');return}
+  notice(r.data?.message||r.message||(r.action==='AtelierCopy'?'Texte copié.':'Fichier enregistré.'))
  });
  function transfer(text,save=false){
   if(!text){notice('Aucune donnée à transmettre.','warn');return}
@@ -197,12 +191,6 @@
  const toolbox=document.getElementById('Toolbox');
  if(toolbox)new MutationObserver(refresh).observe(toolbox,{attributes:true,attributeFilter:['hidden']});
  refresh();
- pack.append(box('card',box('between',node('h2','','Examiner un paquet WAPT'),node('span','tag ok','Lecture seule')),
-  node('p','','Sélectionnez un fichier .wapt pour consulter son contenu sans lancer son installation.'),
-  box('actions',btn('Choisir un fichier .wapt…','',()=>{
-   inspection.clear();send('Inspect',{},'Lecture du paquet…',(text,error)=>inspection.show('Contenu du paquet',text,error))
-  },'folder'))));
- const inspection=output(pack);
 
  // Lecteur local de listes et d'exports. Les guillemets doublés et les retours
  // à la ligne internes à une cellule ne produisent pas de colonnes parasites.
@@ -857,6 +845,6 @@
   session++;resetCompare();resetAudit();clearDeployment();catalog.clear();
   for(const item of [raw,open,deployment,expected])item.value='';
   direct.clear();catalogInfo.textContent='';catalogInfo.hidden=true;
-  inspection.clear();diagnostic.clear();refresh()
+  diagnostic.clear();refresh()
  })
 })();

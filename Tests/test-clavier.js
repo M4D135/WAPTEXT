@@ -162,7 +162,7 @@ const watch=()=>{
   await heard();await p.fill('#target','PC-LAB-0004');assert.deepEqual(await heard(),[]);
   await go('Postes');await heard();await p.locator('#Postes tr.cx-host').first().focus();await press('Enter');assert.deepEqual(await heard(),['Poste cible pc-lab-0001.wxdemo.local']);
   await go('Postes');await p.locator('#Postes tbody input[type=checkbox]').first().check();
-  assert.equal(await t.text('#machineSelected'),'1 sélectionné');assert.deepEqual(await heard(),[],'Le compteur de Postes parle déjà');
+  assert.equal(await t.text('#machineSelected'),'1 sélectionné');assert.deepEqual(await heard(),['Sélection, 1 poste']);assert.equal(await p.locator('#Postes :is(#machineSelected,#machineBatchSummary)[aria-live]').count(),0,'Le compteur ne le redit pas');
   await go('Terrain');await eval_(()=>{wxPostes.useBatch([0,1,2],wxSource.current().revision);wxPostes.useBatch([0,1,2,3],wxSource.current().revision)});
   // Deux sélections de suite, une cible vidée : une seule phrase, sur l’état final.
   assert.deepEqual(await heard(),['Aucun poste cible. Sélection, 4 postes']);

@@ -234,13 +234,17 @@ function hote(options){
    }
    for(const width of [1920,1440,1331,1280,1121,900,715,540,410,320]){
     await s.page.setViewportSize({width,height:640});
+    // Sous 700 pixels, Lecture seule, Thème et Compte s’ouvrent par « Autres commandes ». Le bandeau, lui, reste en vue.
+    const serre=width<=700;assert.equal(await s.page.locator('#headMore').isVisible(),serre,String(width));
+    if(serre){assert.equal(await s.page.locator('#wxReadOnlyBar button').isVisible(),true);await s.page.locator('#headMore').press('Enter')}
     const mesure=await s.page.evaluate(()=>{
      const tete=document.querySelector('body>header'),dans=n=>{const r=n.getBoundingClientRect();return r.width>0&&r.left>=0&&r.right<=innerWidth+.5&&r.bottom<=innerHeight+.5};
      return {page:document.documentElement.scrollWidth<=innerWidth,tete:tete.scrollWidth<=tete.clientWidth,
       visibles:['#wxReadOnly','#wxReadOnlyBar button','#accountBtn','#wxTheme','#wxMaskButton','#footer'].every(q=>dans(document.querySelector(q))),
       contenu:document.querySelector('main').clientHeight>240}
     });
-    assert.deepEqual(mesure,{page:true,tete:true,visibles:true,contenu:true},theme+' · '+width)
+    assert.deepEqual(mesure,{page:true,tete:true,visibles:true,contenu:true},theme+' · '+width);
+    if(serre)await s.page.keyboard.press('Escape')
    }
    if(process.env.WX_SCREENS){await s.page.setViewportSize({width:1366,height:800});await s.aller('Reboot');await s.page.screenshot({path:path.join(process.env.WX_SCREENS,'Lecture-seule-'+theme+'.png')})}
    await s.page.close()

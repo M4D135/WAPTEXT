@@ -98,7 +98,9 @@ const causes=uuids=>({rows:uuids.map(u=>({uuid:u,package:'demo-agenda',version:'
    await p.answer('Deploy',{token:'jeton',op:'install',package:'demo-agenda',count:1,question:'Installer demo-agenda sur 1 poste ?',targets:[{uuid:uid(1),name:nom(1),fqdn:nom(1).toLowerCase()+'.wxdemo.local'}]});
    await page.fill('#deploy-number','1');await p.click('#deploy-send');
    await p.answer('DeployConfirm',{op:'install',package:'demo-agenda',sent:0,failed:status==='failed'?1:0,unknown:status==='unknown'?1:0,skipped:0,message:'Envoi terminé.',rows:[{uuid:uid(1),name:nom(1),fqdn:nom(1).toLowerCase()+'.wxdemo.local',status,detail}]});
-   const aide=page.locator('#deploiement .ec-verify');
+   // Le résultat s’affiche dans le Suivi, au-dessus de son journal.
+   await p.answer('Studio',{module:'Operations',revision:1,html:'<p>Journal fictif</p>'});
+   const aide=page.locator('#Operations .ec-verify');
    if(vues){
     assert.equal(await aide.evaluate(n=>n.open),false,'Replié');await aide.locator('summary').click();
     assert.deepEqual(await aide.locator('button').allInnerTexts(),vues);await p.shot('envoi-'+theme);
@@ -106,7 +108,7 @@ const causes=uuids=>({rows:uuids.map(u=>({uuid:u,package:'demo-agenda',version:'
    }else{
     await p.waiting('tasks');const vide={uuid:uid(1),running:null,errors:[],done:[],cancelled:[],counts:{}},age=vues===false?-3600000:5000;
     await p.answer('tasks',{...vide,pending:[{id:12,kind:'Installation',package:'demo-agenda',created:new Date(Date.now()+age).toISOString()}]});
-    const bilan=(await page.locator('#deploiement').innerText()).replace(/\s+/g,' ');
+    const bilan=(await page.locator('#deploy-outcome').innerText()).replace(/\s+/g,' ');
     if(vues===false){assert.match(bilan,/n’a pas montré cette demande/);assert.doesNotMatch(bilan,/Reçue par le poste/)}
     else assert.match(bilan,/Reçue par le poste/)
    }
@@ -118,13 +120,14 @@ const causes=uuids=>({rows:uuids.map(u=>({uuid:u,package:'demo-agenda',version:'
    await p.click('#deploy-check');await p.answer('Capabilities',{available:true,version:'2.7.0',actions:['install']});
    await page.locator('[data-deploy-op=install]').click();
    const envoi=async(paquet,status)=>{
-    await page.fill('#deploy-package',paquet);await p.click('#deploy-prepare');
+    await page.evaluate(()=>show('deploiement'));await page.fill('#deploy-package',paquet);await p.click('#deploy-prepare');
     await p.answer('Deploy',{token:'jeton',op:'install',package:paquet,count:1,question:'Installer '+paquet+' sur 1 poste ?',targets:[{uuid:uid(1),name:nom(1),fqdn:nom(1).toLowerCase()+'.wxdemo.local'}]});
     await page.fill('#deploy-number','1');await p.click('#deploy-send');
-    await p.answer('DeployConfirm',{op:'install',package:paquet,sent:status==='sent'?1:0,failed:0,unknown:status==='unknown'?1:0,skipped:0,message:'Envoi terminé.',rows:[{uuid:uid(1),name:nom(1),fqdn:nom(1).toLowerCase()+'.wxdemo.local',status,detail:''}]})
+    await p.answer('DeployConfirm',{op:'install',package:paquet,sent:status==='sent'?1:0,failed:0,unknown:status==='unknown'?1:0,skipped:0,message:'Envoi terminé.',rows:[{uuid:uid(1),name:nom(1),fqdn:nom(1).toLowerCase()+'.wxdemo.local',status,detail:''}]});
+    await p.answer('Studio',{module:'Operations',revision:1,html:'<p>Journal fictif</p>'})
    };
    await envoi('demo-agenda','unknown');await p.waiting('tasks');await envoi('demo-lecteur','sent');
-   const bilan=async()=>(await page.locator('#deploiement').innerText()).replace(/\s+/g,' ');
+   const bilan=async()=>(await page.locator('#deploy-outcome').innerText()).replace(/\s+/g,' ');
    assert.match(await bilan(),/Installer · demo-lecteur/);
    await p.answer('tasks',{uuid:uid(1),running:null,pending:[],errors:[],done:[],cancelled:[],counts:{}});
    assert.match(await bilan(),/Installer · demo-lecteur/);assert.doesNotMatch(await bilan(),/Installer · demo-agenda/);await p.end()}

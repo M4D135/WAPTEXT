@@ -22,7 +22,7 @@
  '#depotContent .tw-holder{max-height:var(--dp-height,46vh)}#depotContent .dp-cell{display:flex;gap:6px;align-items:center}.dp-cell button{min-height:24px;padding:2px 8px;font-size:12px}',
  '.dp-bar [aria-pressed=true]{background:var(--wx-hover);color:var(--wx-accent);border-color:var(--wx-accent)}#depotContent .tag.bad{color:var(--danger)}#depotContent h3{font-size:15px;margin:6px 0 0}#dpCard h2{overflow-wrap:anywhere}',
  '.dp-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr));gap:12px 20px}.dp-two>div{min-width:0;display:grid;gap:6px;align-content:start}.dp-list{margin:0;padding:0;list-style:none;display:grid;gap:5px;font-size:13px;max-height:190px;overflow:auto}.dp-list li{overflow-wrap:anywhere}.dp-list button{min-height:24px;padding:1px 6px;font-size:13px}',
- '.dp-effects{margin:0;padding-left:18px;font-size:13px;line-height:1.55;display:grid;gap:3px}',
+ '#dpContent>:not(summary){margin-top:8px}#dpContent summary{cursor:pointer;font-weight:600;font-size:13px}.dp-effects{margin:0;padding-left:18px;font-size:13px;line-height:1.55;display:grid;gap:3px}',
  '.dp-steps{display:flex;flex-wrap:wrap;gap:4px 8px;margin:0;padding:0;list-style:none}.dp-steps li{display:flex;align-items:center}.dp-steps button{min-height:32px;padding:5px 10px;font-size:13px}.dp-steps [aria-current=step]{background:var(--wx-hover);color:var(--wx-accent);font-weight:650}.dp-step{display:grid;gap:10px;justify-items:start}.dp-step[hidden]{display:none}',
  '.dp-ask{width:min(720px,calc(100vw - 20px));max-height:calc(100vh - 26px);overflow:auto}.dp-ask .dialog-content{padding:18px 22px;gap:12px}.dp-ask table{border-collapse:collapse;width:100%;font-size:13px}.dp-ask :is(th,td){text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.dp-ask .actions{justify-content:flex-end}.dp-ask .dp-scroll{max-height:34vh;overflow:auto}'
  ].join('\n')));
@@ -286,18 +286,32 @@
  }
  // Le panneau quitté emporte son bouton : le clavier passe à l’étape ouverte.
  const go=key=>{turn(key);queueMicrotask(()=>steps.querySelector('[aria-current]')?.focus({preventScroll:true}))};
+ // Le contenu lu dans l’archive reste ici jusqu’à la suivante, avec sa copie et son fichier texte.
+ const content=id('dpContent',el('details')),inside=el('pre','panel-log');inside.tabIndex=0;inside.setAttribute('aria-label','Contenu du paquet');
+ const hand=(text,im,action,done)=>run(text,im,()=>send(action,{text:inside.textContent},{direct:true,reply:r=>notice(r.ok?done:r.error||'Opération interrompue.',r.ok?'ok':'warn')}));
+ content.append(el('summary','','Contenu du paquet'),inside,box('dp-bar',hand('Copier le contenu','copy','Copy','Contenu copié.'),hand('Enregistrer…','download','SaveList','Contenu enregistré.')));
  const COMPARED={first:['Première version','ok'],newer:['Supérieure','ok'],same:['Égale','warn'],older:['Inférieure','bad'],unknown:['Non comparable','warn'],unread:['Non comparée','warn']};
- function drawArchive(){
+ function drawArchive(open=false){
   archive.hidden=!seen;if(!seen)return archive.replaceChildren();
+  inside.textContent=clean(seen.text);content.open=open;
   const [text,tone]=COMPARED[seen.compare?.state]||COMPARED.unread;
-  archive.replaceChildren(box('dp-bar',el('strong','',(seen.package||'Paquet inconnu')+' '+(seen.version||'version inconnue')),el('span','tag '+tone,text),el('span','tag '+(seen.signed?'ok':'warn'),seen.signed?'Signature présente':'Signature absente')),el('p','dp-note',clean(seen.compare?.text)))
+  archive.replaceChildren(box('dp-bar',el('strong','',(seen.package||'Paquet inconnu')+' '+(seen.version||'version inconnue')),el('span','tag '+tone,text),el('span','tag '+(seen.signed?'ok':'warn'),seen.signed?'Signature présente':'Signature absente')),el('p','dp-note',clean(seen.compare?.text)),...inside.textContent?[content]:[])
  }
- const author=id('dpAuthor',box('card',box('between',box('title-row',box('icon-box',icon('shield')),el('h2','','Atelier de paquets')),run('Examiner un paquet en détail','scan',()=>tab('paquet'),'link')),steps,archive,panels));
+ // Examiner ne change pas d’étape : l’archive est lue, comparée et montrée, rien de plus.
+ const examine=job('examine','Examiner un fichier .wapt…','scan','Inspect',data=>{
+  seen=data;drawArchive(true);notice('Archive lue. Rien n’est installé ni publié.');
+  archive.scrollIntoView({block:'nearest'})
+ });
+ examine.className='outline';
+ const author=id('dpAuthor',box('card',box('between',box('title-row',box('icon-box',icon('shield')),el('h2','','Atelier de paquets')),examine),steps,archive,panels));
  turn('source');drawArchive();
 
  main.append(following,author);root.append(main,sheet);
  const launch=(...a)=>window.wxRequete.launch(...a);
- window.wxDepot=Object.freeze({launch,follow,unfollow,open,packages:()=>loaded?pkgs.flatMap(p=>p.versions.map(v=>({name:p.name,version:v.version}))):null,followed:p=>same(followed,p)});
+ // La recherche rapide mène au bouton. Le choix du fichier reste un geste.
+ const WORDS='examiner inspecter lire contenu fichier archive paquet .wapt signature atelier';
+ const tools=terms=>can('Depot')&&terms.every(t=>WORDS.includes(t))?[{title:'Examiner un fichier .wapt',small:'Dépôt privé',image:'scan',run(){show('Depot');author.scrollIntoView({block:'start'});examine.focus({preventScroll:true})}}]:[];
+ window.wxDepot=Object.freeze({views:tools,launch,follow,unfollow,open,packages:()=>loaded?pkgs.flatMap(p=>p.versions.map(v=>({name:p.name,version:v.version}))):null,followed:p=>same(followed,p)});
  function reset(){
   session++;if(ask.open)ask.close();followed=health=card=seen=null;asked='';pkgs=[];loaded=false;view='all';level='';search.value='';picked.clear();
   sheet.hidden=true;main.hidden=false;load.lastElementChild.textContent='Charger le dépôt';tell(note);tell(cardNote);tell(backNote);turn('source');drawArchive();drawFollow();redraw();

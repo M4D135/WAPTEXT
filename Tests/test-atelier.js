@@ -20,8 +20,8 @@ const path=require('path');
    postMessage(payload){
     calls.push(payload);
     const {action,kind}=payload;
-    const data=action==='Init'?{page:'Toolbox',target:'WX-01'}:((action==='Diagnostic'||action==='Inspect')?
-     {text:(kind||'Inspect')+' <img src=x onerror=alert(1)> & résultat'}:{message:'Transmis.'});
+    const data=action==='Init'?{page:'Toolbox',target:'WX-01'}:(action==='Diagnostic'?
+     {text:kind+' <img src=x onerror=alert(1)> & résultat'}:{message:'Transmis.'});
     setTimeout(()=>{
      for(const fn of listeners)fn({data:window.fail?{action,ok:false,error:'Erreur simulée'}:{action,ok:true,data}});
      window.fail=false;
@@ -45,7 +45,7 @@ const path=require('path');
   await ready();
   if(failures.length)throw Error(failures.join('\n'));
   // « Agir sur le poste » reste masqué tant qu’aucun geste n’est déclaré.
-  assert.equal(await page.locator('#atelier [role=tab]:visible').count(),await page.evaluate(()=>wxPanneau.panels().length?6:5));
+  assert.equal(await page.locator('#atelier [role=tab]:visible').count(),await page.evaluate(()=>wxPanneau.panels().length?5:4));
   assert.equal(await page.locator('#atelier [data-kind]').count(),12);
   for(const kind of ['Disques','Batterie','Impression','Correctifs','Pilotes','WindowsUpdate','Memoire','Materiel','Horloge','Profils','Reseau','Fiabilite']){
    await click('#atelier [data-kind="'+kind+'"]');
@@ -73,11 +73,8 @@ const path=require('path');
   await click('#atelier [data-kind=Memoire]');
   assert.match(await page.locator('#at-diagnostic').innerText(),/Erreur simulée/);
   assert.equal(await suites(),0);
-  await click('#at-paquet-tab');
-  await button('paquet','Choisir un fichier .wapt…');
-  assert.deepEqual(await last(),{action:'Inspect'});
-  await button('paquet','Copier');
-  assert.match((await last()).text,/Inspect <img/);
+  // L’examen d’un fichier .wapt est au Dépôt privé, avec construire, signer et publier.
+  assert.equal(await page.locator('#at-paquet-tab').count(),0);
   await click('#at-listes-tab');
   await page.fill('#at-list-a','wx01|WX01|WX02,WX04;wx05');
   await page.fill('#at-list-b','computer_name;site\nWX02;B\nWX04;A\nWX09;B\nWX09;B\n*;B');
@@ -302,7 +299,7 @@ const path=require('path');
   assert.equal(await page.locator('#atelier img').count(),0);
   for(const width of [780,840,1140]){
    await page.setViewportSize({width,height:720});
-   for(const name of ['suivi','export','listes','paquet','diagnostic']){
+   for(const name of ['suivi','export','listes','diagnostic']){
     await click('#at-'+name+'-tab');await overflow()
    }
   }

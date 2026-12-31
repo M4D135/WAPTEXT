@@ -67,7 +67,7 @@ const scenarios={
   const open=async()=>{await page.locator('#machineTable tbody tr.cx-host').first().click({button:'right'});await menu.waitFor()},groups=()=>menu.locator('.cx-group').allInnerTexts().then(l=>l.map(s=>s.toLowerCase()));
   const under=()=>page.evaluate(()=>{const o={};let g='';for(const n of document.getElementById('wxMenu').children)if(n.className==='cx-group')o[g=n.textContent]=[];else if(n.matches('button'))o[g].push(n.dataset.command||n.dataset.recent);return o});
   await open();assert.deepEqual(await groups(),['lecture','modification','danger']);
-  const first=await under();assert.deepEqual(first.Danger,['Reboot']);assert.deepEqual(first.Modification,['panels','repair','Ou','Renommer','replace'].filter(id=>first.Modification.includes(id)));assert(first.Lecture.includes('inventory')&&!first.Lecture.includes('Reboot'));
+  const first=await under();assert.deepEqual(first.Danger,['Reboot']);assert.deepEqual(first.Modification,['panels','repair','Ou','Renommer','replace','setAside','basket','lot'].filter(id=>first.Modification.includes(id)));assert(first.Lecture.includes('inventory')&&!first.Lecture.includes('Reboot'));
   // L’en-tête complet : nom, site, connexion, dernier contact et compte.
   const head=await menu.locator('.cx-head').evaluate(n=>[n.firstChild.textContent,...[...n.querySelectorAll('.cx-sub')].map(s=>s.textContent)]);
   assert.deepEqual([head[0],head[1],head[3]],[host.fqdn,'Site AA · Lieu AA',host.user]);assert.match(head[2],/^Joignable · contact \d\d\/\d\d\/\d{4} \d\d:\d\d · /);

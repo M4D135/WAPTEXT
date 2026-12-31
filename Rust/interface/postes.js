@@ -147,7 +147,8 @@
    window.wxActions?.bind(tr,r.host);
    const issue=identities?.reasons.get(r.host);if(issue)tr.dataset.uuidIssue=issue;
    if(r===target)tr.dataset.target='1';
-   tr.ondblclick=e=>{if(split.dataset.aside&&!e.target.closest('button,input')&&!locked())window.wxSource.open(r.host)}
+   tr.ondblclick=e=>{if(split.dataset.aside&&!e.target.closest('button,input')&&!locked())window.wxSource.open(r.host)};
+   tr.draggable=!!r.name&&!!window.wxLot?.able();tr.ondragstart=e=>window.wxLot?.drag(e,r.host)
   },
   onSort:()=>sync(),onCopy:list=>copy(list),onShape:layoutChanged,onActive:r=>tell({active:r}),onAside:(r,on)=>tell({aside:on,row:r}),
   onPosition:({first,last,total})=>{topRow=Math.max(0,first-1);const t=total?num(first)+' à '+num(last)+' sur '+num(total):'';if(position.textContent!==t)position.textContent=t}
@@ -214,7 +215,7 @@
  const pager=grid.pager();pager.classList.add('pc-nav');
 
  // --- Sélection
- const count=identified(node('strong'),'Selected');count.setAttribute('aria-live','polite');
+ const count=identified(node('strong'),'Selected');
  const states=identified(node('span','pc-states'),'SelectedStates');
  const clear=identified(action('Clear','Tout décocher','close','link',()=>modify(()=>selected.clear())),'','Tout décocher');
  const push=action('List','Reprendre la sélection','list','outline',()=>transfer('list'));
@@ -234,7 +235,7 @@
   if(snapshot&&items.every(r=>found.has(r)))window.wxComparaison.open(items.map(r=>r.host))
  });
  const batches=identified(action('Batches','Lots et sélections','list','outline',()=>expand(batches,panel,panel.hidden)),'','Lots et sélections');
- const batchSummary=identified(node('strong'),'BatchSummary');batchSummary.setAttribute('aria-live','polite');
+ const batchSummary=identified(node('strong'),'BatchSummary');
  const invert=action('Invert','Inverser les résultats','','outline',()=>modify(()=>{
   for(const r of filtered)if(r.name&&!selected.delete(r))selected.add(r)
  }));
@@ -399,6 +400,9 @@
  gotoLots.dataset.view='Lots';batchSummary.after(gotoLots);
  window.addEventListener('wxPage',e=>{
   const dedicated=e.detail==='Lots';gotoLots.hidden=dedicated;
+  // Les cinq compteurs restent en haut des trois modes du Déploiement. Postes les garde dans son panneau.
+  const band=menuPage(e.detail)==='Lots',place=band?$('lotsBand'):panel;$('lotsBand').hidden=!band;
+  if(metrics.parentNode!==place)place.prepend(metrics);
   if(dedicated&&panel.parentNode!==$('lotsPanel')){
    inline=!panel.hidden;$('lotsPanel').append(panel);panel.hidden=false
   }else if(!dedicated&&panel.parentNode!==results){

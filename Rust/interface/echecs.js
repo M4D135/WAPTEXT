@@ -239,6 +239,6 @@
  for(const event of ['wxClear','wxLogout'])window.addEventListener(event,()=>{owner='';forget();snapshot=null;by=new Map();if(dialog.open)dialog.close();draw();turn(tab)});
  window.addEventListener('wxPage',e=>{if(e.detail==='Operations')turn(tab)});window.addEventListener('wxFeaturesChanged',()=>{turn(tab);draw()});
  const WORDS='erreurs de paquets echec cause installation panne solution';
- Object.assign(window.wxEchecs,{open,views:terms=>can('Operations')&&can('packageErrors')&&terms.every(t=>WORDS.includes(t))?[{title:'Erreurs de paquets',small:'Suivi des opérations',run:open,image:'alert'}]:[]});
+ Object.assign(window.wxEchecs,{open,views:terms=>can('Operations')&&can('packageErrors')&&terms.every(t=>WORDS.includes(t))?[{title:'Erreurs de paquets',small:'Déploiement · Suivi',run:open,image:'alert'}]:[]});
  Object.freeze(window.wxEchecs);draw();turn('journal')
 })();

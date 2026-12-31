@@ -19,9 +19,9 @@
   '#wavePreview{display:grid;gap:8px}#wavePreview:empty{display:none}.av-strip{display:flex;height:26px;border-radius:8px;overflow:hidden;gap:2px;background:var(--surface)}.av-strip i{display:grid;place-items:center;min-width:5px;font:600 11px/1 inherit;font-style:normal;overflow:hidden;color:#fff}',
   '.av-pilot{background:#5b3fd0}.av-wave{background:#1f63c9}.av-last{background:#0b6f78}.av-out{background:repeating-linear-gradient(45deg,#8a96a8 0 4px,#6c7889 4px 8px)}',
   '.av-legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--secondary)}.av-legend span{display:inline-flex;gap:6px;align-items:center}.av-legend i{width:12px;height:12px;border-radius:3px;flex:none}',
-  '#avant dl{margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:8px}#avant dl>div{border:1px solid var(--line);border-radius:10px;padding:9px 11px;display:grid;gap:2px;align-content:start;min-width:0}',
-  '#avant dt{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:12px;color:var(--secondary)}#avant dd{margin:0;font-size:13px;overflow-wrap:anywhere}#avant dd :is(strong,small){display:block}#avant dd button{display:block;padding:0;min-height:22px;font-size:12px}',
-  ':is(#avant,#machineCheck,#imaging,#cart) .pc-bar{display:flex;flex-wrap:wrap;align-items:center;gap:7px;min-width:0}#avant .av-tools{gap:8px 14px;justify-content:flex-end}#avant .av-tools>*{flex:none}#avRepo small{display:block}',
+  '#avant dl{margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,max(215px,(100% - 24px)/4)),1fr));gap:8px}#avant dl>div{border:1px solid var(--line);border-radius:10px;padding:9px 11px;display:grid;gap:2px;align-content:start;min-width:0}',
+  '#avant dt{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:12px;color:var(--secondary)}#avant dt .tag{flex:none;white-space:nowrap}#avant dd{margin:0;font-size:13px;overflow-wrap:anywhere}#avant dd :is(strong,small){display:block}#avant dd button{display:block;padding:0;min-height:22px;font-size:12px}',
+  ':is(#avant,#machineCheck,#imaging,#cart) .pc-bar{display:flex;flex-wrap:wrap;align-items:center;gap:7px;min-width:0}#avant .av-tools{gap:8px 14px;justify-content:flex-end}#avant .av-tools>*{flex:none}#avant>.between>.fill{flex:1 1 280px}#avRepo small{display:block}',
   '#avAsideAsk{width:min(480px,calc(100vw - 28px))}#avAsideAsk .actions{justify-content:flex-end}'
  ].join('\n')));
 

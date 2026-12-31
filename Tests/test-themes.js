@@ -115,15 +115,17 @@ function mock(){
   });
   assert.ok(contrast>4.5,'Nombre au centre d’un anneau · contraste '+contrast.toFixed(2));
   await page.evaluate(()=>wxPresentation.close());
+  // Sous 700 pixels, le bouton est derrière « Autres commandes ».
+  const deplier=async()=>{if(page.viewportSize().width<=700)await page.locator('#headMore').click();await trigger.click()};
   for(const width of [1440,1121,1011,900,715,540,390,320]){
    await page.setViewportSize({width,height:800});
-   await trigger.click();
+   await deplier();
    const rect=await menu.boundingBox();
    assert.ok(rect&&rect.x>=0&&rect.y>=0&&rect.x+rect.width<=width&&rect.y+rect.height<800,'Menu hors de la fenêtre à '+width+' px');
    assert.equal(await page.locator('header').evaluate(n=>n.scrollWidth>n.clientWidth+1),false);
    await page.locator('#target').click();assert.ok(await menu.isHidden());
   }
-  await trigger.click();
+  await deplier();
   await page.evaluate(()=>window.wxLock(true));
   await page.waitForFunction(()=>document.getElementById('wxThemeMenu').hidden);
   await page.evaluate(()=>window.wxLock(false));

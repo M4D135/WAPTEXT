@@ -23,6 +23,8 @@ function bridge(){
     return answer({server,user:windowsUser,hosts:hosts(),stamp:'31/12/2026 08:00',revision:++revision,sends:window.engine});
    if(action==='ApiLogout')return answer();
    if(action==='SaveStyle')return answer({style:v.style??{}});
+   // Le Suivi lit le journal de la session en s’ouvrant.
+   if(action==='Studio')return answer({module:v.module,revision:v.revision,html:'<p>Journal fictif</p>'});
    if(action!=='Admin'){window.unexpected=action;return answer({},false,'Action imprévue')}
    if(op==='Capabilities')return answer({available:true,actions:['install','remove','auditPackage','audit','update','upgrade'],version:'2.6.1.17901'});
    if(op==='Deploy'){
@@ -63,10 +65,10 @@ function bridge(){
   await page.waitForFunction(()=>window.wxSource.current()?.hosts.length===6&&!window.wxBusy());
  };
  const idle=page=>page.waitForFunction(()=>!window.wxBusy());
- const asked=page=>page.evaluate(()=>requests.filter(r=>!['Init','probe'].includes(r)));
+ const asked=page=>page.evaluate(()=>requests.filter(r=>!['Init','probe','Studio'].includes(r)));
  try{
   let page=await open();
-  const banner=()=>page.locator('#sends-banner'),card=()=>page.locator('#sends-card'),go=id=>page.evaluate(id=>show(id),id);
+  const banner=()=>page.locator('#sends-banner'),card=()=>page.locator('#sends-card'),go=async id=>{await page.evaluate(id=>show(id),id);await idle(page)},on=()=>page.evaluate(()=>document.body.dataset.page);
   assert(await banner().isHidden(),'Bandeau avant la connexion');
   await login(page);
   // Fermeture brutale : le bandeau attend le technicien, rien ne part seul.
@@ -78,7 +80,8 @@ function bridge(){
   await page.click('#sends-later');assert(await banner().isHidden());
   await page.evaluate(()=>wxSource.hosts(()=>{},true));await idle(page);
   assert(await banner().isHidden(),'Bandeau revenu après « Plus tard »');
-  await go('deploiement');
+  // Les reçus sont dans le Suivi, avec leurs états à relire.
+  await page.evaluate(()=>wxSends.show());await idle(page);assert.equal(await on(),'Operations');
   assert.match(await card().innerText(),/Fin inconnue/);assert.match(await card().innerText(),/2 postes à vérifier sur 3/);
   assert.equal(await page.locator('#sends-card img').count(),0);
   const remove=page.locator('[data-send]');assert(await remove.isDisabled());assert.match(await remove.getAttribute('title'),/Relisez d’abord/);
@@ -89,7 +92,7 @@ function bridge(){
   await page.setViewportSize({width:1250,height:900});
 
   // Préparation bloquée pour les mêmes postes : phrase claire, relecture, aucun aperçu.
-  await page.evaluate(()=>wxPostes.useBatch([0,1,2],wxSource.current().revision));
+  await go('deploiement');await page.evaluate(()=>wxPostes.useBatch([0,1,2],wxSource.current().revision));
   await page.click('#deploy-check');await page.fill('#deploy-package','outil');await page.click('#deploy-prepare');await idle(page);
   const note=page.locator('#deploiement .note.warning').filter({hasText:'attend une relecture'});
   assert.match(await note.innerText(),/Rien n’a été envoyé/);
@@ -110,19 +113,20 @@ function bridge(){
   // Envoi accepté : la carte suit le reçu rendu par Rust.
   await page.evaluate(()=>wxPostes.useBatch([2],wxSource.current().revision));
   await page.click('#deploy-prepare');await page.fill('#deploy-number','1');await page.click('#deploy-send');await idle(page);
+  assert.equal(await on(),'Operations');assert(await card().isVisible());
   assert.match(await card().innerText(),/POSTE-3/);assert.doesNotMatch(await card().innerText(),/Fin inconnue/);
   assert(await banner().isHidden());
 
   // Envoi mené par une autre fenêtre : rien à relire, attendre.
   await page.evaluate(()=>{window.running=true;window.engine=window.sends([window.item({live:true,interrupted:false})]);wxSource.hosts(()=>{},true)});await idle(page);
   assert.match(await card().innerText(),/En cours dans une autre fenêtre/);assert(await page.locator('#sends-read').isDisabled());
-  await page.evaluate(()=>wxPostes.useBatch([0],wxSource.current().revision));
+  await go('deploiement');await page.evaluate(()=>wxPostes.useBatch([0],wxSource.current().revision));
   await page.click('#deploy-prepare');await idle(page);assert(await note.isVisible());
   assert.equal(await page.locator('#deploy-read,#deploy-others').count(),0);
 
   // Retrait à la main : la question vient de Rust, annuler n’envoie rien.
   await page.evaluate(()=>{window.running=false;window.leave=1;window.engine=window.sends([window.item({id:'9',expired:true,removable:true,interrupted:false})]);wxSource.hosts(()=>{},true)});await idle(page);
-  assert.match(await banner().innerText(),/Un reçu d’envoi a plus de sept jours/);
+  assert.match(await banner().innerText(),/Un reçu d’envoi a plus de sept jours/);await page.click('#sends-see');await idle(page);assert.equal(await on(),'Operations');
   await remove.click();await page.waitForSelector('#confirmDialog[open]');
   assert.match(await page.locator('#confirmText').innerText(),/Retirer 1 reçu sans résultat confirmé/);
   await page.click('#cancelConfirm');assert(await card().isVisible());
@@ -158,6 +162,10 @@ function bridge(){
   await page.evaluate(()=>window.wxSends.read());await idle(page);
   assert.doesNotMatch(await card().textContent(),/Installation vérifiée/);
   await page.close();
+
+  // Suivi coupé dans les réglages : les reçus restent devant l’action à envoyer.
+  page=await open(()=>{window.off=['Operations']});await login(page);await page.click('#sends-see');await idle(page);
+  assert.equal(await on(),'deploiement');assert(await page.locator('#deploiement #sends-card').isVisible());await page.close();
 
   // Fonction coupée : ni carte, ni bandeau, ni demande, même par un appel direct.
   page=await open(()=>{window.off=['sendReceipts']});await login(page);await go('deploiement');

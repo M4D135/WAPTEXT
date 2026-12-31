@@ -158,9 +158,27 @@ fn switches(v: &Value) -> &'static [&'static str] {
         ("Api", "depot") => &["Depot", "repoHealth"],
         // Un retour emploie les mêmes envois : couper la désinstallation coupe aussi ce pas.
         ("Admin", "Deploy") if !v["rollback"].is_null() => match string(&v["operation"]) {
-            "remove" => &["Depot", "packageCard", "rollback", "deploiement", "deploy.remove"],
-            _ => &["Depot", "packageCard", "rollback", "deploiement", "deploy.install"],
+            "remove" => &["Depot", "packageCard", "rollback", "deploiement", "send", "deploy.remove"],
+            _ => &["Depot", "packageCard", "rollback", "deploiement", "send", "deploy.install"],
         },
+        // Chaque action WAPT a sa case dans les réglages. Une action inconnue est refusée plus loin.
+        ("Admin", "Deploy") => match string(&v["operation"]) {
+            "install" => &["deploiement", "send", "deploy.install"],
+            "remove" => &["deploiement", "send", "deploy.remove"],
+            "auditPackage" => &["deploiement", "send", "deploy.auditPackage"],
+            "audit" => &["deploiement", "send", "deploy.audit"],
+            "update" => &["deploiement", "send", "deploy.update"],
+            "upgrade" => &["deploiement", "send", "deploy.upgrade"],
+            _ => &["deploiement", "send"],
+        },
+        // Coupée entre l’aperçu et l’accord, la fonction arrête aussi l’accord.
+        ("Admin", "DeployConfirm") => &["deploiement", "send"],
+        ("Admin", "ImagingPrepare" | "ImagingConfirm") => &["wads", "imageWrite"],
+        // Abandonner une demande préparée reste toujours possible.
+        ("Admin", "ImagingDiscard") => &[],
+        ("Admin", op) if op.starts_with("Imaging") || op.starts_with("Wads") => &["wads"],
+        ("Admin", "PermissionsPreview" | "PermissionsApply") => &["acl", "aclWrite"],
+        ("Admin", op) if op.starts_with("Permissions") => &["acl"],
         ("Api", "fleetErrors" | "fleetCauses") | ("Solutions", _) => &["Operations", "packageErrors"],
         ("Admin", "cancelTask") => &["tracking", "cancelTask"],
         ("Api", "wakeInfo") => &["wakeInfo"],
@@ -186,7 +204,8 @@ fn switches(v: &Value) -> &'static [&'static str] {
         }
         ("Admin", "CampaignPreview") if !v["rule"].is_null() => &["deploiement", "campaign", "campaignRule"],
         ("Admin", "CampaignPreview") if v["resume"] == true => &["deploiement", "campaign", "campaignKeep"],
-        ("Admin", "CampaignPreview" | "CampaignRead" | "CampaignPrepare") => &["deploiement", "campaign"],
+        ("Admin", "CampaignPrepare") => &["deploiement", "campaign", "send", "deploy.install"],
+        ("Admin", "CampaignPreview" | "CampaignRead") => &["deploiement", "campaign"],
         _ => &[],
     }
 }
@@ -2442,6 +2461,15 @@ mod tests {
             (admin("CampaignRetry"), "campaign", "campaignRule"),
             (admin("CampaignRead"), "deploiement", "campaign"),
             (admin("CampaignPrepare"), "deploiement", "campaign"),
+            (admin("CampaignPrepare"), "send", "deploy.install"),
+            (admin("DeployConfirm"), "deploiement", "send"),
+            (admin("WadsPrepare"), "wads", "wads"),
+            (admin("ImagingList"), "wads", "wads"),
+            (admin("ImagingPrepare"), "wads", "imageWrite"),
+            (admin("ImagingConfirm"), "wads", "imageWrite"),
+            (admin("Permissions"), "acl", "acl"),
+            (admin("PermissionsPreview"), "acl", "aclWrite"),
+            (admin("PermissionsApply"), "acl", "aclWrite"),
             (json!({"action":"Admin","op":"CampaignPreview","rule":{}}), "campaign", "campaignRule"),
             (json!({"action":"Admin","op":"CampaignPreview","resume":true}), "campaign", "campaignKeep"),
             (json!({"action":"Admin","op":"CampaignPreview","resume":true,"rule":{}}), "campaignKeep", "campaignRule"),
@@ -2452,6 +2480,19 @@ mod tests {
             assert!(!ask(json!([]), &request), "{request}");
             let resting = ask(prefs::switched_off(&json!({})), &request);
             assert_eq!(resting, prefs::OPTIONAL.contains(&key), "{request}");
+        }
+        // Permises, ces deux demandes ouvrent une boîte de fichiers : seule leur case est lue ici.
+        assert_eq!(switches(&admin("WadsInspect")), ["wads"]);
+        assert_eq!(switches(&admin("WadsSave")), ["wads"]);
+        assert!(switches(&admin("ImagingDiscard")).is_empty());
+        // Toute action de déploiement connue suit sa propre case, celle que montre la page.
+        for op in crate::deploy::known() {
+            let request = json!({"action":"Admin","op":"Deploy","operation":op,"uuids":["x"]});
+            for key in ["deploiement".to_owned(), "send".to_owned(), format!("deploy.{op}")] {
+                assert!(ask(json!([key]), &request), "{op} sans {key}");
+            }
+            let other = if op == "audit" { "deploy.update" } else { "deploy.audit" };
+            assert!(!ask(json!([other]), &request), "{op}");
         }
         // Les événements du poste servent à la chronologie et aux plantages : l’une des deux suffit.
         for (off, refused) in [
