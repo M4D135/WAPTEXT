@@ -897,6 +897,12 @@ const scenarios={
   await s.clic(onglet);await tuile('disabledActive').click();await app.getByRole('button',{name:'Voir la réactivation · '+nom}).click();
   await page.waitForFunction(()=>document.activeElement?.dataset.op==='accountEnable');await libre();
   assert.deepEqual(ecarts(avant,await s.photo()),[]);assert.deepEqual(await s.ecritures(),[]);
+  // En lecture seule, la fiche se relit mais rien ne se prépare.
+  await page.locator('#wxReadOnly').click();await page.locator('#wxReadOnlyBar').waitFor();await libre();
+  await s.clic(onglet);await tuile('adOnly').click();await app.getByRole('button',{name:/Préparer la désactivation · P990001BB123001/}).click();
+  await page.waitForFunction(()=>/n’est pas possible ici|Lecture seule/.test(document.getElementById('status').textContent));await libre();
+  assert.equal(await app.locator('.ad-edit-plan').count(),0);
+  await page.locator('#wxReadOnlyBar').getByRole('button',{name:'Désactiver'}).click();await dialogue(s,'Désactiver la lecture seule');await libre();
   // Compte désactivé après la lecture : la ligne est ancienne, la fiche relue décide et rien n’est préparé.
   const seul='P990001BB123001',dn=Object.keys(avant).find(k=>k.startsWith('CN='+seul+','));
   await s.banc({op:'poser',dn,attribut:'userAccountControl',valeurs:['4098']});const change=await s.photo();
@@ -906,7 +912,10 @@ const scenarios={
   // Relu désactivé, il propose l’étude du retrait, qui reste un diagnostic.
   await s.clic(onglet);await s.clic('Lire tous les ordinateurs');await tuile('adOnly').click();
   await app.getByRole('button',{name:'Étudier le retrait · '+seul}).click();
-  await app.locator('.ad-retire[open] h4').first().waitFor();await libre();assert.match(await s.lire('.ad-retire'),/Constats/);await s.vue('ecarts-retrait');
+  await app.locator('.ad-retire[open] h4').first().waitFor();await libre();assert.match(await s.lire('.ad-retire'),/Constats/);
+  // Le diagnostic arrive sous les yeux et au clavier, pas plus haut ou plus bas dans la page.
+  assert.equal(await page.evaluate(()=>document.activeElement.closest('.ad-retire')?.open),true);
+  assert(await page.evaluate(()=>{const b=document.querySelector('.ad-retire[open] h4').getBoundingClientRect();return b.top>=0&&b.bottom<=innerHeight}),'Diagnostic hors de l’écran');await s.vue('ecarts-retrait');
   assert.deepEqual(ecarts(change,await s.photo()),[]);assert.deepEqual(await s.ecritures(),[]);
   // Un poste s’ouvre dans Postes sans se cocher, puis la vérification part des postes cochés.
   await s.clic(onglet);await tuile('ghosts').click();await app.getByRole('button',{name:'Postes · P990001ZZ999001'}).click();

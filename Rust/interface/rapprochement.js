@@ -70,7 +70,7 @@
   })
  }
  const kinds=Object.freeze([
-  ['disabledActive','Désactivés mais en service','Le compte est désactivé dans l’annuaire et le poste répond encore à WAPT.'],
+  ['disabledActive','Désactivés mais en service','Le compte est désactivé dans l’annuaire. Le poste répond à WAPT, ou lui a répondu depuis moins de sept jours.'],
   ['names','Noms DNS différents','Même nom court des deux côtés, suffixe différent.'],
   ['system','Systèmes différents','WAPT et l’annuaire n’annoncent pas le même Windows.'],
   ['adOnly','Dans l’annuaire seulement','Un compte ordinateur sans fiche WAPT.'],

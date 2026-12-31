@@ -33,6 +33,8 @@ function park(now){
    assert.equal((await page.evaluate(()=>natif.calls.map(q=>q.action))).filter(a=>!['Init','Api','SaveStyle','LastView'].includes(a)).length,0,'Rien n’est envoyé')
   };
   const quality=async()=>{await goToPage(page,'Serveur');if(!await page.isVisible('#qualityBody'))await t.click('#qualityDesk summary')};
+  // Le module du relevé étendu, s’il est chargé, laisse la place à celui de l’essai.
+  await page.evaluate(()=>{window.wxEtendu=null;dispatchEvent(new Event('wxExtended'))});
   await quality();
 
   // Sans relevé étendu : inconnu, pas nul, et aucun bouton qui ne mènerait à rien.

@@ -52,6 +52,11 @@
   for(let d=b.closest('details');d;d=d.parentElement.closest('details'))d.open=true;
   b.scrollIntoView({block:'center'});return b
  }
+ // Le diagnostic arrive au milieu d’une longue fiche : l’amener sous les yeux et au clavier.
+ function study(){
+  const report=panel().querySelector('.ad-retire[open]');
+  report?.querySelector('summary').focus({preventScroll:true});report?.scrollIntoView({block:'start'})
+ }
  // La correction proposée dépend de l’état relu, jamais de la ligne seule.
  function remedy(row){
   const c=row.computer;
@@ -59,7 +64,7 @@
   if(kind==='disabledActive'&&can('enableAccount'))return ['Voir la réactivation',()=>card(row,()=>{const b=press('accountEnable','La réactivation');if(b){b.focus();notice('Fiche relue. La réactivation attend votre confirmation.')}})];
   if(kind!=='adOnly')return null;
   if(c.enabled===true&&can('accountDisable'))return ['Préparer la désactivation',()=>card(row,()=>press('prepareAccountDisable','La désactivation')?.click())];
-  if(c.enabled===false&&can('adRetire'))return ['Étudier le retrait',()=>card(row,()=>press('adRetireAccount','L’étude du retrait')?.click())];
+  if(c.enabled===false&&can('adRetire'))return ['Étudier le retrait',()=>card(row,()=>{if(press('adRetireAccount','L’étude du retrait'))studioView.run('adRetireAccount',null,study)})];
   return null
  }
  function toPostes(hosts,label){
@@ -78,7 +83,7 @@
      !r.computer&&['waptOnly','ghosts','outside'].includes(kind)&&small('Chercher dans l’annuaire',()=>studioView.link('prefillComputer',r.host.host)),fix&&small(...fix)));
     td.onclick=e=>e.preventDefault()
    }},
-   {key:'contact',title:'Dernier contact WAPT',min:176,sample:'30/12/2026 23:59 · il y a 59 min',value:r=>r.host?.contact??null,text:r=>r.host?.contact?window.wxFormat.date(r.host.host.contact,{relative:false}):'',cell:(r,td)=>{if(r.host?.contact)td.append(dateNode(r.host.host.contact));else td.textContent='–'}},
+   {key:'contact',title:'Dernier contact WAPT',min:190,sample:'30/12/2026 23:59 · il y a 59 min',value:r=>r.host?.contact??null,text:r=>r.host?.contact?window.wxFormat.date(r.host.host.contact,{relative:false}):'',cell:(r,td)=>{if(r.host?.contact)td.append(dateNode(r.host.host.contact));else td.textContent='–'}},
    {key:'days',title:'Connexion AD',help:'Âge de la dernière connexion connue de l’annuaire. Windows ne la met à jour que toutes les une à deux semaines.',type:'number',value:r=>r.computer?.days??null,text:r=>Number.isFinite(r.computer?.days)?plural(r.computer.days,'jour'):''},
    {key:'detail',title:'Constat',min:190,value:r=>r.detail}
   ],
