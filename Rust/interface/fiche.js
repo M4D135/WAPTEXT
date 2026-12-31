@@ -141,7 +141,7 @@
   const errors=packs?packs.filter(r=>word(r.status,'package').tone==='bad').length:Number.isSafeInteger(w.errors_count)?w.errors_count:null;
   const status=stateNode(errors?'ERROR':live?.status,'host');
   if(errors)status.lastChild.data=' '+plural(errors,'erreur');
-  $('hostFacts').replaceChildren(...(host?[stateNode(live.reachable,'reach'),fact('Dernier contact',dateNode(live.contact)),fact('Paquets',status),fact('Utilisateur',el('b','',clean(host.user)||'–'))]:[]));
+  $('hostFacts').replaceChildren(...(host?[stateNode(live.reachable,'reach'),fact('Dernier contact',dateNode(live.contact)),fact('Paquets',status),fact('Utilisateur',el('b','',clean(host.user)||'–')),...(window.wxCarnet?.chips('host',host.uuid)||[])]:[]));
   $('hostFacts').hidden=!host
  }
  // L’inventaire relu est plus récent que la ligne du parc : ses valeurs la complètent.
@@ -199,39 +199,51 @@
   if(!clean(host?.uuid))return 'Sélectionnez une fiche WAPT unique disposant d’un UUID.';
   return wxUuid.audit(wxSource.current()).reasons.has(host)?DOUBT:''
  }
- function fetchList(kind){
-  const source=wxSource.current(),h=host,why=blocked();
-  if(!source){wxSource.hosts(()=>{if(mode===kind)load()});return}
-  if(why){notice(why,'warn');return}
-  if(locked()||lists[kind]?.pending)return;
-  const token=generation,start=performance.now(),q={op:kind,arg:h.uuid,id:1e9+ ++asked,time:new Date().toLocaleTimeString('fr-FR')};
+ // Une liste WAPT d’un poste, pour cette fiche ou pour une autre vue. « done » reçoit la liste,
+ // ou null avec sa raison. « mine » dit si l’appelant attend encore cette réponse.
+ function readList(kind,h,done,mine=()=>true){
+  const source=wxSource.current(),start=performance.now(),q={op:kind,arg:h.uuid,id:1e9+ ++asked,time:new Date().toLocaleTimeString('fr-FR')};
   const tell=(status,rows=[],error='')=>window.dispatchEvent(new CustomEvent('wxQuery',{detail:{...q,status,error,count:rows.length,ms:Math.round(performance.now()-start)}}));
-  const list=lists[kind]={...lists[kind],pending:true};
-  // Un poste ou un relevé remplacé entre-temps ne reçoit pas cette réponse.
-  const mine=()=>token===generation&&lists[kind]===list&&wxSource.current()===source;
-  const settle=error=>{list.pending=false;list.error=error;paint()};
-  if(!send('Api',{op:kind,arg:h.uuid},{direct:true,prompt:LISTS[kind].wait,drop(){tell('cancel',[],'Session modifiée pendant la lecture.');if(mine())settle('Lecture interrompue.')},reply(r,read){
+  const fail=(status,kind,why,read,said=why)=>{tell(status,[],said);done(null,why,{kind,read})};
+  const sent=send('Api',{op:kind,arg:h.uuid},{direct:true,prompt:LISTS[kind].wait,drop(){fail('cancel','drop','Lecture interrompue.',null,'Session modifiée pendant la lecture.')},reply(r,read){
    const data=r.data||{},error=r.ok?clean(data.error):clean(r.error)||'Lecture impossible.';
-   // Avec une autre lecture en cours ou un autre onglet ouvert, le message dit de laquelle il parle.
-   const named=text=>!read.away&&(read.stopping||reads.size||mode!==kind)?read.label+' · '+text:text;
    if(r.closed===true||data.closed===true){tell('error',[],error);wxSource.expire();notice(error||'Session interrompue. Reconnectez-vous.','error');return}
-   if(!mine()||data.uuid&&data.uuid!==h.uuid){
-    tell('cancel',[],'Cible modifiée pendant la lecture.');if(mine())settle('Réponse d’une autre fiche. Recommencez la lecture.');
-    notice('La cible ou le relevé a changé pendant la lecture. Résultat écarté.','warn');return
-   }
-   if(error){tell(read.stopping?'cancel':'error',[],error);settle(error);notice(named(error),read.stopping?'warn':'error');return}
+   if(!mine()||wxSource.current()!==source||data.uuid&&data.uuid!==h.uuid)return fail('cancel','other','Réponse d’une autre fiche. Recommencez la lecture.',read,'Cible modifiée pendant la lecture.');
+   if(error)return fail(read.stopping?'cancel':'error',read.stopping?'stop':'error',error,read);
    let rows=arr(data.packages),warning=clean(data.warning);const total=rows.length;
    if(kind==='software')rows=rows.filter(row=>clean(row?.name));
-   if(total&&!rows.length){
-    // Le relevé est bien arrivé, sans rien d’exploitable. L’ancienne liste ne vaut plus.
-    lists[kind]={error:'Inventaire logiciel illisible. WAPT n’a fourni aucun nom exploitable.'};tell('error',[],lists[kind].error);paint();notice(lists[kind].error,'error');return
-   }
+   // Le relevé est bien arrivé, sans rien d’exploitable. L’ancienne liste ne vaut plus.
+   if(total&&!rows.length)return fail('error','void','Inventaire logiciel illisible. WAPT n’a fourni aucun nom exploitable.',read);
    if(rows.length!==total)warning='Inventaire logiciel partiel. Certaines lignes n’ont aucun nom exploitable.';
-   lists[kind]={rows,at:Date.now(),warning,query:'',key:'name',sign:1};
-   tell('ok',rows);paint();facts();changed();
-   notice(named(warning||'Lecture terminée · '+plural(rows.length,'ligne')+'.'),warning?'warn':'ok')
-  }})){delete lists[kind];return}
-  tell('running');paint()
+   tell('ok',rows);done({rows,at:Date.now(),warning},'',{kind:'ok',read})
+  }});
+  if(sent)tell('running');
+  return sent
+ }
+ function fetchList(kind){
+  const why=blocked();
+  if(!wxSource.current()){wxSource.hosts(()=>{if(mode===kind)load()});return}
+  if(why){notice(why,'warn');return}
+  if(locked()||lists[kind]?.pending)return;
+  const token=generation,list=lists[kind]={...lists[kind],pending:true};
+  // Un poste ou un relevé remplacé entre-temps ne reçoit pas cette réponse.
+  const mine=()=>token===generation&&lists[kind]===list;
+  const sent=readList(kind,host,(got,error,{kind:end,read})=>{
+   // Avec une autre lecture en cours ou un autre onglet ouvert, le message dit de laquelle il parle.
+   const named=text=>!read.away&&(read.stopping||reads.size||mode!==kind)?read.label+' · '+text:text;
+   if(got){
+    lists[kind]={...got,query:'',key:'name',sign:1};paint();facts();changed();
+    notice(named(got.warning||'Lecture terminée · '+plural(got.rows.length,'ligne')+'.'),got.warning?'warn':'ok');return
+   }
+   if(mine()){
+    if(end==='void')lists[kind]={error};else{list.pending=false;list.error=error}
+    paint()
+   }
+   if(end==='other')notice('La cible ou le relevé a changé pendant la lecture. Résultat écarté.','warn');
+   else if(end!=='drop')notice(end==='void'?error:named(error),end==='stop'?'warn':'error')
+  },mine);
+  if(!sent){delete lists[kind];return}
+  paint()
  }
  function results(){
   const {rows=[],query='',key,sign}=lists[mode]||{},terms=fold(query).split(/\s+/).filter(Boolean);
@@ -318,30 +330,36 @@
   return !!host&&!!uuid&&!wxSource.isLocal()&&!!q&&q.split('.')[0]===dns(host.name||host.fqdn).split('.')[0]&&
    (!host.fqdn||dns(host.fqdn).split('.')[0]===q.split('.')[0])&&wxSource.current().hosts.filter(h=>lower(h.uuid)===uuid).length===1
  }
+ // L’objet ordinateur d’un poste, pour cette fiche ou pour une autre vue. Seul un objet dont le nom
+ // DNS est celui de la fiche WAPT est rendu : un homonyme n’est jamais pris pour le poste.
+ function readObject(h,target,view,done,mine=()=>true){
+  const profile=wxAccess.identity('directory');
+  return send('DirectoryCard',{target},{direct:true,view,drop(){done(null,'Lecture interrompue. Recommencez.',{kind:'drop'})},reply(response,read){
+   if(!mine()||profile!==wxAccess.identity('directory'))return done(null,'Le poste, le profil ou le relevé a changé pendant la lecture. Résultat écarté.',{kind:'other',read});
+   if(!response.ok)return done(null,response.error||'Fiche annuaire indisponible.',{kind:'error',read});
+   const data=response.data||{},address=dns(data.DNS),fqdn=dns(h.fqdn);
+   if(!address||dns(data.Name)!==target.split('.')[0]||address.split('.')[0]!==dns(data.Name)||
+    (target.includes('.')&&target!==address)||(fqdn.includes('.')&&fqdn!==address))
+    return done(null,'Le nom DNS de l’objet AD diffère de la fiche WAPT. Vérifiez la cible avant toute intervention.',{kind:'void',read});
+   done({...data,at:Date.now()},'',{kind:'ok',read})
+  }})
+ }
  function readCard(){
   if(!canRead()||request||locked())return;
-  const ref=request={generation,target:dns(pc()),uuid:host.uuid,profile:wxAccess.identity('directory')};
+  const ref=request={generation,target:dns(pc()),uuid:host.uuid};
   info.textContent='Lecture de l’objet ordinateur…';
-  if(!send('DirectoryCard',{},{direct:true,view:annuaire,reply:(r,read)=>receive(r,read,ref)})){request=null;info.textContent='La lecture n’a pas pu démarrer.'}
+  const mine=()=>generation===ref.generation&&ref.target===dns(pc())&&ref.uuid===host?.uuid;
+  if(!readObject(host,ref.target,annuaire,(data,reason,{kind,read})=>{if(request===ref)request=null;if(kind!=='drop')receive(data,reason,kind,read);else if(mine())info.textContent=reason},mine)){request=null;info.textContent='La lecture n’a pas pu démarrer.'}
  }
- function receive(response,read,ref){
-  if(request===ref)request=null;
-  if(generation!==ref.generation||ref.profile!==wxAccess.identity('directory')||ref.target!==dns(pc())||ref.uuid!==host?.uuid){
-   notice('Fiche Active Directory · Le poste, le profil ou le relevé a changé pendant la lecture. Résultat écarté.','warn');return
+ function receive(data,reason,kind,read){
+  if(kind==='other'){notice('Fiche Active Directory · '+reason,'warn');return}
+  if(!data){
+   // La fiche déjà lue reste affichée après une coupure. Un autre objet AD l’efface.
+   if(kind==='void'){eraseCard();paint();changed()}
+   info.textContent=reason+(ad?' La lecture précédente reste affichée.':'');notice(reason,read.stopping?'warn':'error');return
   }
-  const data=response.data||{};
-  // La fiche déjà lue reste affichée après une coupure. Un autre objet AD l’efface.
-  const fail=(reason,erase=false,kind='error')=>{
-   if(erase){eraseCard();paint();changed()}
-   info.textContent=reason+(ad?' La lecture précédente reste affichée.':'');notice(reason,kind)
-  };
-  if(!response.ok){fail(response.error||'Fiche annuaire indisponible.',false,read.stopping?'warn':'error');return}
-  const address=dns(data.DNS),fqdn=dns(host.fqdn);
-  if(!address||dns(data.Name)!==ref.target.split('.')[0]||address.split('.')[0]!==dns(data.Name)||
-   (ref.target.includes('.')&&ref.target!==address)||(fqdn.includes('.')&&fqdn!==address)){
-   fail('Le nom DNS de l’objet AD diffère de la fiche WAPT. Vérifiez la cible avant toute intervention.',true);return
-  }
-  search.value='';ad={...data,at:Date.now()};info.textContent='Lu à '+clock(ad.at)+(ad.Partial?' · Lecture partielle':'');
+  const fqdn=dns(host.fqdn);
+  search.value='';ad=data;info.textContent='Lu à '+clock(ad.at)+(ad.Partial?' · Lecture partielle':'');
   values.replaceChildren(labelled('Nom DNS',ad.DNS),labelled('Compte ordinateur',ad.Enabled===true?'Activé':ad.Enabled===false?'Désactivé':''),labelled('Système AD',ad.OS),labelled('Modification AD',dateNode(ad.Changed)));
   placement.replaceChildren(labelled('Unité selon WAPT',host.ou),labelled('Objet dans Active Directory',ad.DN));
   // Le même rapprochement que dans le résumé, en une ligne.
@@ -414,9 +432,10 @@
  window.wxFiche=Object.freeze({
   reset,open,name,data,showUsers:()=>tab('Users'),
   // Les lectures WAPT qui complètent le résumé. L’annuaire garde son compte et son propre bouton.
-  missing,complete(){rest=missing();more()},readCard,canRead
+  missing,complete(){rest=missing();more()},readCard,canRead,readList,readObject
  });
  window.addEventListener('wxFiche',()=>{facts();paint();if(rest.length)setTimeout(more)});
+ window.addEventListener('wxNotes',facts);
  // La ligne du relevé remplacé sert à dire ce qui a changé sur ce poste.
  window.addEventListener('wxData',()=>{previous=host&&readAt?{at:readAt,row:host}:null;readAt=Date.now()});
  window.addEventListener('wxFeaturesChanged',()=>{paint();changed()});

@@ -43,6 +43,7 @@ const MODULES: &[&str] = &[
     "fiche-resume",
     "note",
     "ticket",
+    "carnet",
     "qualite",
     "theme",
     "nav",

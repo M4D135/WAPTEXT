@@ -47,12 +47,13 @@
   inventory:'Lecture de l’inventaire non terminée',tracking:'Lecture du suivi non terminée',tasks:'Lecture de la file non terminée',
   reports:'Lecture des rapports non terminée',report:'Lecture du rapport non terminée',equipment:'Lecture du matériel non terminée',
   agentUsers:'Lecture des utilisateurs non terminée',server:'Lecture du serveur non terminée',
-  software:'Lecture des logiciels non terminée',updates:'Lecture des mises à jour non terminée'
+  software:'Lecture des logiciels non terminée',updates:'Lecture des mises à jour non terminée',notes:'Lecture des notes non terminée'
  };
  const saves={
   SaveAccount:'Enregistrement du profil non terminé',SaveViews:'Enregistrement des vues non terminé',SavePins:'Enregistrement des widgets non terminé',
   SaveSupervision:'Enregistrement du tableau non terminé',SetupTLS:'Enregistrement de la connexion non terminé',
-  ExportPresentation:'Export de la présentation non terminé',ExportFleet:'Export du bilan non terminé',CreateHours:'Création du paquet non terminée'
+  ExportPresentation:'Export de la présentation non terminé',ExportFleet:'Export du bilan non terminé',CreateHours:'Création du paquet non terminée',
+  Notes:'Enregistrement de la note non terminé',ExportTable:'Export du tableau non terminé'
  };
  // Actes locaux ou outils externes. Ni lecture ni écriture suivie.
  const others={

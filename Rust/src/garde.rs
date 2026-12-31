@@ -9,7 +9,8 @@
 //! et la configuration partagée ne change pas (fichier maître hors affichage,
 //! menu WAPT, comptes enregistrés, connexion). Restent possibles les lectures,
 //! les exports, les copies, les préférences d’affichage, le cahier local de
-//! l’annuaire et l’ouverture ou la fermeture d’une session.
+//! l’annuaire, les notes du technicien et l’ouverture ou la fermeture d’une session.
+//! Une note, une étiquette ou un rappel s’écrit sur ce PC, jamais dans WAPT.
 use crate::string;
 use serde_json::Value;
 
@@ -30,6 +31,8 @@ const ACTIONS: &[&str] = &[
     "SaveViews",
     "SavePins",
     "SaveSupervision",
+    // Carnet local : note, étiquette et rappel.
+    "Notes",
     // Lectures et calculs.
     "Convert",
     "Waves",
@@ -82,6 +85,7 @@ const API: &[&str] = &[
     "server",
     "software",
     "updates",
+    "notes",
 ];
 
 const ADMIN: &[&str] = &[
@@ -319,6 +323,7 @@ const ANNUAIRE: &[&str] = &[
     "observed",
     "prefillUser",
     "prefillComputer",
+    "noteOpen",
     // Lectures approfondies.
     "nestedGroups",
     "compareNested",

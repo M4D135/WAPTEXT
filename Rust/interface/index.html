@@ -770,6 +770,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
   <section class="page" id="acl" hidden></section>
   <section class="page" id="Serveur" hidden><div id="serverDesk" class="stack"></div></section>
   <section class="page" id="Postes" hidden><div id="machines" class="stack"></div></section>
+  <section class="page" id="Traiter" hidden><div id="notesDesk" class="stack"></div></section>
   <section class="page" id="Depot" hidden><div id="depotContent" class="stack"></div></section>
   <div id="hostNames" class="fc-names" hidden>
    <div id="hostIds" class="fc-ids"></div>
@@ -799,6 +800,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
    <div id="fcResume" class="fc-panel">
     <div class="fc-columns"><div id="fcFindings"></div>
      <div class="stack">
+      <div class="card" id="fcNote" hidden></div>
       <div class="card" id="fcIdentity"><h2>Identité</h2><dl id="hostDetails" class="fc-grid"></dl></div>
       <div class="card" id="fcNetwork">
        <div class="between"><h2>Connexion réseau</h2><button data-job="Network" data-pc class="outline"><i data-i="rotate"></i>Vérifier le réseau</button></div>
@@ -1194,6 +1196,7 @@ const pages={
  Parc:['Parc','Tableau de bord','fleet','Parc visible dans WAPT et contrôles Windows à la demande.'],
  Supervision:['Parc','Supervision','inventory','Composez vos tableaux, ouvrez les postes concernés et préparez une présentation.'],
  Postes:['Parc','Postes','monitor','Explorez l’inventaire et préparez une sélection sur tout le parc.'],
+ Traiter:['Parc','À traiter','bell','Vos notes, étiquettes et rappels sur les postes et les comptes. Tout reste sur ce PC.'],
  Terrain:['Parc','Sites et carte','location','Retrouvez les sites à traiter, ouvrez leurs postes ou préparez un lot. Choisissez la carte hors ligne, le plan IGN ou la photo aérienne.'],
  Lots:['Déploiement','Lots et vagues','list','Examinez les cibles, préparez un pilote puis vérifiez chaque vague avant de poursuivre.'],
  deploiement:['Déploiement','Actions à distance','fleet','Vérifiez les cibles et lancez les actions signées par le client WAPT.'],
@@ -1259,7 +1262,7 @@ const adChanges=new Set([...typedDirectoryActions,'accountEnable','accountUnlock
 // leur numéro et se terminent dans n’importe quel ordre. Rust décide de la voie. La
 // page tient la même liste pour savoir ce qui peut rester utilisable.
 const lanes={
- wapt:'hosts catalog package host inventory tracking tasks reports report equipment agentUsers server software updates'.split(' '),
+ wapt:'hosts catalog package host inventory tracking tasks reports report equipment agentUsers server software updates notes'.split(' '),
  poste:'Network Ping Fleet Service Cache Journaux Diagnostic LiveHardware DirectoryCard'.split(' '),
  annuaire:{
   actions:['RefreshAdMetrics'],confirmations:[...adChanges],
@@ -1277,7 +1280,7 @@ function laneOf(action,params={}){
 const readNames={
  hosts:'Postes du parc',catalog:'Dépôt WAPT',package:'Paquet',host:'Paquets du poste',inventory:'Inventaire WAPT',tracking:'Journaux de l’agent',
  tasks:'File de l’agent',reports:'Liste des rapports',report:'Rapport',equipment:'Matériel WMI et DMI',agentUsers:'Comptes vus par l’agent',
- server:'Serveur WAPT',software:'Logiciels',updates:'Windows Update',Studio:'Annuaire',RefreshAdMetrics:'Indicateurs de l’annuaire',
+ server:'Serveur WAPT',software:'Logiciels',updates:'Windows Update',notes:'Notes et rappels',Studio:'Annuaire',RefreshAdMetrics:'Indicateurs de l’annuaire',
  Network:'Réseau',Ping:'Ping',Fleet:'Bilan Windows',Service:'Service WAPT',Cache:'Cache des paquets',Journaux:'Journaux',
  Diagnostic:'Diagnostic',LiveHardware:'Inventaire en direct',DirectoryCard:'Fiche Active Directory'
 };
@@ -2204,6 +2207,7 @@ const studioView=(()=>{
   if(page==='Annuaire'&&view==='Ou'&&btn.dataset.key){
    window.wxPesto?.remainingMove(rename,btn.dataset.key);return
   }
+  if(view==='Traiter'&&btn.dataset.key){window.wxCarnet.from(btn);return}
   if(page==='Annuaire'&&['agentUsers','prepareOne'].includes(view)){
    if(/^(0|[1-9]\d*)$/.test(host))link(view,snapshot()?.hosts?.[Number(host)]);
    return
@@ -2366,7 +2370,7 @@ const studioView=(()=>{
   if(data.module==='Terrain')bindAtlas(n,previousMapFocus,position,data.background);
   if(data.module==='Interventions')window.wxPesto?.workRendered(n);
   if(data.module==='Annuaire'){
-   restoreBranch(n,restore);window.wxAdSelection?.render(n);window.wxAdDesk?.render(n,restore?.form,text=>send('Copy',{text}));
+   restoreBranch(n,restore);window.wxAdSelection?.render(n);window.wxAdDesk?.render(n,restore?.form,text=>send('Copy',{text}));window.wxCarnet?.render(n);
    if(data.supervisionBridge&&typeof data.supervisionBridge==='object')window.dispatchEvent(new CustomEvent('wxAdSupervision',{detail:data.supervisionBridge}))
   }
   if(data.prefs){
@@ -2660,7 +2664,7 @@ function show(next,studioEntry,back=false,loadingPage=false){
  toggleNames(importNames);sync()
 }
 function updateChip(){
- const isPc=!['Lots','Console','Terrain','Pack','ClientWapt','Entreprise','Reglages','Lieux','Analyse','Interventions','Annuaire','Operations','Compte','Menu','Parc','Supervision','Postes','Depot','Serveur','Toolbox','Requetes','deploiement','wads','acl'].includes(page);
+ const isPc=!['Lots','Console','Terrain','Pack','ClientWapt','Entreprise','Reglages','Lieux','Analyse','Interventions','Annuaire','Operations','Compte','Menu','Parc','Supervision','Postes','Traiter','Remplacement','Depot','Serveur','Toolbox','Requetes','deploiement','wads','acl'].includes(page);
  const info=window.wxEnterprise?.lab0===false?null:pc().match(/^[psv]990001([0-9a-z]{2})([0-9a-z]{3})\d{3}(?:\.|$)/i);
  const here=window.wxSource?.isLocal?.();
  set('targetInfo',here?'Ce poste':ip()||'');
@@ -2929,7 +2933,7 @@ function deliver(action,response,data,asked){
     if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-24'}
     if(data.engine)document.querySelector('.brand span').title='Moteur '+data.engine;
     window.wxPins?.init?.(data.pins||[],data.portablePins||[]);initialTarget=str(data.target);initialIP=str(data.ip);$('target').value=initialTarget;
-    profileData(data);show(data.page,null,false,true);notice(data.message||'Prêt.');window.wxSource?.init?.(data);
+    profileData(data);show(data.page,null,false,true);notice(data.message||'Prêt.');window.wxCarnet?.init(data.notes);window.wxSource?.init?.(data);
     if(data.masterRefused){
      // Le bandeau est vite remplacé par la détection du serveur. Cette carte reste.
      const alert=el('div','card master-refused',data.masterRefused);

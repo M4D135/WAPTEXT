@@ -34,6 +34,15 @@
   return got
  }
 
+ // L’annuaire donne l’emplacement du compte. Seule l’unité qui le contient se compare.
+ const parent=v=>clean(v).replace(/^cn=(?:\\.|[^,\\])*,\s*(?=(ou|cn|dc)=)/i,'');
+ // La virgule échappée d’un nom d’unité n’est pas un séparateur : l’échappement est gardé.
+ const unit=v=>fold(v).replace(/\s*(?<!\\),\s*/g,',');
+ // Un chemin sans domaine d’un côté ne prouve pas deux emplacements différents.
+ const rooted=v=>/(^|,)\s*dc=/i.test(clean(v));
+ // true, false, ou null quand on ne peut pas conclure.
+ const sameUnit=(a,b)=>!clean(a)||!clean(b)?null:unit(a)===unit(b)||(rooted(a)&&rooted(b)?false:null);
+
  // failing : paquets en erreur, si leur liste a été lue. reference : version d’agent la plus répandue.
  function list({host,card=null,extended=null,updates=null,failing=null,reference='',now=Date.now()}){
   const h=host||{},wapt='Relevé WAPT',wide='Inventaire de l’agent',ad='Active Directory',wu='Windows Update';
@@ -105,18 +114,12 @@
    if(card.Enabled===false)add('directory','Compte ordinateur',online||seen!==null&&seen<7*DAY?'bad':'info','Désactivé dans l’annuaire'+(online?' alors que le poste répond':''),ad,read,open);
    else if(card.Enabled===true)add('directory','Compte ordinateur','ok','Actif dans l’annuaire',ad,read);
    else add('directory','Compte ordinateur','unknown','État non lu',ad,read,open,false);
-   const row=(key,title,a,b,norm,known=true)=>compare.push({key,title,wapt:clean(a)||'–',ad:clean(b)||'–',same:clean(a)&&clean(b)?norm(a)===norm(b)||(known?false:null):null});
+   const row=(key,title,a,b,same)=>compare.push({key,title,wapt:clean(a)||'–',ad:clean(b)||'–',same:clean(a)&&clean(b)?same(a,b):null}),by=norm=>(a,b)=>norm(a)===norm(b);
    const short=v=>fold(v).split('.')[0].replace(/\$$/,'');
-   // La virgule échappée d’un nom d’unité n’est pas un séparateur : l’échappement est gardé.
-   const unit=v=>fold(v).replace(/\s*(?<!\\),\s*/g,',');
-   // L’annuaire donne l’emplacement du compte. Seule l’unité qui le contient se compare.
-   const parent=v=>clean(v).replace(/^cn=(?:\\.|[^,\\])*,\s*(?=(ou|cn|dc)=)/i,'');
    const os=v=>fold(v).replace(/^microsoft /,'').replace(/\bprofessionnel\b|\bprofessional\b/,'pro').replace(/\bentreprise\b/,'enterprise').replace(/\bfamille\b/,'home');
-   row('name','Nom',h.name||h.fqdn,card.Name||card.DNS,short);
-   // Un chemin sans domaine d’un côté ne prouve pas deux emplacements différents.
-   const rooted=v=>/(^|,)\s*dc=/i.test(clean(v));
-   row('unit','Unité',parent(h.ou),parent(card.DN),unit,rooted(h.ou)&&rooted(card.DN));
-   row('system','Système',h.os,card.OS,os);
+   row('name','Nom',h.name||h.fqdn,card.Name||card.DNS,by(short));
+   row('unit','Unité',parent(h.ou),parent(card.DN),sameUnit);
+   row('system','Système',h.os,card.OS,by(os));
    // Un compte désactivé contredit un poste qui répond encore. Un compte actif ne prouve rien d’un poste muet.
    compare.push({key:'active',title:'Activation',wapt:contact===null?'–':'Contact '+when(now,contact),ad:card.Enabled===true?'Actif':card.Enabled===false?'Désactivé':'–',
     same:contact===null||typeof card.Enabled!=='boolean'?null:card.Enabled?seen<=30*DAY||null:seen<7*DAY?false:null});
@@ -126,5 +129,5 @@
   const findings=checks.filter(c=>c.state in rank&&(c.state!=='unknown'||c.needed)).map((c,i)=>[c,i]).sort((a,b)=>rank[a[0].state]-rank[b[0].state]||a[1]-b[1]).map(([c])=>c);
   return {findings,checks,compare}
  }
- window.wxConstats=Object.freeze({list,order,system,patch,updates})
+ window.wxConstats=Object.freeze({list,order,system,patch,updates,parent,sameUnit})
 })();

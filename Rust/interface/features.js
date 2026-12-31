@@ -9,7 +9,7 @@
  }
  const extra={
   Ou:'#peFollow,#peVerifyOu',acl:'#accessWaptAudit',
-  Parc:'#viewServer',Postes:'#dash-postes',Supervision:'#sv-board',
+  Parc:'#viewServer',Postes:'#dash-postes',Traiter:'#fcNote,#ntDue,[data-command=note]',Supervision:'#sv-board',
   Accueil:'#dash-open-one,[data-command=host]',Inventaire:'#hostInventory,[data-command=inventory]',
   Lots:'#machineBatches,#openLots,#cart-return,#cart-settings',deploiement:'#machineDeploy,#cart-check,#cart-prepare,#cart-more,#hrsDeploy,#sends-see',
   Annuaire:'#fcRead,#fcComputer,#fcCompare,#fcTabAnnuaire,#fcAnnuaire,[data-command=directory]',
@@ -19,7 +19,7 @@
   Interventions:'Studio.prepareHost',Console:'Console',Ping:'Ping',Partage:'Share',Reboot:'Restart',
   Cache:'Cache OpenCache',Journaux:'Journaux OpenLogs',Laps:'Laps CopyLaps',
   Service:'Service StartService RestartService',Ou:'FindOU Move',Renommer:'Names FindName Rename',
-  Annuaire:'DirectoryCard',Menu:'ApplyMenu RestoreMenu',Lots:'Waves',Inventaire:'Api.inventory'
+  Annuaire:'DirectoryCard',Traiter:'Notes Api.notes Studio.noteOpen',Menu:'ApplyMenu RestoreMenu',Lots:'Waves',Inventaire:'Api.inventory'
  };
  for(const [key,[section,title]] of Object.entries(pages)){
   if(key==='Reglages')continue;
@@ -52,6 +52,7 @@
   ['Parc','slides','Présentations et projection','#sv-present','ExportPresentation'],
   ['Parc','windows','Bilan Windows','#viewWindows,#desktopChecks,[data-command=fleet],#toFleet,#fleetStart','Fleet ExportFleet'],
   ['Parc','compare','Comparaison des postes','#machineCompare'],
+  ['Parc','tableExport','Export d’un tableau en CSV','#ntExportSave','ExportTable'],
   ['Parc','names','Import de noms et listes','#machineImport,#machineList','Convert ImportList'],
   ['Parc','map','Carte des sites','[data-map-tool=map]'],
   ['Parc','mapOnline','Plan IGN et photos aériennes en ligne','.geo-background','Studio.background'],
