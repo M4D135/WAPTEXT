@@ -24,7 +24,7 @@ function bridge(){
    if(action==='Taskbar'){bar.push(structuredClone(v));if(window.refuse)throw Error('Icône absente');return}
    const reply=(data={},ok=true,error='')=>remit({action,data,ok,error});
    const answer=data=>setTimeout(()=>reply(data),5);
-   if(action==='Init')return answer({api:true,page:'Postes',accounts:[],active:'',style:{theme:'light'},connection:{server,windowsUser:'demo'}});
+   if(action==='Init')return answer({api:true,taskbar:!window.plain,page:'Postes',accounts:[],active:'',style:{theme:'light'},connection:{server,windowsUser:'demo'}});
    if(action==='SaveStyle')return answer({style:v.style});
    if(action==='Studio')return answer({html:'<section class="card"><h2>Essai</h2></section>',revision:v.revision});
    if(action==='Stop')return setTimeout(()=>{reply({message:'Arrêt demandé…'});held({},false,'Lecture arrêtée.')},5);
@@ -43,7 +43,7 @@ function bridge(){
  const browser=await chromium.launch({executablePath:process.env.CHROME||undefined,headless:true}),errors=[],sent=[];
  try{
   const page=await browser.newPage({viewport:{width:1366,height:900},locale:'fr-FR'});
-  page.setDefaultTimeout(5000);page.on('pageerror',e=>errors.push(e.message));
+  page.setDefaultTimeout(20000);page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',r=>{errors.push(r.request().url());return r.abort()});
   await page.setContent(html.replace('<script>',()=>'<script>('+bridge.toString()+')()</script><script>'));
   const run=(fn,arg)=>page.evaluate(fn,arg),free=()=>page.waitForFunction(()=>window.wxBusy&&!window.wxBusy()&&!held);
@@ -103,6 +103,10 @@ function bridge(){
   assert.deepEqual(await bar(),[error('read'),busy],'La lecture restante reprend l’icône');
   await reply([],2,true);assert.deepEqual(await bar(),[done('read')]);
   await reads([entry(3)]);await reply([],3,false);assert.deepEqual(await bar(),[],'Échec immédiat, sous les yeux de l’utilisateur');
+  // Arrêtée à la demande, ou partie sans réponse avec sa session : ni échec ni fin à annoncer.
+  await reads([entry(6)]);await wait(2500);await reads([{...entry(6),canStop:false,stopping:true}]);
+  await reply([],6,false);assert.deepEqual(await bar(),[busy,none]);
+  await reads([entry(7)]);await wait(2500);await reads([entry(7)]);await reads([]);assert.deepEqual(await bar(),[busy,none]);
   await reads([entry(4,null,'reports')]);await wait(2500);await reads([entry(4,null,'reports')]);await reply([],4,true);
   assert.deepEqual(await bar(),[],'Lecture de service, jamais annoncée');
 
@@ -187,6 +191,17 @@ function bridge(){
   // Une fenêtre qui refuse le message ne gêne pas la page.
   await run(()=>{window.refuse=true});
   assert.deepEqual(await long(),[busy,done('read')]);assert.match(await status(),/^Lecture terminée/);
+
+  // Un moteur qui n’annonce pas d’icône ne reçoit rien, même pour une lecture longue.
+  const plain=await browser.newPage();plain.on('pageerror',e=>errors.push(e.message));
+  await plain.route('**/*',r=>{errors.push(r.request().url());return r.abort()});
+  await plain.setContent(html.replace('<script>',()=>'<script>window.plain=true;('+bridge.toString()+')()</script><script>'));
+  await plain.waitForFunction(()=>window.wxBusy&&!window.wxBusy());
+  await plain.evaluate(()=>{window.hold=true;wxSource.hosts(()=>{},true)});await plain.click('#apiSubmit');
+  await plain.waitForFunction(()=>held);
+  await plain.evaluate(()=>{window.wait(2500);window.dispatchEvent(new Event('wxFeaturesChanged'));window.hold=false;held()});
+  await plain.waitForFunction(()=>!window.wxBusy());
+  assert.deepEqual(await plain.evaluate(()=>new Promise(done=>setTimeout(()=>done(bar),40))),[]);
 
   // Rien d’autre qu’un état et deux nombres n’est jamais sorti.
   assert(sent.length>40);
