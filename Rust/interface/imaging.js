@@ -228,7 +228,7 @@
   answer.oninput=check.onchange=verify;verify();
   delay=window.wxMessages.limit({expires:Math.min(120,Math.trunc(p.expires)||120)},expire);
   modal.replaceChildren(box('stack dialog-content',title,el('strong','',fmt(p.count)+' poste(s) · '+(context||'Session WAPT active')),caption,facts,details,agree,phrase,answer,box('actions',delay.node,delay.voice,stop,send)));
-  modal.showModal();stop.focus()
+  modal.showModal();stop.focus();modal.scrollTop=0
  }
  function reset(full){
   const next=key();if(!full&&fingerprint===next)return;
