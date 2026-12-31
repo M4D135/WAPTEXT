@@ -19,17 +19,20 @@
  const bar=el('div');bar.id='wxDepart';bar.hidden=true;bar.setAttribute('role','region');bar.setAttribute('aria-label','Redémarrages annoncés');
  $('main').prepend(bar);
  const small=(label,run,cls)=>{const b=button(label,null,cls,()=>{if(!locked())run()});b.type='button';return b};
- const phrase=p=>!p.over?(p.doubt?' : envoi non confirmé. S’il est parti, il redémarre dans ':' redémarre dans ')+left(p.due-Date.now()):' : '+(p.said||'délai écoulé. Relisez le poste avant de conclure.');
+ const phrase=p=>p.busy?' : lecture du dernier démarrage…':!p.over?(p.doubt?' : envoi non confirmé. S’il est parti, il redémarre dans ':' redémarre dans ')+left(p.due-Date.now()):' : '+(p.said||'délai écoulé. Relisez le poste avant de conclure.');
  function draw(){
+  // Une ligne se redessine sans prendre le clavier à une autre.
+  const at=bar.contains(document.activeElement)&&document.activeElement.closest('[data-host]')?.dataset.host;
   bar.replaceChildren(...[...plans.values()].map(p=>{
    const line=el('div'),said=el('span');p.node=el('b','',phrase(p));
    p.node.style.fontWeight='400';p.node.setAttribute('role','timer');said.append(el('strong','',p.host),p.node);
-   line.append(icon('power'),said);
-   if(p.over)line.append(small('Relire le poste',()=>check(p),'soft'),small('Masquer',()=>forget(p.host),'link'));
+   line.dataset.host=key(p.host);line.append(icon('power'),said);
+   if(p.over){const b=small('Relire le poste',()=>check(p),'soft');b.setAttribute('aria-busy',String(!!p.busy));line.append(b,small('Masquer',()=>forget(p.host),'link'))}
    else{const b=small('Annuler…',()=>cancel(p.host),'outline');b.dataset.write='';b.setAttribute('aria-label','Annuler le redémarrage de '+p.host+'…');line.append(b)}
    return line
   }));
-  bar.hidden=!plans.size;run()
+  bar.hidden=!plans.size;run();
+  if(at)[...bar.children].find(n=>n.dataset.host===at)?.querySelector('button').focus({preventScroll:true})
  }
  let clock=0;
  function run(){
@@ -68,14 +71,20 @@
    notice(text(r.ok?r.data?.message:r.error)||'Opération interrompue.',r.ok?'ok':'error')
   }})
  }
- // Seule la date de démarrage donnée par Windows permet de conclure.
+ // Seule la date de démarrage donnée par Windows permet de conclure. Le bandeau reste utilisable
+ // pendant la lecture : un autre poste peut avoir quelques minutes pour être annulé.
  function check(p){
-  send('LastStart',{target:p.host,since:p.since},{direct:true,holds:bar,prompt:'Lecture du dernier démarrage de '+p.host+'…',reply(r){
-   const data=r.data||{};
+  if(p.busy)return;
+  const end=()=>{p.busy=false;draw()};
+  p.busy=true;draw();
+  if(send('LastStart',{target:p.host,since:p.since},{direct:true,holds:el('span'),prompt:'Lecture du dernier démarrage de '+p.host+'…',drop:end,reply(r){
+   const data=r.data||{};p.busy=false;
+   // Cette lecture répond à une annonce. Le poste a pu être annoncé de nouveau entre-temps, ou sa ligne masquée.
+   if(plans.get(key(p.host))!==p){draw();notice(p.host+(plans.has(key(p.host))?' a été annoncé de nouveau pendant la lecture. Résultat écarté.':' : '+(text(r.ok?data.message:r.error)||'Lecture interrompue.')),'warn');return}
    if(!r.ok){p.said='poste pas encore relu. '+(text(r.error)||'Lecture interrompue.');draw();notice(text(r.error)||'Lecture interrompue.','warn');return}
    if(data.restarted===true)forget(p.host);else{p.said=text(data.message);draw()}
    notice(text(data.message),data.restarted===true?'ok':'warn')
-  }})
+  }})===false)end()
  }
 
  // Écran Redémarrage : l’annonce passe avant l’ordre immédiat.
@@ -91,13 +100,13 @@
   el('small','','Si la case reste vide, une application qui attend une réponse peut retenir le redémarrage. Fermer WAPTEXT n’arrête pas le délai.'));
  $('Reboot').prepend(card);
  function people(){
-  const p=window.wxPoste.sessions,known=p.data&&key(p.host)===key(pc()),rows=known?p.data.sessions||[]:[];
+  const p=window.wxPoste.sessions,known=p.data&&key(p.host)===key(pc()),rows=known?p.data.sessions||[]:[],{span,seated}=window.wxPoste;
   who.hidden=!can('sessions');where.textContent=pc()||'Aucune cible sélectionnée';
   const line=el('div','between'),again=button(known?'Relire les sessions':'Lire les sessions','user','soft',()=>{if(!locked())p.read()});again.type='button';
   const at=known?new Date(p.at).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):'';
-  line.append(el('strong','',!known?'Sessions non lues. Lisez-les pour savoir qui serait coupé.':!rows.length?'Aucune session ouverte à '+at+'.':F.plural(rows.length,'personne serait coupée','personnes seraient coupées')+', selon la lecture de '+at),again);
+  line.append(el('strong','',!known?'Sessions non lues. Lisez-les pour savoir qui serait coupé.':!rows.length||p.data.detail===false?seated(p.data)+' à '+at+'.':F.plural(rows.length,'session serait fermée','sessions seraient fermées')+', selon la lecture de '+at),again);
   const list=el('ul');
-  for(const s of rows)list.append(el('li','',[s.user,s.place,s.disconnected?'Déconnectée depuis '+window.wxPoste.span(s.left).toLowerCase():s.state].filter(Boolean).join(' · ')));
+  for(const s of rows)list.append(el('li','',[s.user,s.place,s.disconnected?'Déconnectée'+(s.left==null?'':' depuis '+span(s.left).toLowerCase()):s.state].filter(Boolean).join(' · ')));
   who.replaceChildren(line,...(rows.length?[list]:[]),...(known&&p.data.warning?[el('small','',p.data.warning)]:[]))
  }
  for(const event of ['wxSessions','wxTarget','wxFeaturesChanged','wxCredentialsChanged'])window.addEventListener(event,()=>queueMicrotask(people));
