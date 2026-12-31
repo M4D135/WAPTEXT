@@ -54,7 +54,7 @@ const plain=s=>s.replace(/\s+/g,' ').trim();
 
   // Chaque vue que les essais Rust écrivent, sauf les textes à copier, qui gardent leur format.
   const u=await start(browser,{}),views={...read('vues.json'),...read('arbre-ad.json')};
-  await nativeViews(u);
+  const go=await nativeViews(u);
   const left=await u.page.evaluate(views=>{
    const box=document.body.appendChild(document.createElement('div')),out=[];
    let dates=0,states=0;
@@ -79,6 +79,13 @@ const plain=s=>s.replace(/\s+/g,' ').trim();
   // Les verrouillages passent à la forme commune avec la piste qui les réécrit.
   assert.deepEqual(left.out.filter(([,text])=>!/Lecture du \d\d\/\d\d · /.test(text)),[]);
   assert.ok(left.dates>100&&left.states>20,JSON.stringify([left.dates,left.states]));
+  // Dans une petite fenêtre, une ligne se coupe entre deux mots, jamais dans « Joignable » ni dans une date.
+  await u.page.setViewportSize({width:900,height:600});await go('Analyse');
+  const cut=await u.page.$$eval('#Analyse td .wx-state,#Analyse td time>span',list=>list.filter(n=>n.checkVisibility()).map(n=>{
+   const r=document.createRange();r.selectNodeContents(n.lastChild);
+   return [n.textContent,new Set([...r.getClientRects()].map(b=>Math.round(b.top))).size]
+  }));
+  assert.ok(cut.length>20);assert.deepEqual(cut.filter(([,lines])=>lines>1),[]);
   assert.deepEqual(u.faults,[]);await u.page.context().close();
   console.log('PASS dates · '+codes.length+' codes WAPT, '+left.dates+' dates et '+left.states+' états dans les vues Rust, recherche par mot et par code, valeurs reçues gardées')
  }finally{await browser.close()}

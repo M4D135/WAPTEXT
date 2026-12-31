@@ -252,7 +252,7 @@
   +':root #dashboard .db-dot.unknown{height:2px;border:0;border-radius:1px;background:#7c8ca3;vertical-align:middle}';
  // Le même état a la même forme et la même couleur partout. Le sombre définit --wx-amber et --wx-red.
  if(typeof document!=='undefined'&&document.head)document.head.append(Object.assign(document.createElement('style'),{textContent:
-  'td>.wx-state{white-space:nowrap}time.wx-when>span{white-space:nowrap}.wx-state i{font-style:normal;font-weight:700}'+[['ok','teal','teal-soft'],['warn','wx-warn','wx-amber,#fff0d3'],['bad','danger','wx-red,#fceaf0'],['run','wx-accent','wx-soft']]
+  'td>.tag.wx-state{white-space:nowrap}time.wx-when>span{white-space:nowrap}.wx-state i{font-style:normal;font-weight:700}'+[['ok','teal','teal-soft'],['warn','wx-warn','wx-amber,#fff0d3'],['bad','danger','wx-red,#fceaf0'],['run','wx-accent','wx-soft']]
    .map(([tone,ink,back])=>`:root .tag.wx-state[data-tone=${tone}]{color:var(--${ink});background:var(--${back})}`).join('')
   +Object.entries(signed).map(([tone,list])=>`:is(${list})::before{content:"${symbols[tone]} " / "";font-weight:700}`).join('')+dots}));
  window.wxFormat=Object.freeze({instant,date,age,title,dateNode,fill,source,tick,state,word,mark,stateNode,sentence,number,plural,bytes})
