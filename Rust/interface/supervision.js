@@ -615,7 +615,7 @@
  });
  const links=box('sv-tools',btn('Tableau de bord','fleet',()=>show('Parc'),'link'),reset);
  filters.append(filterLabel,filterBody,links);
- const ready=box('sv-stack',controls,summary,filters,stage),welcome=box('card sv-welcome');
+ const ready=box('sv-stack',controls,summary,filters,stage),welcome=box('card');
  const reloadHosts=()=>wxSource.hosts(()=>{},true);
  const action=(title,fn,cls='outline')=>btn(title,'',fn,cls);
  async function illustrate(){
@@ -626,9 +626,10 @@
    demo={snapshot,rows:data.hosts.map(dash.normalize),criteria:{},days:30};refreshView()
   }catch(e){fail(e)}
  }
- welcome.append(icon('inventory'),el('h2','','Choisissez votre parc'),el('p','','Retrouvez vos indicateurs et préparez une présentation à partir du même relevé.'),
-  box('sv-tools',btn('Charger le parc','rotate',reloadHosts,'gradient'),action('Essayer la démonstration',illustrate)),
-  el('small','','La démonstration utilise 2 844 postes fictifs et conserve les modifications en mémoire uniquement.'));
+ welcome.append(window.wxVide({title:'Aucun relevé chargé pour l’instant',
+  text:'Retrouvez vos indicateurs et préparez une présentation à partir du même relevé.',
+  actions:[window.wxVide.load(),{label:'Essayer la démonstration',image:'play',run:illustrate}],
+  note:'La démonstration utilise 2 844 postes fictifs et conserve les modifications en mémoire uniquement.'}));
  root.append(welcome,ready);
  const hideDialog=()=>{window.wxPresentation?.close();document.querySelectorAll('dialog.sv-modal').forEach(n=>n.close())};
  function clear(){
@@ -822,7 +823,7 @@
  window.addEventListener('wxClear',()=>{clearBridge();clear()});
  window.addEventListener('wxLogout',()=>{clearBridge();clear()});
  window.addEventListener('wxCredentialsChanged',()=>{clearBridge();refresh()});
- window.wxSupervision={render,refresh,result};
+ window.wxSupervision={render,refresh,result,demo:illustrate};
  ready.hidden=true;
  document.head.append(el("style","",`
 .sv-chart{display:flex;flex-direction:column;justify-content:center;min-height:0;gap:4%;height:100%;width:100%;min-width:0;overflow:hidden;font-variant-numeric:tabular-nums;color:inherit;line-height:1.2}
