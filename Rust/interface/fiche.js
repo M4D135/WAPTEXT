@@ -298,7 +298,7 @@
   // Le tableau se mesure une fois dans la page.
   if($('pkgRows').firstChild!==made.parts[0])$('pkgRows').replaceChildren(...made.parts);
   // Un autre poste repart sans filtre de colonne. Relire le même, ou revenir sur l’onglet, garde la place, les filtres et le tri.
-  if(made.rows!==list.rows){const keep=made.of===generation;made.of=generation;made.rows=list.rows;made.query=list.query;made.grid.setData(list.rows,{view:results(),keep})}
+  if(made.rows!==list.rows){const keep=made.of===generation;made.of=generation;made.rows=list.rows;made.query=list.query;made.grid.setData(list.rows,{view:results(),keep,twin:r=>list.rows.find(n=>n.name===r.name&&n.version===r.version)})}
   else if(made.query!==list.query){made.query=list.query;made.grid.setView(results())}
   else made.grid.update()
  }

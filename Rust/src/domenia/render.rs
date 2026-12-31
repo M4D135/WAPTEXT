@@ -1051,7 +1051,7 @@ impl State {
         if detail && matches!(field(row, "kind"), "user" | "computer") {
             delegation(out, row);
         }
-        // Un compte verrouillé montre d’abord l’origine, puis le geste qui la suit.
+        // Un compte verrouillé montre d’abord l’origine, puis le geste qui la suit et la dernière connexion.
         let locked = detail && row["locked"] == true;
         if locked {
             self.render_lockouts(out, index, row);
@@ -1080,6 +1080,9 @@ impl State {
                     out.push_str(r#"<button class="outline" data-op="accountUnlock">Déverrouiller le compte utilisateur</button>"#);
                 }
                 out.push_str("</div><small>La confirmation concerne uniquement le compte Active Directory. Aucune session Windows ne sera déverrouillée.</small>");
+            }
+            if locked {
+                self.render_logons(out, row);
             }
             access::delegation_panel(out, row, &response["acl"]);
             policy::panel(out, row);
@@ -1152,8 +1155,8 @@ impl State {
             self.group_delete_button(out, row);
             if !locked {
                 self.render_lockouts(out, index, row);
+                self.render_logons(out, row);
             }
-            self.render_logons(out, row);
             self.object_history(out, row);
             self.timeline_panel(out);
             self.compare_detail(out, row);

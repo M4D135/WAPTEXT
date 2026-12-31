@@ -15,15 +15,15 @@ pub(crate) struct Sheet {
 
 /// Date telle qu’une lecture l’a écrite. Un texte illisible reste du texte.
 pub(crate) fn date(raw: &str) -> Value {
-    let html = crate::formats::cell(raw);
-    let iso = html.split_once("datetime=\"").and_then(|(_, rest)| rest.split_once('"'));
-    iso.map_or_else(|| json!(raw), |(at, _)| json!({"d":at}))
+    instant(&crate::formats::cell(raw)).unwrap_or_else(|| json!(raw))
 }
 pub(crate) fn at(seconds: i64) -> Value {
-    time::OffsetDateTime::from_unix_timestamp(seconds)
-        .ok()
-        .and_then(|t| t.format(&time::format_description::well_known::Rfc3339).ok())
-        .map_or(Value::Null, |at| json!({"d":at}))
+    instant(&crate::formats::at(&json!(seconds))).unwrap_or(Value::Null)
+}
+/// L’instant que porte une date déjà balisée pour une vue.
+fn instant(html: &str) -> Option<Value> {
+    let (at, _) = html.split_once("datetime=\"")?.1.split_once('"')?;
+    Some(json!({"d":at}))
 }
 /// Texte qui porte une commande de la vue.
 pub(crate) fn command(op: &str, key: impl ToString, text: &str, hint: &str) -> Value {

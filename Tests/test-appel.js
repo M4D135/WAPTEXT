@@ -61,13 +61,15 @@ assert.deepEqual([candidates('x'),candidates('pc'),candidates('pc',{hosts:'non',
 
 // Annuaire et parc réunis : la réponse qui s’ouvre d’elle-même, ou la liste.
 const ad=(name,login,over={})=>({id:id(200+login.length),kind:'user',name,display:name,login,mail:login+'@exemple.test',phones:[],...over}),found=(rows,over={})=>({op:'find',near:false,total:rows.length,warning:'',rows,...over});
-const zoe=ad('Zoé Petit','z.petit',{phones:['04 72 00 99 12'],id:id(301)}),zoe2=ad('Zoé Petit','z.petit2',{id:id(302)}),both=(text,directory)=>answers(text,{index:ready,directory});
+const zoe=ad('Zoé Petit','z.petit',{phones:['01 99 00 99 12'],id:id(301)}),zoe2=ad('Zoé Petit','z.petit2',{id:id(302)}),both=(text,directory)=>answers(text,{index:ready,directory});
 const names=r=>[r.users.map(c=>c.item.login),r.hosts.map(c=>c.item.name),r.near.map(c=>c.item.name),r.open?.item.name||null];
 assert.deepEqual(names(both('z.petit',found([zoe]))),[['z.petit'],[],[],'Zoé Petit']);
 assert.deepEqual(names(both('zoé petit',found([zoe,zoe2]))),[['z.petit','z.petit2'],[],[],null],'Deux homonymes');
 assert.deepEqual(names(both('z.petit',found([zoe,zoe2]))),[['z.petit','z.petit2'],[],[],'Zoé Petit'],'Un identifiant exact ne désigne qu’un compte');
 assert.deepEqual(names(both('pc-02',found([]))),[[],['PC-02'],[],'PC-02']);
 const short=answers('pc-0',{index:ready,limit:2});assert.deepEqual([short.hosts.length,short.total,short.open],[2,4,null],'Une liste coupée garde son vrai total');
+// Rust ne rend que les cinquante premières lignes. Les autres comptent, sauf quand elles ne sont que proches.
+assert.deepEqual([both('petit',found([zoe,zoe2],{total:120})).total,both('zoé pettit',found([zoe],{near:true,total:9})).total],[120,0]);
 assert.deepEqual(names(both('pc-0',found([]))),[[],['PC-01','PC-02','PC-03','PC-04'],[],null]);
 // Un compte et un poste du même nom : personne ne tranche à la place du technicien.
 assert.equal(both('pc-02',found([ad('Compte de service','pc-02')])).open,null);

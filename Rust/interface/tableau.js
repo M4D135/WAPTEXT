@@ -18,11 +18,11 @@
   '.tw table{border-collapse:separate;border-spacing:0;text-align:left;font-size:12px;font-variant-numeric:tabular-nums;table-layout:fixed}',
   '.tw :is(td,th){padding:var(--tw-pad,5px) 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid var(--line);background:var(--surface);color:var(--ink)}',
   '.tw th{position:sticky;top:0;z-index:2;background:var(--wx-raised,var(--wx-soft));font-weight:600}.tw tbody tr:last-child>td{border-bottom:0}',
-  '.tw .tw-tick{padding:4px 0;text-align:center;overflow:visible}.tw .tw-pin{position:sticky;z-index:1}.tw th.tw-pin{z-index:3}.tw .tw-edge{box-shadow:1px 0 var(--line)}',
+  '.tw .tw-tick{padding:min(4px,var(--tw-pad,5px)) 0;text-align:center;overflow:visible}.tw .tw-pin{position:sticky;z-index:1}.tw th.tw-pin{z-index:3}.tw .tw-edge{box-shadow:1px 0 var(--line)}',
   '.tw tbody tr{cursor:pointer}.tw tbody tr:hover>td{background:var(--wx-soft)}.tw tbody tr.tw-on>td{background:var(--wx-hover)}',
   '.tw tbody tr:focus-visible{outline:2px solid var(--wx-accent,#2767ed);outline-offset:-2px}.tw tbody tr.tw-active{scroll-margin-block:4px}.tw tbody tr.tw-active>td:first-child{box-shadow:inset 3px 0 var(--wx-accent,#2767ed)}',
-  // Une cellule figée passe au-dessus du contour de sa ligne : elle le redessine.
-  '.tw{--tw-line:inset 0 2px var(--wx-accent,#2767ed),inset 0 -2px var(--wx-accent,#2767ed)}.tw tbody tr:focus-visible>.tw-pin{box-shadow:var(--tw-line)}.tw tbody tr.tw-active:focus-visible>td:first-child{box-shadow:inset 3px 0 var(--wx-accent,#2767ed),var(--tw-line)}',
+  // Une cellule figée passe au-dessus du contour de sa ligne : elle le redessine, sa bordure du bas comprise.
+  '.tw{--tw-line:inset 0 2px var(--wx-accent,#2767ed),inset 0 -1px var(--wx-accent,#2767ed)}.tw tbody tr:focus-visible>.tw-pin{box-shadow:var(--tw-line);border-color:var(--wx-accent,#2767ed)}.tw tbody tr.tw-active:focus-visible>td:first-child{box-shadow:inset 3px 0 var(--wx-accent,#2767ed),var(--tw-line)}',
   '.tw .tw-num{text-align:right}.tw .tw-fill{padding:0}.tw input[type=checkbox]{cursor:pointer;vertical-align:middle}.tw input:disabled{cursor:default}',
   '.tw .tw-head{display:flex;align-items:center;gap:4px;justify-content:space-between;min-width:0}.tw .tw-head .tw-sort{min-width:0;flex:1;justify-content:start;text-align:left;border:0;padding:0;min-height:22px;background:none;color:var(--secondary);font-size:12px;box-shadow:none}',
   '.tw .tw-sort span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tw th[aria-sort] .tw-sort{color:var(--blue)}',
@@ -102,6 +102,8 @@
   // Une colonne « only » n’existe que dans certaines vues. Elle suit les colonnes figées et ne s’enregistre pas.
   const passing=o.columns.filter(c=>c.only),keys=o.columns.filter(c=>!c.only).map(c=>c.key),usable=k=>columns.has(k)&&(!columns.get(k).only||columns.get(k).only());
   const groups=new Map((o.groups||[]).map(g=>[g.key,g]));
+  // tunable : l’écran peut couper le choix des colonnes. Elles restent alors comme elles sont, sans groupe, et se trient encore.
+  const tunable=()=>o.tunable?.()!==false;
   const name=(n,suffix)=>{n.id=id+suffix;return n};
   const text=(c,r)=>{const v=c.text?c.text(r):c.value?.(r);return blank(v)?'':String(v)};
   const value=(c,r)=>c.value?c.value(r):text(c,r);
@@ -120,10 +122,12 @@
     if(keys.includes(k)&&Number.isFinite(w))widths[k]=clamp(Math.round(w),MIN,MAX);
    const side=v.aside&&Number.isFinite(v.aside.width)?{aside:{width:clamp(Math.round(v.aside.width),SIDE[0],SIDE[1]),open:v.aside.open===true}}:{};
    const key=usable(v.sort?.key)&&!hidden.includes(v.sort.key)?v.sort.key:keys.includes(o.sort?.key)&&!hidden.includes(o.sort.key)?o.sort.key:order.find(k=>!hidden.includes(k));
-   const from=[v.sort,o.sort].find(s=>s?.key===key);
-   return {order,hidden,widths,sort:{key,order:from?.order===-1?-1:1},
+   const from=[v.sort,o.sort].find(s=>s?.key===key),back=!keys.includes(key)&&v.sort?.back;
+   return {order,hidden,widths,sort:{key,order:from?.order===-1?-1:1,...(back?{back}:{})},
     group:groups.has(v.group)?v.group:'',size:SIZES.includes(v.size)?v.size:SIZES.includes(o.size)?o.size:0,...side}
   }
+  // Une colonne de passage trie le temps d’être là. back garde le tri d’avant : lui seul s’enregistre, et il revient quand elle part.
+  const lasting=l=>keys.includes(l.sort.key)?l.sort:normal({...l,sort:l.sort.back||null}).sort;
   // own : la présentation de l’utilisateur, mise de côté tant qu’une vue prête la sienne.
   let layout=normal(o.layout||o.remember&&saved[id]),own=null,data=[],base=[],view=[],entries=[],page=1,active=-1,anchor=null,rowHeight=30;
   let shown={a:0,b:0,from:0},drawn=new Map(),auto=new Map(),ranks=new Map(),closed=new Set(),frame=0,sized=new Map(),room=0;
@@ -145,8 +149,7 @@
   const bounds=()=>layout.size?[(page-1)*layout.size,Math.min(entries.length,page*layout.size)]:[0,entries.length];
   const pages=()=>layout.size?Math.max(1,Math.ceil(entries.length/layout.size)):1;
   const save=()=>{
-   const clean=structuredClone(own||layout);
-   if(!keys.includes(clean.sort.key))clean.sort=normal({...clean,sort:null}).sort;
+   const clean=structuredClone(own||layout);clean.sort=lasting(clean);
    if(!sorted)delete clean.sort;
    if(o.remember)remember(id,clean);
    o.onLayout?.(clean)
@@ -203,6 +206,7 @@
   }
   const groupKey=(g,r)=>{const v=g.value(r);return blank(v)?'':String(v)};
   function arrange(){
+   if(!usable(layout.sort.key))layout.sort=lasting(layout);
    const main=rank(columns.get(layout.sort.key)),tie=columns.get(o.tie)||columns.get(keys[0]),second=tie.key===layout.sort.key?null:rank(tie);
    const order=layout.sort.order,top=o.first?new Set(view.filter(o.first)):null;
    if(sorted||top?.size)view.sort((a,b)=>{
@@ -214,7 +218,7 @@
     else if(x!==y)return order*(x-y);
     return second?(second.get(a)??Number.MAX_VALUE)-(second.get(b)??Number.MAX_VALUE):0
    });
-   const g=groups.get(layout.group);
+   const g=tunable()?groups.get(layout.group):null;
    if(!g){entries=view;return}
    const by=new Map();
    for(const r of view){const k=groupKey(g,r);if(!by.has(k))by.set(k,[]);by.get(k).push(r)}
@@ -271,7 +275,7 @@
   const freeze=()=>{layout.widths={...layout.widths,...Object.fromEntries(sized)}};
   function frameHead(){
    share();
-   const list=visible(),held=pins(),old=head.contains(document.activeElement)?document.activeElement.closest('th'):null;
+   const list=visible(),held=pins(),tuned=tunable(),old=head.contains(document.activeElement)?document.activeElement.closest('th'):null;
    const kept=old?.dataset.column,rank=old?[...old.querySelectorAll('button')].indexOf(document.activeElement):0;
    cols.replaceChildren();head.replaceChildren();
    if(o.check){
@@ -285,14 +289,14 @@
     const sort=node('button','link tw-sort'),caption=node('span','',c.title);sort.type='button';sort.append(caption);
     const on=sorted&&layout.sort.key===c.key;
     if(on){th.setAttribute('aria-sort',layout.sort.order===1?'ascending':'descending');caption.textContent=c.title+(layout.sort.order===1?' ↑':' ↓')}
-    sort.setAttribute('aria-label','Trier par '+c.title);sort.setAttribute('aria-keyshortcuts','Alt+ArrowLeft Alt+ArrowRight');
-    sort.title=c.title+(c.help?' · '+c.help:'')+'\nCliquez pour trier. Glissez pour déplacer.';
+    sort.setAttribute('aria-label','Trier par '+c.title);if(tuned)sort.setAttribute('aria-keyshortcuts','Alt+ArrowLeft Alt+ArrowRight');
+    sort.title=c.title+(c.help?' · '+c.help:'')+'\nCliquez pour trier.'+(tuned&&!c.pinned&&!c.only?' Glissez pour déplacer.':'');
     sort.onclick=()=>{if(!sort.dataset.dragged)api.sort(c.key,on?-layout.sort.order:1);delete sort.dataset.dragged};
     const box=node('div','tw-head');box.append(sort);
     const extra=o.heading?.(c.key,th)||o.filter&&c.filter!==false&&funnelOf(c);if(extra)box.append(extra);
+    th.append(box);head.append(th);if(!tuned)continue;
     const grip=node('span','tw-grip');grip.title='Glissez pour changer la largeur. Double-clic pour l’ajuster.';
-    th.append(box,grip);head.append(th);
-    drag(sort,th,c);resize(grip,c,col)
+    th.append(grip);drag(sort,th,c);resize(grip,c,col)
    }
    const fill=exact();
    if(fill){cols.append(node('col'));const td=node('td','tw-fill');td.setAttribute('aria-hidden','true');head.append(td)}
@@ -352,9 +356,9 @@
   }
   function build(i,list,held){
    const e=entries[i],tr=o.line?.(e)||node('tr');
-   tr.setAttribute('aria-rowindex',String(i+2));tr.dataset.index=String(i);tr.tabIndex=i===active?0:-1;
+   tr.setAttribute('aria-rowindex',String(i+2));tr.dataset.index=String(i);tr.tabIndex=i===active?0:-1;tr.classList.toggle('tw-active',i===active);
    if(e instanceof Group){
-    tr.className='tw-group';
+    tr.classList.add('tw-group');
     const td=node('td'),b=node('button','link',(e.open?'▾ ':'▸ ')+e.label+' · '+num(e.rows.length));
     b.type='button';b.setAttribute('aria-expanded',String(e.open));td.colSpan=list.length+(o.check?1:0)+Number(exact());
     b.onclick=()=>{if(e.open)closed.add(e.key);else closed.delete(e.key);refill()};
@@ -386,6 +390,8 @@
    }
    if(exact()){const td=node('td','tw-fill');td.setAttribute('aria-hidden','true');tr.append(td)}
    tr.onclick=x=>{activate(i,false);if(!x.defaultPrevented)o.open?.(e,x)};
+   // Le clic droit désigne aussi la ligne, avant que son menu ne s’ouvre.
+   tr.oncontextmenu=()=>{if(i!==active)activate(i,false)};
    o.decorate?.(e,tr);
    tr.tabIndex=i===active?0:-1;
    return tr
@@ -404,10 +410,12 @@
     a=clamp(Math.floor(top/rowHeight)-SPARE,0,Math.max(0,count-1));b=Math.min(count,Math.ceil((top+view)/rowHeight)+SPARE)
    }
    if(!force&&a===shown.a&&b===shown.b&&from===shown.from){position();return}
-   const list=visible(),held=pins(),next=new Map(),focused=document.activeElement?.closest?.('.tw tbody tr'),was=focused&&body.contains(focused)?Number(focused.dataset.index):-1;
+   const list=visible(),held=pins(),next=new Map(),focused=document.activeElement?.closest?.('.tw tbody tr'),inside=!!focused&&body.contains(focused);
+   // Un tri ou un relevé neuf déplace la ligne courante : le curseur la suit, il ne reste pas au même rang sur une autre.
+   const was=!inside?-1:focused.classList.contains('tw-active')?active:Number(focused.dataset.index);
    for(let i=from+a;i<from+b;i++)next.set(i,!force&&drawn.get(i)||build(i,list,held));
    // Le curseur ne doit pas retomber sur la page quand sa ligne sort de la zone dessinée.
-   if(was>=0&&!next.has(was))holder.focus({preventScroll:true});
+   if(inside&&!next.has(was))holder.focus({preventScroll:true});
    const out=[];
    if(a){spaceTop.firstChild.style.height=a*rowHeight+'px';out.push(spaceTop)}
    for(const [i,tr] of next){out.push(tr);const more=o.after?.(entries[i]);if(more)out.push(more)}
@@ -466,8 +474,7 @@
    if(table.hidden&&!drawn.size&&!head.children.length)return;
    frameHead();draw(true);settle()
   }
-  function refill(){
-   const kept=entries[active]??null;
+  function refill(kept=entries[active]??null){
    arrange();page=clamp(page,1,pages());
    active=kept instanceof Group?entries.findIndex(e=>e instanceof Group&&e.key===kept.key):entries.indexOf(kept);
    const nothing=!entries.length;
@@ -509,6 +516,8 @@
    if(e.defaultPrevented||e.isComposing)return;
    const tr=e.target.closest?.('tbody tr'),onRow=tr&&e.target===tr;
    if(!onRow&&e.target!==holder)return;
+   // Au retour d’un menu, le curseur peut être sur une autre ligne que la dernière parcourue : les touches visent la ligne entourée.
+   if(onRow&&Number(tr.dataset.index)!==active)activate(Number(tr.dataset.index),false);
    const mod=e.ctrlKey||e.metaKey;
    if(mod&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='c'&&!String(getSelection()||'')&&(o.onCopy||o.filter)){e.preventDefault();if(o.onCopy)o.onCopy(api.chosen());else api.copy();return}
    if(mod&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='a'&&o.check){e.preventDefault();o.check.change(view.filter(o.check.allowed),true);return}
@@ -548,14 +557,14 @@
    get sorted(){return sorted},
    get active(){const e=entries[active];return e&&!(e instanceof Group)?e:null},
    // Nouveau jeu complet. Les rangs, largeurs et repères du précédent n’ont plus de sens.
-   // keep : le même écran relu. La page et la hauteur restent où elles étaient.
-   setData(rows,{view:shown=rows,keep=false}={}){
-    const top=holder.scrollTop;
+   // keep : le même écran relu. La page et la hauteur restent où elles étaient, et twin rend la ligne courante du nouveau jeu.
+   setData(rows,{view:shown=rows,keep=false,twin}={}){
+    const top=holder.scrollTop,current=keep&&api.active;
     if(!keep){filters.clear();needle=''}
     known.clear();
-    data=[...rows];base=[...shown];ranks.clear();view=sift();auto.clear();anchor=null;active=-1;
+    data=[...rows];base=[...shown];ranks.clear();view=sift();auto.clear();anchor=null;
     if(!keep){closed.clear();page=1;holder.scrollTop=0}
-    refill();
+    refill(current&&twin?.(current)||null);
     if(keep&&holder.scrollTop!==top){holder.scrollTop=top;draw()}
    },
    // Résultat d’un filtre sur le même jeu : le tri se réapplique sans recalcul.
@@ -565,7 +574,8 @@
    refresh:marks,
    sort(key,order=1){
     if(!columns.has(key))return;
-    sorted=true;layout.sort={key,order:order===-1?-1:1};page=1;holder.scrollTop=0;refill();save();o.onSort?.(key,layout.sort.order)
+    const back=keys.includes(key)?null:lasting(layout);
+    sorted=true;layout.sort={key,order:order===-1?-1:1,...(back?{back}:{})};page=1;holder.scrollTop=0;refill();save();o.onSort?.(key,layout.sort.order)
    },
    setLayout(next,quiet=false){if(o.natural&&quiet)sorted=!!layoutSort(next);layout=normal(next);page=1;refill();if(!quiet)save();shape()},
    resetLayout(){api.setLayout({size:layout.size,aside:layout.aside})},
