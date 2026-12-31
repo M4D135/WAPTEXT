@@ -1271,7 +1271,7 @@ mod tests {
         let s = Session {
             server: format!("https://{name}.example.invalid"),
             user: "pilote".into(),
-            hosts: hosts.clone(),
+            hosts: hosts.clone().into(),
             ..Default::default()
         };
         let calls = || {
@@ -1377,7 +1377,7 @@ mod tests {
         profile::save("https://alpha.exemple.invalid", "").unwrap();
         let mut s = Session::opened("https://alpha.exemple.invalid", "pilote");
         let id = "11111111-2222-4333-a111-123456789012";
-        s.hosts = vec![json!({"uuid":id,"name":"pc-test","fqdn":"pc-test.example.invalid"})];
+        s.hosts = vec![json!({"uuid":id,"name":"pc-test","fqdn":"pc-test.example.invalid"})].into();
         let deploy = json!({"op":"Deploy","operation":"install","package":"outil","uuids":[id]});
         let ask = |s: &mut Session, v: &Value| s.admin(v, || false, |_| {});
         let plan = ask(&mut s, &deploy).unwrap();

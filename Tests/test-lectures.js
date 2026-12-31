@@ -141,8 +141,8 @@ const suites={
    document.querySelectorAll('#machineTable tbody tr').length]);
   const expected=['Postes',true,[host(2),host(5)],'PC-LAB-000',9];
   assert.deepEqual(await kept(),expected);
-  for(const [data,extra,text] of [[{error:'Serveur injoignable.',closed:false},{},'Serveur injoignable.'],
-   [{},{ok:false,error:'Lecture refusée.'},'Lecture refusée.']]){
+  for(const [data,extra,text] of [[{error:'Serveur injoignable.',closed:false},{},'Relevé du parc non terminé. Serveur injoignable.'],
+   [{},{ok:false,error:'Lecture refusée.'},'Relevé du parc non terminé. Lecture refusée.']]){
    await t.click('#machineRefresh');
    await t.answer('hosts',data,extra);
    assert.deepEqual(await kept(),expected);

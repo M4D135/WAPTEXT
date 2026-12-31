@@ -30,6 +30,7 @@ function bridge(target){
    switch(v.action){
     case 'Init':return reply({api:false,page:'Renommer',target,local:'PILOTE',accounts:[account('a','Assistance'),account('b','Annuaire')],active:'a',style:{theme:'light'}});
     case 'SaveStyle':case 'Copy':case 'Stop':return reply();
+    case 'Taskbar':return;
     case 'FindName':return reply({CurrentDN:'CN=POSTE,OU=Demo,DC=wxdemo,DC=invalid',TargetDN:'OU=Demo,DC=wxdemo,DC=invalid',NewName:'P990001AA001013',MoveAfterRename:false,AlreadyThere:false,Reason:'Renommage seul.'});
     case 'Rename':case 'Move':case 'Restart':case 'StartService':case 'RestartService':
      op=v.action;return reply(window.question(op,window.extra||{}),{action:'Confirmation'});
@@ -202,7 +203,11 @@ function bridge(target){
 
   // Pendant le travail, la barre dit la nature de l’opération et le temps écoulé.
   const work=()=>text('#statusWork');
+  // Une lecture en tâche de fond montre sa durée dans la barre d’état, pas ici.
   await goToPage(page,'Service');await page.evaluate(()=>{window.held=true});await page.click('[data-job=Service]');
+  await run(3300);assert.ok(!await seen('#statusWork'));assert.match(await text('#barReads'),/3 s/);
+  await page.evaluate(()=>window.release());await ready();
+  await goToPage(page,'Renommer');await page.evaluate(()=>{window.held=true});await page.click('#findName');
   assert.ok(!await seen('#statusWork'),'Rien pour une réponse immédiate');
   await run(3300);assert.equal(await work(),'Lecture · 3 s');
   await run(62000);assert.equal(await work(),'Lecture · 1 min 05 s');

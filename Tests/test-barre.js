@@ -110,7 +110,9 @@ const suites={
   // Fenêtre étroite. Les lectures qui ne tiennent pas passent derrière « +N ».
   const height=()=>page.locator('#wxBar').evaluate(n=>n.offsetHeight);
   await page.setViewportSize({width:780,height:700});await page.clock.runFor(200);
+  // Le redimensionnement arrive après coup. L’horloge fictive avance jusqu’au nouveau calcul.
   const more=page.locator('#barMore');
+  for(let i=0;i<40&&!await page.locator('.bar-read[data-over]').count();i++)await page.clock.runFor(50);
   assert.match(await more.innerText(),/^\+[12]$/);
   const hidden=await page.locator('.bar-read[data-over]').count(),tall=await height();
   assert.equal(await more.innerText(),'+'+hidden);
@@ -274,7 +276,7 @@ const suites={
   await t.click('#testAccount');await t.answer('TestAccount',{},{ok:false,error:'Compte refusé par le contrôleur fictif.'});
   await page.evaluate(()=>$('accountDialog').close());
   assert.doesNotMatch(await dump(),/Opale/);
-  assert((await history(page)).some(m=>m.text==='Compte refusé par le contrôleur fictif.'));
+  assert((await history(page)).some(m=>m.text.endsWith('Compte refusé par le contrôleur fictif.')));
   // Rien n’est écrit hors de la mémoire de la page.
   assert.deepEqual(await page.evaluate(()=>{try{return [localStorage.length,sessionStorage.length]}catch{return [0,0]}}),[0,0]);
   assert.doesNotMatch(await page.evaluate(()=>JSON.stringify(natif.calls.filter(q=>q.action==='SaveStyle'))),/Compte refusé|Opale/);
@@ -287,8 +289,8 @@ const suites={
   await say(page,'Résultat fictif.','ok','Ouvrir la vue');
   await page.evaluate(()=>wxSource.catalog(()=>{}));
   await t.answer('catalog',{},{ok:false,error:'Session WAPT expirée.',closed:true});
-  assert.deepEqual((await history(page)).filter(m=>/fictif|expirée/.test(m.text)).map(m=>[m.text,m.action]),[['Résultat fictif.',''],['Session WAPT expirée.','']]);
-  assert(await page.isHidden('#footerAction'));
+  assert.deepEqual((await history(page)).filter(m=>/fictif|expirée/.test(m.text)).map(m=>[m.text,m.action]),[['Résultat fictif.',''],['Lecture du dépôt non terminée. Session WAPT expirée.','Ouvrir la connexion']]);
+  assert.equal(await t.text('#footerAction'),'Ouvrir la connexion');
   assert.deepEqual(await page.evaluate(()=>['barServer','barAge','barChecked'].map(id=>document.querySelector('#'+id+' .bar-value').textContent)),['–','–','–']);
   await page.evaluate(()=>{$('apiLogout').click()});
   await page.waitForFunction(()=>$('status').textContent==='Déconnexion de WAPT.');
