@@ -94,12 +94,13 @@ const SESSIONS=[{key:{id:1,user:'LABO\\demo1',logon:'1'},id:1,user:'LABO\\demo1'
   assert.equal(await bar.isVisible(),false);assert.match(await t.status(),/Redémarrage confirmé/);
   // Le poste est annoncé de nouveau pendant une lecture lente : la réponse à l’ancienne annonce n’efface pas la nouvelle.
   const plan=async(host,minutes)=>{await page.fill('#target',host);await page.selectOption('#planCard select',String(minutes));await t.click('#planRestart');await settle();await decide('PlanRestart');await t.answer('PlanRestart',{minutes,message:'Prévu.'});await settle()};
-  await plan(HOST,5);await page.clock.runFor(5*60000);await read();await plan(HOST,30);
+  // Le compte à rebours avance d’une seconde à l’autre : une de plus, et il est écoulé à coup sûr.
+  await plan(HOST,5);await page.clock.runFor(5*60000+1000);await read();await plan(HOST,30);
   await t.answer('LastStart',{boot:'12/10/2026 08:11',restarted:true,message:'Redémarrage confirmé par Windows.'});await settle();
   assert.match(await said(0),/redémarre dans (30 min 00|29 min 5\d) s Annuler…$/);assert.match(await t.status(),/annoncé de nouveau pendant la lecture\. Résultat écarté/);assert.equal(await t.kind(),'warn');
   // Le délai d’un poste se termine : la ligne d’un autre se redessine sans prendre le clavier.
   await plan(OTHER,5);await line(0).getByRole('button').focus();const at=()=>page.evaluate(()=>document.activeElement.getAttribute('aria-label')||document.activeElement.textContent.trim());
-  await page.clock.runFor(5*60000);await settle();assert.match(await said(1),/délai écoulé/);assert.equal(await at(),'Annuler le redémarrage de '+HOST+'…');
+  await page.clock.runFor(5*60000+1000);await settle();assert.match(await said(1),/délai écoulé/);assert.equal(await at(),'Annuler le redémarrage de '+HOST+'…');
   await line(1).getByRole('button',{name:'Relire le poste'}).focus();await page.keyboard.press('Enter');await settle();assert.match(await at(),/^Relire le poste/);
   await t.answer('LastStart',{},{ok:false,error:'Poste injoignable.'});await settle();assert.match(await at(),/^Relire le poste/);
   await line(1).getByRole('button',{name:'Masquer'}).click();await line(0).getByRole('button').click();await settle();await decide('CancelRestart');await t.answer('CancelRestart',{message:'Annulé.'});await settle();assert.equal(await bar.isVisible(),false);

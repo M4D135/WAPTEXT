@@ -43,8 +43,13 @@ fn trust(domain: &str, last: Res<Channel>, now: Res<Channel>) -> Value {
         }
         Err(e) => json!({"key":key,"title":title,"state":"unknown","value":"Inconnu","detail":e}),
     };
-    json!({"domain":domain,"at":stamp(OffsetDateTime::now_utc()),"lines":[
-        row("last", "Dernier échange avec le domaine", last), row("now", "Vérification à l’instant", now)]})
+    let lines = [row("last", "Dernier échange avec le domaine", last), row("now", "Vérification à l’instant", now)];
+    let mut out = json!({"domain":domain,"at":stamp(OffsetDateTime::now_utc())});
+    if lines.iter().all(|r| r["state"] == "unknown") {
+        out["warning"] = json!("Aucune réponse exploitable du poste. L’approbation reste inconnue.");
+    }
+    out["lines"] = json!(lines);
+    out
 }
 
 #[derive(Clone)]
@@ -61,7 +66,7 @@ fn admins(host: &str, group: &str, members: Vec<Member>, complete: bool) -> Valu
             let (domain, name) = m.name.split_once('\\').unwrap_or(("", &m.name));
             let origin = if m.sid.starts_with("S-1-12-1-") {
                 "Compte ou rôle Microsoft Entra"
-            } else if name.is_empty() {
+            } else if name.is_empty() || m.name.eq_ignore_ascii_case(&m.sid) {
                 "Compte supprimé ou domaine injoignable"
             } else if domain.eq_ignore_ascii_case(host) {
                 "Compte du poste"
@@ -222,6 +227,10 @@ mod tests {
         assert!(out["lines"][1]["value"].as_str().unwrap().contains("absent de l’annuaire (1787)"));
         let out = trust("exemple.test", Err("refus".into()), ok(1311));
         assert_eq!((&out["lines"][0]["state"], &out["lines"][0]["detail"], &out["lines"][1]["state"]), (&json!("unknown"), &json!("refus"), &json!("warn")));
+        assert!(out["warning"].is_null());
+        // Deux réponses manquantes : la lecture est finie, mais elle ne dit rien.
+        let mute = trust("exemple.test", Err("refus".into()), ok(64));
+        assert!(mute["warning"].as_str().unwrap_or("").contains("reste inconnue"), "{mute}");
         assert_eq!(verdict(4242), ("unknown", "Code Windows 4242 non interprété".into()));
         for code in [5, 1786, 1788, 1789] {
             assert_eq!(verdict(code).0, "bad");
@@ -248,6 +257,8 @@ mod tests {
             m(r"PC-010\autre", "S-1-5-21-8-8-8-1001", false),
             m(r"EXEMPLE\Administrateur", "S-1-5-21-1-2-3-500", false),
             m(r"Autorité NT\Système", "S-1-5-18", false),
+            // Un compte disparu garde parfois son identifiant pour nom.
+            m("S-1-5-21-7-7-7-1501", "S-1-5-21-7-7-7-1501", false),
             m("", "S-1-12-1-11-22-33-44", false),
             m(r"AzureAD\DemoSept", "S-1-12-1-55-66-77-88", false),
         ], false);
@@ -264,6 +275,7 @@ mod tests {
             (r"AzureAD\DemoSept", "Compte ou rôle Microsoft Entra", false),
             ("S-1-12-1-11-22-33-44", "Compte ou rôle Microsoft Entra", false),
             ("S-1-5-21-7-7-7-1500", "Compte supprimé ou domaine injoignable", false),
+            ("S-1-5-21-7-7-7-1501", "Compte supprimé ou domaine injoignable", false),
         ]);
         assert_eq!((&out["complete"], &out["members"][3]["kind"]), (&json!(false), &json!("Groupe")));
         assert_eq!(out["warning"], "Liste incomplète. Le poste n’a pas tout rendu.");

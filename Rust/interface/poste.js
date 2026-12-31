@@ -162,8 +162,8 @@
   $('Service').prepend(card);
   const at=time=>'Lu à '+new Date(time).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
   // Les comptes que l’agent a donnés. Absent ou incomplet, un compte ne devient pas zéro.
-  const COUNTS={errors_count:'en erreur',upgrades_count:'à mettre à jour',pending_install_count:'à installer',pending_remove_count:'à retirer'};
-  const counted=w=>Object.keys(COUNTS).filter(k=>Number.isFinite(w[k])&&!(k==='pending_install_count'&&w.pending_install_complete===false)).map(k=>F.number(w[k])+' '+COUNTS[k]);
+  const COUNTS=[['running_tasks_count','tâche en cours','tâches en cours'],['errors_count','en erreur'],['upgrades_count','à mettre à jour'],['pending_install_count','à installer'],['pending_remove_count','à retirer']];
+  const counted=w=>COUNTS.filter(([key])=>Number.isFinite(w[key])&&(key!=='pending_install_count'||w.pending_install_complete!==false)).map(([key,one,many=one])=>F.plural(w[key],one,many));
   const reach=value=>{const s=F.state(value,'reach'),on=s.tone==='ok';return s.known?tag(on?'Agent connecté au serveur':'Agent non connecté au serveur',on?'ok':'warn'):tag('État de l’agent non fourni')};
   // Avant la lecture, ou après un refus, la fiche du relevé déjà chargé, avec l’heure de ce relevé.
   function draw(){
@@ -174,10 +174,9 @@
     ['Service Windows',windows?.state,windows?windows.changed?'Relisez le service pour connaître son état':at(windows.at):'Pas encore lu'],
     ['Réponse WAPT',known?.why?tag('Réponse WAPT inconnue','warn'):read||host?reach(read?w.reachable:host.reachable):null,known?.why||from],
     ['Dernier contact',contact?F.dateNode(contact):null,from],
-    ['Version de l’agent',read?w.wapt_version||w['wapt-exe-version']:host?.version,from],
+    ['Version de l’agent',read?w.wapt_version||w['wapt-exe-version']:host?.version,[Number.isFinite(w.waptservice_port)&&'Port '+w.waptservice_port,from].filter(Boolean).join(' · ')],
     ['État des paquets',status?F.stateNode(status,'host'):null,[...counted(w),from].join(' · ')],
-    ...(w.last_operation_on?[['Dernière opération',F.dateNode(w.last_operation_on),from]]:[]),
-    ...[['Tâches en cours',w.running_tasks_count],['Port de l’agent',w.waptservice_port]].filter(([,n])=>Number.isFinite(n)).map(([label,n])=>[label,String(n),from])
+    ...(w.last_operation_on?[['Dernière opération',F.dateNode(w.last_operation_on),from]]:[])
    ]))
   }
   function reset(){windows=known=null;draw()}

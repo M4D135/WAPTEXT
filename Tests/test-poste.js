@@ -19,7 +19,7 @@ const ADMINS={group:'Administrateurs',complete:false,warning:'Liste incomplète.
  {name:'PC-LAB-0002\\Support',sid:'S-1-5-21-9-9-9-500',origin:'Compte du poste',kind:'Compte',builtin:true}]};
 const HIDDEN='1 travail non identifiable, absent de la liste.';
 // Ce que l’agent a dit de ses paquets à son dernier contact.
-const WAPT={reachable:'DISCONNECTED',wapt_version:'2.6.1.17567',host_status:'TO-UPGRADE',running_tasks_count:2,errors_count:1,upgrades_count:3,pending_install_count:4,pending_install_complete:true,pending_remove_count:0,last_operation_on:'2026-10-11T17:30:00'};
+const WAPT={reachable:'DISCONNECTED',wapt_version:'2.6.1.17567',host_status:'TO-UPGRADE',waptservice_port:8088,running_tasks_count:2,errors_count:1,upgrades_count:3,pending_install_count:4,pending_install_complete:true,pending_remove_count:0,last_operation_on:'2026-10-11T17:30:00'};
 const JOB={printer:'Accueil laser',id:12,submitted:'20261012074500.000000+120'};
 const JOBS=[{key:JOB,id:12,printer:'Accueil laser',owner:'demo1',state:'Plus de papier',stuck:true,sent:'12/10/2026 07:45',minutes:15,pages:12,printed:0,size:2097152},
  {key:{...JOB,id:13},id:13,printer:'Accueil laser',owner:'demo2',state:'En attente',stuck:false,sent:'12/10/2026 07:50',minutes:10,pages:null,printed:null,size:null}];
@@ -84,9 +84,9 @@ const JOBS=[{key:JOB,id:12,printer:'Accueil laser',owner:'demo1',state:'Plus de 
   q=(await t.calls('inventory')).at(-1);assert.deepEqual([q.action,q.op,q.arg],['Api','inventory','00000000-0000-4000-8000-000000000001']);
   await t.answer('inventory',{uuid:q.arg,contact:'2026-10-11T18:00:00',tree:{wapt:WAPT}});await settle();
   // Service en marche et agent muet : les deux réponses restent affichées, aucune ne corrige l’autre.
-  assert.match(await fact(0),/^En cours d’exécution/);assert.match(await fact(1),/^Agent non connecté au serveur/);assert.match(await fact(2),/11\/10\/2026 18:00/);assert.match(await fact(3),/^2\.6\.1\.17567 Lu à \d\d:\d\d$/);
-  assert.match(await fact(4),/À mettre à jour 1 en erreur · 3 à mettre à jour · 4 à installer · 0 à retirer · Lu à \d\d:\d\d$/);
-  assert.match(await fact(5),/^11\/10\/2026 17:30/);assert.match(await fact(6),/^2 Lu à/);assert.equal(await page.locator('#agentCard dd').count(),7);
+  assert.match(await fact(0),/^En cours d’exécution/);assert.match(await fact(1),/^Agent non connecté au serveur/);assert.match(await fact(2),/11\/10\/2026 18:00/);assert.match(await fact(3),/^2\.6\.1\.17567 Port 8088 · Lu à \d\d:\d\d$/);
+  assert.match(await fact(4),/À mettre à jour 2 tâches en cours · 1 en erreur · 3 à mettre à jour · 4 à installer · 0 à retirer · Lu à \d\d:\d\d$/);
+  assert.match(await fact(5),/^11\/10\/2026 17:30/);assert.equal(await page.locator('#agentCard dd').count(),6);
   await t.shot('agent');
   // Après une relance, la réponse de WAPT est donnée comme plus ancienne.
   await page.clock.runFor(1000);await page.evaluate(()=>send('RestartService'));await decide('RestartService');await t.answer('RestartService',{message:'Service relancé.'});await settle();
@@ -231,10 +231,10 @@ const JOBS=[{key:JOB,id:12,printer:'Accueil laser',owner:'demo1',state:'Plus de 
    await go('administrateurs','Admins',ADMINS);
    await go('strategies','Policies',policies);
    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-   await go('agentCheck','inventory',{uuid:'00000000-0000-4000-8000-000000000001',contact:'2026-10-11T18:00:00',tree:{wapt:{...WAPT,waptservice_port:8088}}});
+   await go('agentCheck','inventory',{uuid:'00000000-0000-4000-8000-000000000001',contact:'2026-10-11T18:00:00',tree:{wapt:WAPT}});
    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
    // La réponse se lit sans défiler.
-   const seen=await p.locator('#agentCard .pn-facts').boundingBox();assert(seen.y>0&&seen.y+seen.height<size.height,'réponse sous le pli '+JSON.stringify(seen));
+   const seen=await p.locator('#agentCard .pn-facts').boundingBox(),floor=(await p.locator('footer').first().boundingBox()).y;assert(seen.y>0&&seen.y+seen.height<=floor,'réponse sous le pli '+JSON.stringify([seen,floor]));
    await u.end()
   }
   console.log('OK : services, agent, sessions, impressions, approbation, administrateurs et stratégies d’un poste')
