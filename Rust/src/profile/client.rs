@@ -191,6 +191,10 @@ pub(crate) fn detect() -> Detection {
 }
 #[cfg(any(not(windows), test))]
 pub(crate) fn detect() -> Detection {
+    #[cfg(test)]
+    if let Some(exe) = crate::http::banc::detecter() {
+        return Ok((exe, "Dossier local"));
+    }
     Err(ABSENT)
 }
 

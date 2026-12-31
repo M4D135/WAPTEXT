@@ -366,6 +366,11 @@ fn invoke(
     timeout: Duration,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<(bool, String), Failure> {
+    // Pendant un essai, un client fictif joue la commande sur le parc en mémoire.
+    #[cfg(test)]
+    if let Some(reponse) = crate::http::banc::commande(args, cancelled) {
+        return reponse.ok_or(Failure::Interrupted);
+    }
     let mut cmd = Command::new(exe);
     cmd.current_dir(exe.parent().ok_or(Failure::NotStarted)?)
         .args(args)

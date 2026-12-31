@@ -12,6 +12,11 @@ fn addresses(name: &str, local: bool) -> Vec<SocketAddr> {
     if local && crate::enterprise::active().domain.is_empty() {
         return vec![SocketAddr::from(([127, 0, 0, 1], 0))];
     }
+    // Pendant une recette au clic, aucun nom ne part vers le résolveur de cette machine.
+    #[cfg(test)]
+    if crate::http::banc::isole() {
+        return vec![];
+    }
     let mut list = Vec::new();
     if let Ok(resolved) = (name, 0).to_socket_addrs() {
         for address in resolved {

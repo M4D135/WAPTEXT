@@ -117,7 +117,7 @@ fn agent(roots: RootCerts, identity: Option<ClientCert>) -> Agent {
         .root_certs(roots)
         .client_cert(identity)
         .build();
-    Agent::config_builder()
+    let config = Agent::config_builder()
         .tls_config(tls)
         .https_only(true)
         .max_redirects(0)
@@ -126,9 +126,11 @@ fn agent(roots: RootCerts, identity: Option<ClientCert>) -> Agent {
         .user_agent("WAPTEXT/3.1")
         .timeout_connect(Some(Duration::from_secs(12)))
         .timeout_global(Some(Duration::from_secs(105)))
-        .middleware(cause::watch)
-        .build()
-        .into()
+        .middleware(cause::watch);
+    // Pendant un essai, le serveur fictif répond à la place du réseau.
+    #[cfg(test)]
+    let config = config.middleware(banc::relais());
+    config.build().into()
 }
 fn csr(login: &str) -> Result<(KeyPair, String)> {
     let key = KeyPair::generate().map_err(|_| CERT)?;
@@ -718,6 +720,8 @@ impl Drop for Client {
         self.close()
     }
 }
+#[cfg(test)]
+pub(crate) mod banc;
 #[cfg(test)]
 mod cause_tests;
 #[cfg(test)]
