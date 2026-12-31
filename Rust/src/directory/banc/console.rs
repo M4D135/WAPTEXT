@@ -48,25 +48,49 @@ impl Console {
         c
     }
     /// Un message, tel que la page l’envoie. Rend la réponse complète.
-    pub(crate) fn dire(&mut self, mut message: Value) -> Value {
+    pub(crate) fn dire(&mut self, message: Value) -> Value {
+        let rid = self.envoyer(message);
+        let mut reponses = self.relever();
+        for r in &mut reponses {
+            let sien = r.as_object_mut().expect("objet").remove("rid");
+            assert_eq!(sien, Some(json!(rid)), "{r}");
+        }
+        reponses.retain(|r| r["action"] != "Progress");
+        assert_eq!(reponses.len(), 1, "une seule réponse par demande : {reponses:?}");
+        reponses.remove(0)
+    }
+    /// Envoyer sans attendre la réponse. Rend le numéro de la demande.
+    pub(crate) fn envoyer(&mut self, mut message: Value) -> u64 {
         self.numero += 1;
         message["rid"] = json!(self.numero);
         assert!(self.hote.traiter(Evenement::Message(message.to_string())));
+        self.numero
+    }
+    /// Tout ce que la page a reçu depuis le dernier relevé, dans l’ordre.
+    pub(crate) fn relever(&mut self) -> Vec<Value> {
         while let Ok(fin) = self.fins.try_recv() {
             self.hote.traiter(fin);
         }
         assert_eq!(wldap::fuites(), 0, "ressource WinLDAP non libérée");
-        let reponses = self.recus.try_iter().map(|texte| {
-            let mut r: Value = serde_json::from_str(&texte).expect("réponse JSON");
-            let rid = r.as_object_mut().expect("objet").remove("rid");
-            assert_eq!(rid, Some(json!(self.numero)), "{r}");
-            r
-        });
-        let mut reponses = reponses.filter(|r| r["action"] != "Progress").collect::<Vec<_>>();
-        assert_eq!(reponses.len(), 1, "une seule réponse par demande : {reponses:?}");
-        reponses.remove(0)
+        let lire = |texte: String| serde_json::from_str(&texte).expect("réponse JSON");
+        self.recus.try_iter().map(lire).collect()
     }
-    fn studio(form: Value) -> Value {
+    /// Une commande de l’annuaire rangée à tort parmi les lectures.
+    pub(crate) fn forcer(&mut self, form: Value) -> Value {
+        self.numero += 1;
+        self.hote.forcer(self.numero, Self::studio(form));
+        let mut recus = self.relever();
+        assert_eq!(recus.len(), 1, "{recus:?}");
+        recus.remove(0)
+    }
+    /// Garder les prochaines lectures en vol, puis les laisser finir.
+    pub(crate) fn retenir(&mut self) {
+        self.hote.retenir();
+    }
+    pub(crate) fn reprendre(&mut self) {
+        self.hote.reprendre();
+    }
+    pub(crate) fn studio(form: Value) -> Value {
         json!({"action":"Studio","module":"Annuaire","form":form,"revision":0,"selected":[]})
     }
     /// Une commande de l’annuaire. Une demande de confirmation est une erreur.

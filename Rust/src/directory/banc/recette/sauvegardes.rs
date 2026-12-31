@@ -106,3 +106,24 @@ fn une_question_en_attente_repousse_la_copie_automatique() {
     assert_eq!(nombre(&copies(&mut c), "Périodique"), 1);
     assert_eq!(constat(&camille, "info"), ["Badge fictif"]);
 }
+
+#[test]
+fn une_lecture_en_cours_repousse_la_copie_automatique() {
+    let mut c = Console::ouvrir();
+    regler(&mut c, "1");
+    c.patienter(MINUTE);
+    crate::clock::avancer(57 * MINUTE);
+    let avant = crate::directory::desk::copies_locales();
+    // Une lecture lente tient l’écran Annuaire quand l’échéance tombe.
+    c.retenir();
+    c.envoyer(Console::studio(json!({"op":"open"})));
+    for _ in 0..5 {
+        c.patienter(MINUTE);
+    }
+    assert!(c.relever().is_empty());
+    assert_eq!(crate::directory::desk::copies_locales(), avant);
+    c.reprendre();
+    assert_eq!(c.relever()[0]["ok"], true);
+    c.patienter(MINUTE);
+    assert_ne!(crate::directory::desk::copies_locales(), avant, "repoussée, pas perdue");
+}

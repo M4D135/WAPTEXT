@@ -118,6 +118,33 @@ mod tests {
                 "annuaire":{"actions":["RefreshAdMetrics"],"confirmations":CONFIRMATIONS,"fichiers":FICHIERS}})
         );
     }
+    /// La page embarque sa propre copie des listes, comparée ici mot à mot. Une page
+    /// qui ne classe pas ses demandes laisse Rust décider seul.
+    #[test]
+    fn la_page_range_ses_demandes_comme_rust() {
+        let page = include_str!("../interface/index.html");
+        if !page.contains("function laneOf(") {
+            return;
+        }
+        let apres = |texte: &'static str, debut: &str, fin: char| {
+            let (_, suite) = texte.split_once(debut).unwrap_or_else(|| panic!("{debut} absent"));
+            suite.split_once(fin).expect("fin de liste").0
+        };
+        let (_, voies) = page.split_once("const lanes={").expect("voies de la page");
+        for (nom, liste) in [("wapt:'", WAPT), ("poste:'", POSTE), ("fichiers:'", FICHIERS)] {
+            assert_eq!(apres(voies, nom, '\'').split(' ').collect::<Vec<_>>(), liste, "{nom}");
+        }
+        assert_eq!(apres(voies, "actions:[", ']'), "'RefreshAdMetrics'");
+        assert_eq!(apres(voies, "confirmations:[", ']'), "...adChanges");
+        let mut ecritures = vec![];
+        for nom in ["typedDirectoryActions=new Set([", "adChanges=new Set(["] {
+            ecritures.extend(apres(page, nom, ']').split('\'').skip(1).step_by(2));
+        }
+        ecritures.sort();
+        let mut attendues = CONFIRMATIONS.to_vec();
+        attendues.sort();
+        assert_eq!(ecritures, attendues);
+    }
     #[test]
     fn seule_une_lecture_connue_quitte_le_controleur() {
         let api = |op: &str| voie(&json!({"action":"Api","op":op}));

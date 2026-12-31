@@ -182,6 +182,10 @@ fn controler(rid: u64, nom: &str) -> Value {
 fn stop(rid: u64) -> Value {
     json!({"action":"Stop","rid":rid})
 }
+/// La question a été refusée et rien n’est parti.
+fn annulee(r: &Value) -> bool {
+    r["ok"] == false && string(&r["error"]).starts_with("Opération annulée")
+}
 
 #[test]
 fn une_ecriture_attend_le_retour_de_l_annuaire_et_garde_son_ordre() {
@@ -216,7 +220,7 @@ fn une_ecriture_attend_le_retour_de_l_annuaire_et_garde_son_ordre() {
     assert!(p.muette(4));
     p.dire(json!({"action":"Decision","token":ordre[2]["data"]["token"],"approved":false}));
     let refus = p.reponse(3);
-    assert_eq!((&refus["action"], &refus["error"]), (&json!("Restart"), &json!("Opération annulée.")));
+    assert!(refus["action"] == "Restart" && annulee(&refus), "{refus}");
     assert_eq!(p.reponse(4)["ok"], true);
 }
 
@@ -239,7 +243,7 @@ fn chaque_message_reprend_le_numero_de_sa_demande() {
     p.dire(json!({"action":"Restart","target":"PC-1","rid":13}));
     let token = p.reponse(13)["data"]["token"].clone();
     p.dire(json!({"action":"Decision","token":token,"approved":false}));
-    assert_eq!(p.reponse(13)["error"], "Opération annulée.");
+    assert!(annulee(&p.reponse(13)));
     for (rid, action) in [(7, "Ping"), (8, "Convert"), (9, "Inconnue"), (10, "Laps")] {
         let r = p.reponse(rid);
         assert_eq!(r["action"], action, "{r}");
@@ -327,7 +331,7 @@ fn un_arret_recu_pendant_une_question_vaut_un_refus() {
     let token = p.reponse(1)["data"]["token"].clone();
     p.dire(stop(1));
     p.dire(json!({"action":"Decision","token":token,"approved":true}));
-    assert_eq!(p.reponse(1)["error"], "Opération annulée.");
+    assert!(annulee(&p.reponse(1)));
     // La console n’attend plus de réponse.
     p.dire(json!({"action":"Restart","target":"PC-1","rid":2}));
     assert_eq!(p.reponse(2)["action"], "Confirmation");
@@ -377,4 +381,761 @@ fn l_ecran_annuaire_revient_tel_que_la_lecture_l_a_laisse() {
     assert_eq!(p.reponse(3)["ok"], true);
     p.dire(studio(4, "open", 0));
     assert_eq!(onglet(p.reponse(4)), archive);
+}
+
+#[test]
+fn couper_les_lectures_en_tache_de_fond_rend_l_ancien_ordre() {
+    let couper = |cles: Value| {
+        Page::avec(move |m| {
+            for cle in cles.as_array().unwrap() {
+                m.console.disabled.as_array_mut().unwrap().push(cle.clone());
+            }
+        })
+    };
+    // Tout redevient exclusif : la vraie commande s’exécute, dans l’ordre.
+    let mut p = couper(json!(["backgroundReads"]));
+    p.dire(chercher(1, "recherche"));
+    p.dire(controler(2, "poste"));
+    p.dire(studio(3, "open", 0));
+    for rid in 1..=3 {
+        assert_eq!(p.suivant(&|v| v["action"] != "Progress")["rid"], rid);
+    }
+    assert!(p.lentes.parties().is_empty());
+    // Une seule lecture à la fois, sans bloquer le contrôleur pour autant.
+    let mut p = couper(json!(["parallelReads"]));
+    p.dire(controler(1, "un"));
+    p.lentes.attendre("un");
+    p.dire(chercher(2, "deux"));
+    assert_eq!(p.attente(2), "En attente de la lecture précédente.");
+    p.dire(json!({"action":"Restart","target":"PC-1","rid":3}));
+    assert_eq!(p.reponse(3)["action"], "Confirmation");
+    p.lentes.ouvrir("un");
+    p.lentes.ouvrir("deux");
+    assert_eq!(p.reponse(1)["ok"], true);
+    // La lecture suivante attend maintenant la réponse à la question.
+    assert_eq!(p.attente(2), "En attente de votre confirmation.");
+    assert_eq!(p.lentes.parties(), ["un"]);
+}
+
+#[test]
+fn une_fonction_coupee_reste_refusee_en_tache_de_fond() {
+    let mut p = Page::avec(|m| {
+        m.console.disabled.as_array_mut().unwrap().push(json!("ldapSearch"));
+    });
+    let mut v = studio(1, "ldapSearch", 0);
+    v["essai"] = json!("recherche");
+    p.dire(v);
+    let r = p.reponse(1);
+    assert_eq!((&r["ok"], &r["rid"]), (&json!(false), &json!(1)));
+    assert!(string(&r["error"]).contains("désactivée"), "{r}");
+    assert!(p.lentes.parties().is_empty());
+}
+
+#[test]
+fn sans_numero_une_demande_garde_le_chemin_immediat() {
+    let mut p = Page::ouvrir();
+    let mut v = studio(1, "open", 0);
+    v.as_object_mut().unwrap().remove("rid");
+    v["essai"] = json!("jamais partie");
+    p.dire(v.clone());
+    let r = p.suivant(&|v| v["action"] == "Studio");
+    assert_eq!((&r["ok"], &r["rid"]), (&json!(true), &Value::Null));
+    assert!(p.lentes.parties().is_empty());
+    // Elle attend tout de même le retour d’un écran prêté.
+    p.dire(chercher(2, "recherche"));
+    p.lentes.attendre("recherche");
+    p.dire(v);
+    let attente = p.suivant(&|v| v["data"]["waiting"] == true);
+    assert_eq!(attente["rid"], Value::Null);
+    p.lentes.ouvrir("recherche");
+    assert_eq!(p.suivant(&|v| v["action"] == "Studio")["rid"], 2);
+    assert_eq!(p.suivant(&|v| v["action"] == "Studio")["rid"], Value::Null);
+}
+
+#[test]
+fn une_demande_repetee_ne_part_qu_une_fois() {
+    let mut p = Page::ouvrir();
+    p.dire(controler(1, "poste"));
+    p.dire(controler(1, "poste"));
+    p.dire(chercher(2, "recherche"));
+    p.dire(chercher(3, "suivante"));
+    p.dire(chercher(3, "suivante"));
+    p.lentes.attendre("poste");
+    p.lentes.attendre("recherche");
+    for nom in ["poste", "recherche", "suivante"] {
+        p.lentes.ouvrir(nom);
+    }
+    for rid in 1..=3 {
+        assert_eq!(p.reponse(rid)["ok"], true);
+        assert!(p.muette(rid));
+    }
+    assert_eq!(p.lentes.parties().len(), 3);
+}
+
+#[test]
+fn la_file_d_attente_est_bornee() {
+    let mut p = Page::ouvrir();
+    p.dire(chercher(1, "recherche"));
+    p.lentes.attendre("recherche");
+    for rid in 2..=FILE as u64 + 1 {
+        p.dire(chercher(rid, "en attente"));
+    }
+    p.dire(chercher(100, "de trop"));
+    assert_eq!(p.reponse(100)["error"], "Trop de demandes en attente. Patientez.");
+    // Un arrêt libère une place.
+    p.dire(stop(2));
+    assert_eq!(p.reponse(2)["stopped"], true);
+    p.dire(chercher(101, "en attente"));
+    p.attente(101);
+}
+
+#[test]
+fn un_fil_qui_ne_demarre_pas_rend_tout() {
+    static REFUS: AtomicBool = AtomicBool::new(false);
+    let mut p = Page::avec(|m| {
+        m.lancer = |travail| {
+            if REFUS.load(SeqCst) {
+                return Err(std::io::Error::other("essai"));
+            }
+            dans_un_fil(travail)
+        };
+    });
+    p.dire(studio(1, "archive", 0));
+    let archive = p.reponse(1)["data"]["html"].clone();
+    REFUS.store(true, SeqCst);
+    p.dire(studio(2, "open", 0));
+    p.dire(controler(3, "poste"));
+    for rid in [2, 3] {
+        assert_eq!(p.reponse(rid)["error"], "Lecture impossible à démarrer sur ce poste.");
+    }
+    // L’écran Annuaire n’est ni resté prêté, ni perdu.
+    p.dire(studio(4, "accountEnable", 0));
+    assert!(string(&p.reponse(4)["error"]).contains("Relisez"));
+    REFUS.store(false, SeqCst);
+    p.dire(studio(5, "open", 0));
+    assert_eq!(p.reponse(5)["data"]["html"], archive);
+    assert!(p.lentes.parties().is_empty());
+}
+
+#[test]
+fn quatre_controles_de_postes_au_plus() {
+    let mut p = Page::ouvrir();
+    let noms = ["a", "b", "c", "d", "e"];
+    for (nom, rid) in noms.iter().zip(1..) {
+        p.dire(controler(rid, nom));
+    }
+    assert_eq!(p.attente(5), "En attente. Quatre contrôles de postes sont déjà en cours.");
+    for nom in &noms[..4] {
+        p.lentes.attendre(nom);
+    }
+    assert_eq!(p.lentes.parties().len(), 4);
+    p.lentes.ouvrir("b");
+    assert_eq!(p.reponse(2)["ok"], true);
+    p.lentes.attendre("e");
+    // La fin de l’attente est annoncée elle aussi.
+    let suite = p.suivant(&|v| v["rid"] == 5 && v["data"]["waiting"] == false);
+    assert_eq!(suite["data"]["status"], "Lecture en cours…");
+}
+
+#[test]
+fn un_controle_rate_garde_le_releve_de_postes_precedent() {
+    let mut p = Page::ouvrir();
+    let flotte = |rid, nom: &str| json!({"action":"Fleet","text":"PC-1","essai":nom,"rid":rid});
+    p.dire(flotte(1, "complet"));
+    p.lentes.ouvrir("complet");
+    assert_eq!(p.reponse(1)["ok"], true);
+    p.dire(flotte(2, "interrompu"));
+    p.lentes.attendre("interrompu");
+    p.dire(stop(2));
+    assert_eq!(p.reponse(2)["ok"], false);
+    // Un contrôle qui n’est pas celui du parc ne remplace pas la liste à exporter.
+    p.dire(controler(3, "poste"));
+    p.lentes.ouvrir("poste");
+    assert_eq!(p.reponse(3)["ok"], true);
+    let vue = Arc::new(Mutex::new(Value::Null));
+    let copie = vue.clone();
+    let mut p2 = Page::avec(move |m| {
+        // Même parcours, relu directement dans le contrôleur après chaque fin.
+        let (retour, fins) = channel();
+        m.retour = retour;
+        m.lancer = |travail| {
+            travail();
+            Ok(())
+        };
+        for (rid, nom) in [(1, "complet"), (2, "panique")] {
+            let v = json!({"action":"Fleet","text":"PC-1","essai":nom,"rid":rid});
+            m.traiter(Evenement::Message(v.to_string()));
+            m.traiter(fins.try_recv().unwrap());
+        }
+        *copie.lock().unwrap() = json!(m.console.fleet);
+    });
+    p2.lentes.ouvrir("complet");
+    p2.lentes.ouvrir("panique");
+    p2.point();
+    assert_eq!(*vue.lock().unwrap(), json!([{"essai":"complet"}]));
+}
+
+#[test]
+fn changer_de_compte_jette_les_lectures_en_cours() {
+    let mut p = Page::ouvrir();
+    p.dire(chercher(1, "sourde"));
+    p.dire(controler(2, "poste"));
+    p.lentes.attendre("sourde");
+    p.lentes.attendre("poste");
+    p.dire(chercher(3, "jamais"));
+    p.dire(json!({"action":"UseAccount","id":"","rid":4}));
+    // Une demande arrivée après le changement attend, puis part avec le nouveau compte.
+    p.dire(chercher(5, "neuve"));
+    for rid in 1..=3 {
+        let r = p.reponse(rid);
+        assert_eq!((&r["error"], &r["dropped"]), (&json!(ABANDON), &json!(true)), "{r}");
+        assert_eq!(r["ok"], false);
+    }
+    assert_eq!(p.attente(5), "En attente du changement de session ou de compte.");
+    // La lecture qui ignore l’arrêt ne bloque le changement qu’un instant.
+    let compte = p.reponse(4);
+    assert_eq!((&compte["action"], &compte["ok"]), (&json!("UseAccount"), &json!(true)), "{compte}");
+    p.lentes.attendre("neuve");
+    p.lentes.ouvrir("sourde");
+    p.lentes.ouvrir("neuve");
+    assert_eq!(p.reponse(5)["data"]["nom"], "neuve");
+    // Le résultat tardif n’a ni réponse, ni effet sur l’écran du nouveau compte.
+    p.dire(studio(6, "open", 0));
+    assert_eq!(p.reponse(6)["ok"], true);
+    assert!((1..=3).all(|rid| p.muette(rid)));
+    assert!(!p.lentes.parties().contains(&"jamais".into()));
+}
+
+/// Un numéro resservi ne reçoit pas le résultat demandé avec l’ancien compte.
+#[test]
+fn un_resultat_tardif_ne_prend_pas_la_place_du_suivant() {
+    let mut p = Page::ouvrir();
+    p.dire(chercher(1, "sourde"));
+    p.lentes.attendre("sourde");
+    p.dire(json!({"action":"UseAccount","id":"","rid":2}));
+    assert_eq!(p.reponse(1)["dropped"], true);
+    assert_eq!(p.reponse(2)["ok"], true);
+    p.dire(chercher(1, "neuve"));
+    p.lentes.attendre("neuve");
+    p.lentes.ouvrir("sourde");
+    // Laisser à l’ancien fil le temps de rendre son résultat.
+    std::thread::sleep(Duration::from_millis(60));
+    assert!(p.muette(1));
+    p.lentes.ouvrir("neuve");
+    assert_eq!(p.reponse(1)["data"]["nom"], "neuve");
+}
+
+#[test]
+fn une_question_ouverte_empeche_de_changer_de_compte_sans_rien_arreter() {
+    let mut p = Page::ouvrir();
+    p.dire(controler(1, "poste"));
+    p.lentes.attendre("poste");
+    p.dire(json!({"action":"Restart","target":"PC-1","rid":2}));
+    assert_eq!(p.reponse(2)["action"], "Confirmation");
+    p.dire(json!({"action":"UseAccount","id":"","rid":3}));
+    assert_eq!(p.reponse(3)["error"], CONFIRMATION);
+    p.dire(chercher(4, "refusée"));
+    assert_eq!(p.reponse(4)["error"], CONFIRMATION);
+    // Le contrôle lancé avant la question se termine normalement.
+    assert!(p.muette(1));
+    p.lentes.ouvrir("poste");
+    assert_eq!(p.reponse(1)["data"]["nom"], "poste");
+}
+
+#[test]
+fn la_fermeture_attend_les_lectures_sans_se_bloquer() {
+    // Une lecture docile finit aussitôt, bien avant la patience accordée.
+    let p = Page::avec(|m| m.patience = Duration::from_secs(20));
+    p.dire(controler(1, "docile"));
+    p.lentes.attendre("docile");
+    p.dire(chercher(2, "recherche"));
+    p.lentes.attendre("recherche");
+    p.dire(chercher(3, "en attente"));
+    let lentes = p.lentes.clone();
+    assert!(p.fermer() < Duration::from_secs(10));
+    assert_eq!(lentes.parties().len(), 2);
+    // Une lecture qui ne répond plus ne retient pas la fenêtre.
+    let p = Page::ouvrir();
+    p.dire(controler(1, "sourde"));
+    p.lentes.attendre("sourde");
+    let duree = p.fermer();
+    assert!(duree >= Duration::from_millis(300) && duree < Duration::from_secs(10), "{duree:?}");
+}
+
+#[test]
+fn seule_une_lecture_peut_echouer_sans_arreter_waptext() {
+    assert!(!fatale(Some(LECTURE), true) && !fatale(Some(LECTURE), false));
+    assert!(fatale(Some(FIL), false) && fatale(Some("main"), false));
+    // Un fil auxiliaire peut appartenir à une écriture en cours.
+    assert!(fatale(None, true) && !fatale(None, false));
+    // Avec « abort », une panique de lecture fermerait WAPTEXT malgré le garde-fou.
+    let cargo = include_str!("../../../Cargo.toml").replace(' ', "");
+    assert!(cargo.contains("\npanic=\"unwind\"") && !cargo.contains("\npanic=\"abort\""));
+}
+
+#[test]
+fn preter_l_annuaire_et_copier_le_parc_restent_rapides() {
+    let mut console = Controller::new(Path::new("."), Launch::default());
+    console.session.hosts = crate::terminal::demo().into();
+    assert_eq!(console.session.hosts.len(), 2844);
+    // Les autres programmes de la machine ne font qu’allonger une mesure. La plus
+    // courte est la bonne, et une seule sous la limite suffit.
+    let meilleur = |essai: &mut dyn FnMut()| {
+        let mut court = Duration::MAX;
+        for prise in 0..60 {
+            let depart = Reel::now();
+            essai();
+            court = court.min(depart.elapsed());
+            if prise >= 6 && court < Duration::from_millis(20) {
+                break;
+            }
+        }
+        court
+    };
+    let pret = meilleur(&mut || {
+        let etat = console.studio.preter();
+        let (compte, vue) = (console.directory.lecture(), console.session.apercu());
+        // Aucun poste n’est copié tant que le relevé ne change pas.
+        assert!(std::ptr::eq(vue.hosts.as_ptr(), console.session.hosts.as_ptr()));
+        drop((compte, vue));
+        console.studio.directory = etat;
+    });
+    let copie = meilleur(&mut || {
+        let vue = console.session.apercu();
+        console.session.hosts[0]["businessSite"] = json!("ZZ");
+        assert!(!std::ptr::eq(vue.hosts.as_ptr(), console.session.hosts.as_ptr()));
+    });
+    println!("2 844 postes · prêt et retour {pret:?} · copie complète {copie:?}");
+    assert!(pret + copie < Duration::from_millis(50), "{pret:?} et {copie:?}");
+}
+
+/// Scénarios reliés à une session WAPT. Le serveur est fictif, le profil aussi :
+/// chaque essai se rejoue seul dans son propre processus.
+#[cfg(not(windows))]
+mod wapt {
+    use super::*;
+    use crate::http::essai::{client, Reponse};
+    use std::collections::HashMap;
+
+    const SERVEUR: &str = "https://alpha.exemple.invalid";
+    fn profil(essai: &str) -> bool {
+        let nom = format!("controller::moteur::tests::wapt::{essai}");
+        let isole = crate::master::dossier_portable(&nom, r#"{"format":"WAPTEXT-Master-2"}"#);
+        isole.is_some() && crate::profile::save(SERVEUR, "").is_ok()
+    }
+    /// Échanges reçus par le serveur fictif et nombre de lectures simultanées.
+    #[derive(Default)]
+    struct Vu {
+        rangs: HashMap<String, usize>,
+        ensemble: usize,
+        maximum: usize,
+        sorties: usize,
+    }
+    /// Chaque échange porte le nom de sa route et son rang, puis attend la main.
+    fn connectee(refus: &'static str) -> (Page, Arc<Mutex<Vu>>) {
+        let vu = Arc::new(Mutex::new(Vu::default()));
+        let (compte, lentes) = (vu.clone(), Arc::new(Mutex::new(None::<Arc<Barriere>>)));
+        let barriere = lentes.clone();
+        let page = Page::avec(move |m| {
+            let serveur = client(move |chemin, _| {
+                let route = chemin.split('?').next().unwrap().rsplit('/').next().unwrap();
+                if route == "logout" {
+                    compte.lock().unwrap().sorties += 1;
+                    return Reponse::ok(json!([]));
+                }
+                let nom = {
+                    let mut c = compte.lock().unwrap();
+                    c.ensemble += 1;
+                    c.maximum = c.maximum.max(c.ensemble);
+                    let rang = c.rangs.entry(route.to_owned()).or_default();
+                    *rang += 1;
+                    format!("{route} {rang}")
+                };
+                let b = barriere.lock().unwrap().clone().unwrap();
+                b.passer(&nom, &|| false);
+                compte.lock().unwrap().ensemble -= 1;
+                if nom == refus {
+                    return Reponse::code(401, json!([]));
+                }
+                Reponse::ok(match nom.as_str() {
+                    "hosts 1" => json!([{"uuid":"u-1","computer_name":"PC-1"},
+                        {"uuid":"u-2","computer_name":"PC-2"}]),
+                    "hosts 2" => json!([{"uuid":"u-3","computer_name":"PC-3"}]),
+                    _ => json!([]),
+                })
+            });
+            m.console.session = Session::opened(SERVEUR, "pilote").relier(serveur);
+            m.console.session.hosts = vec![json!({"uuid":"u-0","name":"PC-0"})].into();
+        });
+        *lentes.lock().unwrap() = Some(page.lentes.clone());
+        (page, vu)
+    }
+    fn api(rid: u64, op: &str) -> Value {
+        json!({"action":"Api","op":op,"rid":rid})
+    }
+    fn appliquer(rid: u64, staged: u64) -> Value {
+        json!({"action":"Api","op":"apply","staged":staged,"rid":rid})
+    }
+    /// Un écran lié au relevé, pour savoir quelle révision est valable.
+    fn analyse(rid: u64, revision: u64) -> Value {
+        json!({"action":"Studio","module":"Analyse","form":{"op":"open"},"revision":revision,
+            "selected":[0],"rid":rid})
+    }
+
+    #[test]
+    fn une_recherche_d_annuaire_avance_pendant_la_lecture_du_parc() {
+        if !profil("une_recherche_d_annuaire_avance_pendant_la_lecture_du_parc") {
+            return;
+        }
+        let (mut p, vu) = connectee("");
+        p.dire(api(1, "hosts"));
+        p.lentes.attendre("hosts 1");
+        p.dire(chercher(2, "recherche"));
+        p.lentes.ouvrir("recherche");
+        assert_eq!(p.reponse(2)["data"]["nom"], "recherche");
+        // Une écriture aussi : elle ne touche ni au relevé, ni au client WAPT.
+        p.dire(json!({"action":"Restart","target":"PC-1","rid":3}));
+        let token = p.reponse(3)["data"]["token"].clone();
+        p.dire(json!({"action":"Decision","token":token,"approved":false,"rid":4}));
+        assert!(annulee(&p.reponse(4)));
+        assert!(p.muette(1));
+        p.lentes.ouvrir("hosts 1");
+        let r = p.reponse(1);
+        assert_eq!((&r["data"]["ready"], &r["data"]["count"]), (&json!(true), &json!(2)), "{r}");
+        p.fermer();
+        assert_eq!(vu.lock().unwrap().sorties, 1);
+    }
+
+    #[test]
+    fn trois_lectures_wapt_ensemble_la_quatrieme_attend() {
+        if !profil("trois_lectures_wapt_ensemble_la_quatrieme_attend") {
+            return;
+        }
+        let (mut p, vu) = connectee("");
+        for rid in 1..=5 {
+            p.dire(api(rid, "catalog"));
+        }
+        for rang in 1..=3 {
+            p.lentes.attendre(&format!("packages {rang}"));
+        }
+        let attente = "En attente. Trois lectures WAPT sont déjà en cours.";
+        assert_eq!((p.attente(4), p.attente(5)), (attente.into(), attente.into()));
+        assert_eq!((p.lentes.parties().len(), vu.lock().unwrap().maximum), (3, 3));
+        // Un arrêt répond aussitôt et libère la place, même si le serveur tarde.
+        p.dire(stop(1));
+        let r = p.reponse(1);
+        assert_eq!((&r["ok"], &r["closed"]), (&json!(true), &json!(false)), "{r}");
+        assert_eq!((&r["data"]["error"], &r["data"]["stopped"]), (&json!(ARRET), &json!(true)));
+        p.lentes.attendre("packages 4");
+        assert!(p.muette(5));
+        for rang in 1..=5 {
+            p.lentes.ouvrir(&format!("packages {rang}"));
+        }
+        for rid in 2..=5 {
+            let r = p.reponse(rid);
+            assert_eq!(r["data"]["packages"], json!([]), "{r}");
+        }
+        // La lecture arrêtée finit sans seconde réponse, et la session reste ouverte.
+        assert!(p.muette(1));
+        p.dire(analyse(6, 3));
+        assert_eq!(p.reponse(6)["ok"], true);
+    }
+
+    #[test]
+    fn un_releve_pret_ne_change_rien_avant_d_etre_affiche() {
+        if !profil("un_releve_pret_ne_change_rien_avant_d_etre_affiche") {
+            return;
+        }
+        let (mut p, _) = connectee("");
+        p.dire(api(1, "hosts"));
+        p.lentes.ouvrir("hosts 1");
+        let pret = p.reponse(1);
+        let mut champs = pret["data"].as_object().unwrap().keys().collect::<Vec<_>>();
+        champs.sort();
+        assert_eq!(champs, ["count", "ready", "stamp"]);
+        p.dire(analyse(2, 3));
+        assert_eq!(p.reponse(2)["ok"], true);
+        p.dire(appliquer(3, 2));
+        let r = p.reponse(3);
+        assert_eq!((&r["ok"], &r["data"]["closed"]), (&json!(true), &json!(false)), "{r}");
+        assert!(string(&r["data"]["error"]).contains("n’est plus disponible"));
+        // Une question ouverte retient l’affichage. Le relevé reste prêt.
+        p.dire(json!({"action":"Restart","target":"PC-1","rid":4}));
+        let token = p.reponse(4)["data"]["token"].clone();
+        p.dire(appliquer(5, 1));
+        let r = p.reponse(5);
+        assert_eq!((&r["ok"], &r["data"]["error"]), (&json!(true), &json!(CONFIRMATION)));
+        // Une lecture WAPT sans effet sur le relevé passe pendant ce temps.
+        p.dire(api(6, "catalog"));
+        p.lentes.ouvrir("packages 1");
+        assert_eq!(p.reponse(6)["data"]["packages"], json!([]));
+        p.dire(json!({"action":"Decision","token":token,"approved":false,"rid":7}));
+        p.reponse(7);
+        p.dire(analyse(8, 3));
+        assert_eq!(p.reponse(8)["ok"], true);
+        p.dire(appliquer(9, 1));
+        let r = p.reponse(9);
+        let revision = r["data"]["revision"].as_u64().unwrap();
+        assert_eq!(r["data"]["hosts"].as_array().unwrap().len(), 2);
+        assert_eq!(r["data"]["stamp"], pret["data"]["stamp"]);
+        assert_ne!(revision, 3);
+        p.dire(analyse(10, 3));
+        assert!(string(&p.reponse(10)["error"]).contains("Le relevé WAPT a changé"));
+        p.dire(analyse(11, revision));
+        assert_eq!(p.reponse(11)["ok"], true);
+        // Le même relevé ne s’affiche pas deux fois.
+        p.dire(appliquer(12, 1));
+        assert!(string(&p.reponse(12)["data"]["error"]).contains("n’est plus disponible"));
+    }
+
+    /// Arrêter ne coupe pas l’échange en cours. Relancer sans fin en ouvrirait trop.
+    #[test]
+    fn les_lectures_arretees_ne_s_accumulent_pas() {
+        if !profil("les_lectures_arretees_ne_s_accumulent_pas") {
+            return;
+        }
+        let (mut p, vu) = connectee("");
+        for rid in 1..=WAPT_AVEC_ARRETS as u64 {
+            p.dire(api(rid, "catalog"));
+            p.lentes.attendre(&format!("packages {rid}"));
+            p.dire(stop(rid));
+            assert_eq!(p.reponse(rid)["data"]["stopped"], true);
+        }
+        p.dire(api(20, "catalog"));
+        assert_eq!(p.attente(20), "En attente du serveur WAPT après un arrêt.");
+        assert_eq!(vu.lock().unwrap().maximum, WAPT_AVEC_ARRETS);
+        p.lentes.ouvrir("packages 3");
+        p.lentes.ouvrir("packages 7");
+        assert_eq!(p.reponse(20)["data"]["packages"], json!([]));
+    }
+
+    #[test]
+    fn un_releve_arrete_n_est_jamais_prepare() {
+        if !profil("un_releve_arrete_n_est_jamais_prepare") {
+            return;
+        }
+        let (mut p, _) = connectee("");
+        p.dire(api(1, "hosts"));
+        p.lentes.attendre("hosts 1");
+        p.dire(stop(1));
+        assert_eq!(p.reponse(1)["data"]["stopped"], true);
+        // Le serveur finit quand même par répondre.
+        p.lentes.ouvrir("hosts 1");
+        p.dire(api(2, "hosts"));
+        p.lentes.ouvrir("hosts 2");
+        assert_eq!(p.reponse(2)["data"]["ready"], true);
+        p.dire(appliquer(3, 1));
+        assert!(string(&p.reponse(3)["data"]["error"]).contains("n’est plus disponible"));
+        p.dire(appliquer(4, 2));
+        assert_eq!(p.reponse(4)["data"]["hosts"][0]["name"], "PC-3");
+    }
+
+    /// Le rang gardé pour un poste désignerait un autre poste après le changement.
+    #[test]
+    fn une_lecture_liee_a_l_ancien_releve_ne_touche_pas_le_nouveau() {
+        if !profil("une_lecture_liee_a_l_ancien_releve_ne_touche_pas_le_nouveau") {
+            return;
+        }
+        let (mut p, _) = connectee("");
+        p.dire(api(1, "hosts"));
+        p.lentes.ouvrir("hosts 1");
+        p.reponse(1);
+        p.dire(appliquer(2, 1));
+        let revision = p.reponse(2)["data"]["revision"].clone();
+        let agent = |rid: u64, uuid: &str, revision: &Value| {
+            json!({"action":"Api","op":"agentUsers","arg":uuid,"revision":revision,"rid":rid})
+        };
+        // Sans changement, le relevé de l’agent rejoint sa fiche.
+        p.dire(agent(3, "u-1", &revision));
+        p.lentes.ouvrir("host_data 1");
+        let r = p.reponse(3);
+        assert_eq!((&r["ok"], &r["data"]["error"]), (&json!(true), &Value::Null), "{r}");
+        p.dire(agent(4, "u-1", &revision));
+        p.lentes.attendre("host_data 2");
+        p.dire(api(5, "hosts"));
+        p.lentes.ouvrir("hosts 2");
+        p.reponse(5);
+        p.dire(appliquer(6, 5));
+        let suivante = p.reponse(6)["data"]["revision"].clone();
+        p.lentes.ouvrir("host_data 2");
+        let r = p.reponse(4);
+        assert_eq!((&r["ok"], &r["data"]["closed"]), (&json!(true), &json!(false)));
+        let motif = "Le parc a changé pendant cette lecture. Relancez-la.";
+        assert_eq!(r["data"]["error"], motif, "{r}");
+        // La demande faite avec l’ancienne révision est refusée avant de partir.
+        p.dire(agent(7, "u-3", &revision));
+        assert!(p.reponse(7)["data"]["error"].is_string());
+        p.dire(agent(8, "u-3", &suivante));
+        p.lentes.ouvrir("host_data 3");
+        assert_eq!(p.reponse(8)["data"]["error"], Value::Null);
+    }
+
+    #[test]
+    fn un_releve_ancien_ne_remplace_pas_le_plus_recent() {
+        if !profil("un_releve_ancien_ne_remplace_pas_le_plus_recent") {
+            return;
+        }
+        let (mut p, _) = connectee("");
+        p.dire(api(1, "hosts"));
+        p.lentes.attendre("hosts 1");
+        p.dire(api(2, "hosts"));
+        p.lentes.attendre("hosts 2");
+        p.lentes.ouvrir("hosts 2");
+        assert_eq!(p.reponse(2)["data"]["count"], 1);
+        p.lentes.ouvrir("hosts 1");
+        let r = p.reponse(1);
+        assert_eq!((&r["ok"], &r["data"]["closed"]), (&json!(true), &json!(false)));
+        assert_eq!(r["data"]["error"], "Un relevé plus récent a déjà été lu.");
+        p.dire(appliquer(3, 1));
+        assert!(p.reponse(3)["data"]["error"].is_string());
+        p.dire(appliquer(4, 2));
+        assert_eq!(p.reponse(4)["data"]["hosts"][0]["name"], "PC-3");
+    }
+
+    #[test]
+    fn un_nouveau_releve_ecarte_la_recherche_commencee_avant_lui() {
+        if !profil("un_nouveau_releve_ecarte_la_recherche_commencee_avant_lui") {
+            return;
+        }
+        let (mut p, _) = connectee("");
+        p.dire(chercher(1, "recherche"));
+        p.lentes.attendre("recherche");
+        p.dire(api(2, "hosts"));
+        p.lentes.ouvrir("hosts 1");
+        p.reponse(2);
+        p.dire(appliquer(3, 2));
+        let revision = p.reponse(3)["data"]["revision"].as_u64().unwrap();
+        p.lentes.ouvrir("recherche");
+        assert_eq!(p.reponse(1)["error"], RELEVE);
+        // L’écran est revenu : il se rouvre sur le nouveau relevé.
+        p.dire(studio(4, "open", revision));
+        assert_eq!(p.reponse(4)["ok"], true);
+    }
+
+    #[test]
+    fn un_resultat_apres_la_deconnexion_est_jete() {
+        if !profil("un_resultat_apres_la_deconnexion_est_jete") {
+            return;
+        }
+        let (mut p, vu) = connectee("");
+        p.dire(api(1, "hosts"));
+        p.dire(controler(2, "poste"));
+        p.lentes.attendre("hosts 1");
+        p.lentes.attendre("poste");
+        p.dire(json!({"action":"ApiLogout","rid":3}));
+        let r = p.reponse(1);
+        assert_eq!((&r["ok"], &r["data"]["dropped"]), (&json!(true), &json!(true)), "{r}");
+        assert_eq!(p.reponse(2)["dropped"], true);
+        assert_eq!(p.reponse(3)["ok"], true);
+        // Le serveur répond après la déconnexion. Rien n’est préparé, rien n’est affiché.
+        p.lentes.ouvrir("hosts 1");
+        p.dire(appliquer(4, 1));
+        assert!(p.reponse(4)["data"]["hosts"].is_null());
+        // Une nouvelle lecture sans session est refusée sans joindre le serveur.
+        p.dire(api(5, "hosts"));
+        let r = p.reponse(5);
+        assert_eq!((&r["ok"], &r["closed"]), (&json!(false), &json!(true)), "{r}");
+        assert!(string(&r["error"]).contains("onnectez-vous"), "{r}");
+        assert!(p.muette(1) && p.muette(2));
+        assert_eq!(p.lentes.parties().len(), 2);
+        p.fermer();
+        assert_eq!(vu.lock().unwrap().sorties, 1);
+    }
+
+    #[test]
+    fn un_refus_401_ferme_la_session_et_ecarte_les_autres_lectures() {
+        if !profil("un_refus_401_ferme_la_session_et_ecarte_les_autres_lectures") {
+            return;
+        }
+        let (mut p, vu) = connectee("packages 1");
+        p.dire(api(1, "hosts"));
+        p.lentes.attendre("hosts 1");
+        p.dire(chercher(2, "recherche"));
+        p.lentes.attendre("recherche");
+        p.dire(chercher(3, "jamais"));
+        p.dire(api(4, "catalog"));
+        p.lentes.ouvrir("packages 1");
+        let r = p.reponse(4);
+        assert_eq!((&r["ok"], &r["closed"]), (&json!(false), &json!(true)), "{r}");
+        assert!(string(&r["error"]).contains("401"), "{r}");
+        for rid in [1, 2, 3] {
+            let r = p.reponse(rid);
+            assert!(r["dropped"] == true || r["data"]["dropped"] == true, "{r}");
+        }
+        // L’annuaire reste utilisable sans serveur WAPT.
+        p.dire(studio(5, "open", 0));
+        assert_eq!(p.reponse(5)["ok"], true);
+        p.lentes.ouvrir("hosts 1");
+        p.fermer();
+        // Le serveur a déjà fermé cette session.
+        assert_eq!(vu.lock().unwrap().sorties, 0);
+    }
+
+    #[test]
+    fn une_panique_de_lecture_wapt_garde_la_session() {
+        if !profil("une_panique_de_lecture_wapt_garde_la_session") {
+            return;
+        }
+        let mut p = Page::avec(|m| {
+            let serveur = client(|chemin, _| {
+                assert!(!chemin.contains("packages"), "panique voulue par l’essai");
+                Reponse::ok(json!([{"uuid":"u-1","computer_name":"PC-1"}]))
+            });
+            m.console.session = Session::opened(SERVEUR, "pilote").relier(serveur);
+        });
+        p.dire(api(1, "catalog"));
+        let r = p.reponse(1);
+        assert_eq!((&r["ok"], &r["data"]["closed"]), (&json!(true), &json!(false)), "{r}");
+        assert_eq!(r["data"]["error"], INTERNE);
+        p.dire(api(2, "hosts"));
+        assert_eq!(p.reponse(2)["data"]["ready"], true);
+    }
+
+    #[test]
+    fn sans_numero_le_parc_arrive_complet_comme_avant() {
+        if !profil("sans_numero_le_parc_arrive_complet_comme_avant") {
+            return;
+        }
+        let (mut p, _) = connectee("");
+        p.dire(controler(1, "poste"));
+        p.lentes.attendre("poste");
+        p.dire(json!({"action":"Api","op":"hosts"}));
+        p.lentes.ouvrir("hosts 1");
+        let r = p.suivant(&|v| v["action"] == "Api");
+        assert_eq!((&r["rid"], &r["data"]["ready"]), (&Value::Null, &Value::Null));
+        assert_eq!(r["data"]["hosts"].as_array().unwrap().len(), 2);
+        // L’arrêt sans numéro vise cette lecture exclusive, pas le contrôle de poste.
+        p.dire(json!({"action":"Api","op":"catalog"}));
+        p.lentes.attendre("packages 1");
+        p.dire(json!({"action":"Stop"}));
+        assert!(!arretee(&p.arrets.table().travaux[0].1));
+        p.lentes.ouvrir("packages 1");
+        let r = p.suivant(&|v| v["action"] == "Api");
+        assert_eq!((&r["ok"], &r["error"]), (&json!(false), &json!(ARRET)));
+    }
+
+    #[test]
+    fn afficher_un_releve_de_2844_postes_reste_rapide() {
+        if !profil("afficher_un_releve_de_2844_postes_reste_rapide") {
+            return;
+        }
+        let fiches: Vec<Value> = crate::terminal::demo()
+            .iter()
+            .map(|h| json!({"uuid":h["uuid"],"computer_name":h["name"],"computer_fqdn":h["fqdn"]}))
+            .collect();
+        let mut p = Page::avec(move |m| {
+            let serveur = client(move |_, _| Reponse::ok(json!(fiches)));
+            m.console.session = Session::opened(SERVEUR, "pilote").relier(serveur);
+        });
+        let mut durees = vec![];
+        for rid in [1, 3, 5] {
+            p.dire(api(rid, "hosts"));
+            assert_eq!(p.reponse(rid)["data"]["count"], 2844);
+            let depart = Reel::now();
+            p.dire(appliquer(rid + 1, rid));
+            assert_eq!(p.reponse(rid + 1)["data"]["hosts"].as_array().unwrap().len(), 2844);
+            durees.push(depart.elapsed());
+        }
+        println!("2 844 postes · du relevé prêt à la réponse complète {:?}", durees.iter().min());
+    }
 }

@@ -485,7 +485,7 @@ impl<'a> Moteur<'a> {
     }
     /// Rang de la première demande qui peut partir. Les autres disent leur attente.
     fn prochaine(&mut self) -> Option<usize> {
-        let (mut exclusive, mut annuaire_attendu, mut session) = (false, false, false);
+        let (mut exclusive, mut session) = (false, false);
         let mut rang = 0;
         while rang < self.file.len() {
             let (voie, rompt, ad) = {
@@ -513,14 +513,13 @@ impl<'a> Moteur<'a> {
                     return Some(rang);
                 }
             } else {
-                match self.attente(voie, annuaire_attendu) {
+                match self.attente(voie) {
                     Some(texte) => texte,
                     None => return Some(rang),
                 }
             };
             if voie == Voie::Exclusive {
                 exclusive = true;
-                annuaire_attendu |= ad;
                 session |= rompt;
             }
             if self.file[rang].annonce != attente {
@@ -532,7 +531,7 @@ impl<'a> Moteur<'a> {
         None
     }
     /// Ce qu’une lecture attend avant de partir.
-    fn attente(&self, voie: Voie, annuaire_attendu: bool) -> Option<&'static str> {
+    fn attente(&self, voie: Voie) -> Option<&'static str> {
         let actives = |v: Voie| self.cours.iter().filter(|c| c.voie == v && !c.repondu).count();
         if self.console.off("parallelReads") && self.cours.iter().any(|c| !c.repondu) {
             return Some("En attente de la lecture précédente.");
@@ -544,7 +543,7 @@ impl<'a> Moteur<'a> {
             Voie::Wapt => (self.cours.iter().filter(|c| c.voie == voie).count()
                 >= WAPT_AVEC_ARRETS)
                 .then_some("En attente du serveur WAPT après un arrêt."),
-            Voie::Annuaire if self.console.prete || annuaire_attendu => {
+            Voie::Annuaire if self.console.prete => {
                 Some("En attente de la fin de la lecture de l’annuaire.")
             }
             Voie::Poste if actives(voie) >= POSTES => {
@@ -837,10 +836,18 @@ impl<'a> Moteur<'a> {
         }
     }
 }
+#[cfg(test)]
+thread_local! {
+    static RETENUES: std::cell::RefCell<Vec<Travail>> = const { std::cell::RefCell::new(vec![]) };
+}
 /// Contrôleur des recettes. Chaque lecture s’exécute dans le fil de l’essai, où
 /// vivent l’annuaire et Windows fictifs. Le reste du chemin est celui de la livraison.
 #[cfg(test)]
 impl<'a> Moteur<'a> {
+    const EN_LIGNE: Lanceur = |travail| {
+        travail();
+        Ok(())
+    };
     pub(crate) fn en_ligne(
         console: Controller<'a>,
         arrets: Arc<Arrets>,
@@ -848,14 +855,43 @@ impl<'a> Moteur<'a> {
     ) -> (Self, Receiver<Evenement>) {
         let (retour, demandes) = std::sync::mpsc::channel();
         let mut moteur = Self::new(console, arrets, vue, retour);
-        moteur.lancer = |travail| {
-            travail();
+        moteur.lancer = Self::EN_LIGNE;
+        (moteur, demandes)
+    }
+    /// Garder les prochaines lectures en vol, comme un contrôleur de domaine lent.
+    pub(crate) fn retenir(&mut self) {
+        self.lancer = |travail| {
+            RETENUES.with_borrow_mut(|r| r.push(travail));
             Ok(())
         };
-        (moteur, demandes)
+    }
+    /// Laisser finir les lectures retenues. Les suivantes ne le seront plus.
+    pub(crate) fn reprendre(&mut self) {
+        self.lancer = Self::EN_LIGNE;
+        for travail in RETENUES.take() {
+            travail();
+        }
     }
     pub(crate) fn console(&mut self) -> &mut Controller<'a> {
         &mut self.console
+    }
+    /// Commande d’annuaire lancée comme une lecture, sans aucun contrôle d’entrée.
+    /// C’est ce qui arriverait à une écriture oubliée dans la liste des voies.
+    pub(crate) fn forcer(&mut self, rid: u64, v: Value) {
+        let action = string(&v["action"]).to_owned();
+        let (voie, drapeau) = (Voie::Annuaire, self.arrets.engager(rid).expect("numéro neuf"));
+        self.cours.push(Cours {
+            rid,
+            action: action.clone(),
+            voie,
+            drapeau: drapeau.clone(),
+            depuis: Instant::now(),
+            phase: String::new(),
+            revision: self.console.session.revision,
+            repondu: false,
+        });
+        let d = Demande { rid: Some(rid), action, v, voie, annonce: "", limite: None };
+        self.lire_local(rid, d, drapeau);
     }
 }
 impl Cours {
