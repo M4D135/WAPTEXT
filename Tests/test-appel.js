@@ -68,6 +68,8 @@ assert.deepEqual(names(both('zoé petit',found([zoe,zoe2]))),[['z.petit','z.peti
 assert.deepEqual(names(both('z.petit',found([zoe,zoe2]))),[['z.petit','z.petit2'],[],[],'Zoé Petit'],'Un identifiant exact ne désigne qu’un compte');
 assert.deepEqual(names(both('pc-02',found([]))),[[],['PC-02'],[],'PC-02']);
 const short=answers('pc-0',{index:ready,limit:2});assert.deepEqual([short.hosts.length,short.total,short.open],[2,4,null],'Une liste coupée garde son vrai total');
+// Rust ne rend que les cinquante premières lignes. Les autres comptent, sauf quand elles ne sont que proches.
+assert.deepEqual([both('petit',found([zoe,zoe2],{total:120})).total,both('zoé pettit',found([zoe],{near:true,total:9})).total],[120,0]);
 assert.deepEqual(names(both('pc-0',found([]))),[[],['PC-01','PC-02','PC-03','PC-04'],[],null]);
 // Un compte et un poste du même nom : personne ne tranche à la place du technicien.
 assert.equal(both('pc-02',found([ad('Compte de service','pc-02')])).open,null);

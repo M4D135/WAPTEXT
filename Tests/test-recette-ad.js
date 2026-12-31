@@ -755,7 +755,7 @@ const scenarios={
   // Deux comptes portent ce mot, puis une faute de frappe : la liste, jamais un choix.
   await chercher('jetable');assert.match(await lire('#apSaid'),/^2 réponses/);assert(await vue.locator('#apFile').isHidden());
   await chercher('camile exemple');assert.match(await lire('#apSaid'),/^Aucune réponse exacte/);assert.match(await lire('#apRows'),/^Noms proches Camille Exemple/i);
-  await chercher('introuvable zz');assert.match(await lire('#apSaid'),/^Aucune réponse dans l’annuaire ni dans le parc/);
+  await chercher('introuvable zz');assert.match(await lire('#apSaid'),/^Aucune réponse dans l’annuaire \(périmètre de la console\) ni dans le parc/);
   // Son identifiant ouvre sa fiche. Le journal désigne un autre poste que celui où elle travaille.
   await chercher('camille.exemple');
   assert.match(await lire('#apUser'),/Camille Exemple.*Verrouillé.*GG Accueil.*Verrouillages 1 .*Poste appelant P990001AA123002/i);
