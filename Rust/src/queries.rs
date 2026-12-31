@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 mod causes;
 mod equipment;
 #[allow(dead_code)] // Branché avec le lot « Connaître le parc ».
+mod echecs;
 pub(crate) mod extended;
 pub(crate) mod hardware;
 pub(crate) mod identity;
@@ -995,6 +996,8 @@ impl Queries {
             "fleetUpdates" => self.fleet_updates(&mut reader),
             "fleetUpdate" => self.fleet_update(&mut reader, task["kb"].as_str().unwrap_or("")),
             "fleetAudit" => self.fleet_audit(&mut reader, task),
+            "fleetErrors" => self.fleet_errors(&mut reader, task),
+            "fleetCauses" => self.fleet_causes(&mut reader, task),
             _ => Err("Requête non prise en charge.".into()),
         };
         if result.as_ref().is_err_and(|e| e == EXPIRED) {

@@ -72,7 +72,14 @@ impl Etat {
             Some(Genre::Illisible) => Some((true, "{\"success\":tr".into())),
             _ => Some(suite.map_or_else(
                 |msg| (false, json!({"success":false,"msg":msg}).to_string()),
-                |v| (true, json!({"success":true,"result":v}).to_string()),
+                |v| {
+                    // WAPT 2.7 ne relit plus la réponse de l’agent : liste vide, et un message s’il a transmis.
+                    if self.recente() && ordre == "trigger-action" {
+                        let msg = if v.as_array().is_some_and(|l| !l.is_empty()) { "Actions launched: 1 " } else { "" };
+                        return (true, json!({"success":true,"msg":msg,"result":[]}).to_string());
+                    }
+                    (true, json!({"success":true,"result":v}).to_string())
+                },
             )),
         };
         (reponse, delai)

@@ -52,6 +52,7 @@ enum Operation {
     Wake,
     Scan,
     RemoveHost,
+    CancelTask,
     Menu,
     Restore,
     Upload,
@@ -109,6 +110,7 @@ impl Operation {
                 "wake" => Self::Wake,
                 "wuaScan" => Self::Scan,
                 "removeHost" => Self::RemoveHost,
+                "cancelTask" => Self::CancelTask,
                 _ => return None,
             },
             _ => return None,
@@ -143,7 +145,8 @@ impl Operation {
             | Self::Upload
             | Self::Wake
             | Self::Scan
-            | Self::RemoveHost => "server",
+            | Self::RemoveHost
+            | Self::CancelTask => "server",
             Self::StartService
             | Self::RestartService
             | Self::Restart
@@ -198,6 +201,7 @@ impl Operation {
             Self::Wake => "Réveil du poste",
             Self::Scan => "Recherche Windows Update",
             Self::RemoveHost => "Retrait de la fiche WAPT",
+            Self::CancelTask => "Annulation d’une tâche de l’agent",
             Self::Menu => "Mise à jour du menu",
             Self::Restore => "Restauration du menu",
             Self::Upload => "Publication du paquet",
@@ -233,6 +237,7 @@ impl Operation {
             Self::Wake => "Tester la connexion du poste et relire son dernier contact WAPT.",
             Self::Scan => "Relire les correctifs du poste dans quelques minutes.",
             Self::RemoveHost => "Actualiser le parc et vérifier que la fiche n’y est plus.",
+            Self::CancelTask => "Relire la file du poste. La même annulation n’est jamais renvoyée.",
             Self::Menu | Self::Restore => "Contrôler le menu au prochain lancement de la console.",
             Self::Upload => "Actualiser le dépôt et comparer le paquet et sa version.",
         }
@@ -479,7 +484,10 @@ fn classify(op: Operation, data: Option<&Value>) -> (Outcome, String) {
             (Partial, "Paquets supprimés en partie. Cache à relire.")
         }
         // La réponse du serveur ne prouve que la transmission.
-        Wake | Scan if d["sent"] == true => {
+        CancelTask if d["sent"] == true && d["verified"] == true => {
+            (Verified, "Annulation relue dans la file de l’agent.")
+        }
+        Wake | Scan | CancelTask if d["sent"] == true => {
             (Sent, "Demande acceptée par WAPT. Résultat à vérifier.")
         }
         RemoveHost if d["sent"] == true && d["verified"] == true => {

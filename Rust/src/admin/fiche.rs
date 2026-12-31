@@ -3,7 +3,7 @@
 use super::*;
 use crate::clock::{self, Instant};
 use crate::effects;
-use crate::gestures::{self, Gesture, Order, Outcome};
+use crate::gestures::{self, Gesture, Order, Outcome, Place};
 
 /// Une lecture ou une copie plus ancienne ne prépare plus rien.
 const FRESH: Duration = Duration::from_secs(600);
@@ -16,6 +16,16 @@ pub(super) struct Fiche {
     order: Option<(Order, Instant)>,
     wake: Option<(String, Value, Instant)>,
     copy: Option<Copied>,
+    queue: Option<Queue>,
+    /// Annulations déjà parties pendant cette session. La même ne repart pas.
+    asked: Vec<(String, Value)>,
+}
+/// Dernière file lue, et le poste qui l’a rendue. `signed` : l’agent demande une lecture signée.
+struct Queue {
+    uuid: String,
+    at: Instant,
+    signed: bool,
+    tasks: Value,
 }
 /// Dernière copie d’une fiche. `partial` : le serveur n’a pas tout rendu.
 struct Copied {
@@ -32,6 +42,24 @@ impl Fiche {
         self.wake = data["broadcast"]
             .is_object()
             .then(|| (string(&data["uuid"]).into(), data["broadcast"].clone(), Instant::now()));
+    }
+    pub(super) fn queued(&mut self, data: &Value, signed: bool) {
+        self.queue = Some(Queue { uuid: string(&data["uuid"]).into(), at: Instant::now(), signed, tasks: data.clone() });
+    }
+    /// La tâche en cours ou en attente que la page désigne par son numéro.
+    fn task(&self, uuid: &str, id: &Value) -> Result<Value, String> {
+        const READ: &str = "Relisez d’abord la file de ce poste. Rien n’a été envoyé.";
+        let queue = self.queue.as_ref().filter(|q| q.uuid.eq_ignore_ascii_case(uuid) && q.at.elapsed() <= LIFE).ok_or(READ)?;
+        let pending = queue.tasks["pending"].as_array().into_iter().flatten();
+        let found = std::iter::once(&queue.tasks["running"]).chain(pending).find(|t| id.is_u64() && t["id"] == *id);
+        let mut task = json!({"id":null});
+        for key in ["id", "kind", "package", "created"] {
+            task[key] = found.ok_or(READ)?[key].clone();
+        }
+        if self.asked.contains(&(uuid.to_lowercase(), task.clone())) {
+            return Err("L’annulation de cette tâche est déjà partie une fois. Relisez la file. Rien n’a été renvoyé.".into());
+        }
+        Ok(task)
     }
     fn known(&self, uuid: &str) -> Result<&Value, String> {
         let read = self.wake.as_ref().filter(|(id, _, at)| id == uuid && at.elapsed() <= FRESH);
@@ -56,8 +84,12 @@ impl Session {
             return Err(STALE.into());
         }
         let uuid = string(&v["uuid"]);
-        let known = if gesture == Gesture::Wake { self.fiche.known(uuid)? } else { &Value::Null };
-        gestures::prepare(gesture, uuid, &self.hosts, known, clock::utc().unix_timestamp())
+        let known = match gesture {
+            Gesture::Wake => self.fiche.known(uuid)?.clone(),
+            Gesture::Cancel => self.fiche.task(uuid, &v["task"])?,
+            _ => Value::Null,
+        };
+        gestures::prepare(gesture, uuid, &self.hosts, &known, clock::utc().unix_timestamp())
     }
     /// Préparer un geste pour la confirmation native. Rien n’est envoyé. Rend la question,
     /// le libellé du bouton et, pour un retrait, le nom à recopier.
@@ -100,6 +132,9 @@ impl Session {
         if stop() {
             return Err("Opération arrêtée. Rien n’a été envoyé.".into());
         }
+        if order.gesture == Gesture::Cancel {
+            return self.annuler(order, stop);
+        }
         let client = self.transport.as_ref().ok_or(CLOSED)?.partager();
         crate::effects::sending();
         let reply = client.raw(order.gesture.path(), Some(order.body())).map_err(|e| {
@@ -130,6 +165,71 @@ impl Session {
             Err(e) => (false, format!("{message} Relecture impossible. {e}")),
         };
         Ok(json!({"message":message,"sent":true,"verified":gone}))
+    }
+    /// La file de ce poste, lue comme la dernière fois.
+    fn file(&mut self, uuid: &str, signed: bool, stop: &dyn Fn() -> bool) -> Result<Value, String> {
+        let client = self.transport.as_ref().ok_or(CLOSED)?.partager();
+        self.queries.run(&json!({"op":"tasks","uuid":uuid}), |path| {
+            if signed {
+                client.raw("/api/v3/host_tasks_status", Some(task_signature::claim(uuid, &stop)?))
+            } else {
+                client.raw(path, None)
+            }
+        })
+    }
+    /// Annuler une tâche : la relire, signer, envoyer une fois, relire. Rien n’est rejoué ici.
+    fn annuler(&mut self, order: Order, stop: &dyn Fn() -> bool) -> Result<Value, String> {
+        let task = &order.preview["task"];
+        let (id, name) = (task["id"].as_u64().ok_or(STALE)?, &order.name);
+        let signed = self.fiche.queue.as_ref().is_some_and(|q| q.signed);
+        let before = self.file(&order.uuid, signed, stop).map_err(|e| format!("File non relue. {e} Rien n’a été envoyé."))?;
+        if gestures::place(&before, task) != Place::Waiting {
+            return Err(format!("La tâche n° {id} n’est plus en cours ni en attente. Rien n’a été envoyé."));
+        }
+        let claim = task_signature::cancel(&order.uuid, id, &stop)?;
+        self.check()?;
+        if stop() {
+            return Err("Opération arrêtée. Rien n’a été envoyé.".into());
+        }
+        let client = self.transport.as_ref().ok_or(CLOSED)?.partager();
+        let mark = (order.uuid.to_lowercase(), task.clone());
+        self.fiche.asked.push(mark.clone());
+        crate::effects::sending();
+        let reply = client.raw(order.gesture.path(), Some(claim)).map_err(|e| {
+            format!("{e} L’annulation est peut-être partie. Relisez la file. Elle ne sera pas renvoyée.")
+        })?;
+        let code = reply["http_status"].as_u64().unwrap_or(0);
+        let (outcome, message) = match turned_away(code) {
+            Some(refusal) => (Outcome::Refused, refusal),
+            None => order.outcome(if code == 200 { &reply["content"] } else { &Value::Null }),
+        };
+        if outcome == Outcome::Refused {
+            self.fiche.asked.retain(|m| *m != mark);
+            effects::refused();
+            return Err(message);
+        }
+        if outcome == Outcome::Unsure {
+            return Err(message);
+        }
+        // L’agent traite l’ordre après la réponse du serveur. Trois relectures, puis le constat.
+        let mut seen = Err(String::new());
+        for turn in 0..3 {
+            if turn > 0 {
+                std::thread::sleep(if cfg!(test) { Duration::ZERO } else { Duration::from_secs(1) });
+            }
+            seen = self.file(&order.uuid, signed, stop).map(|queue| gestures::place(&queue, task));
+            if stop() || !matches!(seen, Ok(Place::Waiting)) {
+                break;
+            }
+        }
+        let (done, message) = match seen {
+            Ok(Place::Cancelled) => (true, format!("Tâche n° {id} annulée sur {name}. File relue.")),
+            Ok(Place::Waiting) => (false, format!("{message} La tâche n° {id} est encore dans la file. L’agent peut refuser votre certificat ou répondre plus tard.")),
+            Ok(Place::Over) => (false, format!("{message} La tâche n° {id} était déjà terminée.")),
+            Ok(Place::Gone) => (false, format!("{message} La tâche n° {id} n’est plus dans la file, sans trace d’annulation.")),
+            Err(e) => (false, format!("{message} Relecture impossible. {e}")),
+        };
+        Ok(json!({"message":message,"sent":true,"verified":done}))
     }
     /// Copie de la fiche et de ses inventaires, dans un fichier choisi par le technicien.
     /// Une partie non lue interdit la copie : elle manquerait après le retrait.

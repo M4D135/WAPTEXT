@@ -148,7 +148,7 @@ fn volumes(v: &Value) -> Option<Value> {
 
 // common.py, store_upgrade_status et list_upgrade, waptpackage.py,
 // asrequirement. Une chaîne libre ou un nom isolé n'identifie pas un paquet.
-fn requirement(value: &Value, running: bool) -> Option<&str> {
+pub(super) fn requirement(value: &Value, running: bool) -> Option<&str> {
     let raw = value.as_str().filter(|s| s.len() <= 360)?.trim();
     let entry = if running {
         let (entry, state) = raw.rsplit_once(':')?;

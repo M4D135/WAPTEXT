@@ -1,4 +1,4 @@
-//! Signature facultative du seul relevé get_tasks_status. WAPT garde la clé
+//! Signature du relevé get_tasks_status et de l’annulation d’une tâche. WAPT garde la clé
 //! dans son propre processus. Seul l'appelant natif peut recevoir le reçu.
 //! Contrat Tranquil IT 2.6.1 : waptcrypto.SSLPrivateKey.sign_claim,
 //! waptservice.on_get_tasks_status, POST /api/v3/host_tasks_status.
@@ -8,12 +8,16 @@ use serde_json::{json, Value};
 use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 
 const FAILED: &str = "Signature de la lecture indisponible. Vérifiez le client WAPT installé et le certificat personnel local. Aucun déverrouillage interactif n’est effectué.";
+const UNSIGNED: &str = "L’annulation demande la signature de votre certificat personnel. Vérifiez-le dans Client WAPT. Une clé protégée par mot de passe ne peut pas servir ici. Rien n’a été envoyé.";
 
 // -I -S -B, entrée et erreurs vers NUL, sortie privée. Pas d'initialisation
 // de common.Wapt (base locale, découverte réseau, authentification...). Les
 // bibliothèques et la recherche du certificat restent celles de WAPT.
-// Le seul argument variable est l'UUID validé par le contrôleur et deploy.
-const HELPER: &str = r#"
+// Les seuls arguments variables sont l'UUID et le numéro de tâche, validés avant l’appel.
+#[cfg_attr(not(windows), allow(unused_macros))]
+macro_rules! helper {
+    ($request:literal) => {
+        concat!(r#"
 import sys, os
 if not (sys.flags.isolated and sys.flags.no_site and sys.flags.dont_write_bytecode):
     raise RuntimeError()
@@ -80,10 +84,36 @@ if not cert.is_valid():
 key = cert.matching_key_in_dirs(directories=[os.path.dirname(path)], password_callback=denied)
 if not key or not key.match_cert(cert):
     raise RuntimeError()
-request = {'uuid':sys.argv[1], 'action':'get_tasks_status', 'client_tasks_timeout':5}
+"#, $request, r#"
 signed = key.sign_claim(request, signer_certificate_chain=chain, include_certificate_chain=True)
 os.write(out, json.dumps(signed, separators=(',',':'), ensure_ascii=True).encode('ascii'))
-"#;
+"#)
+    };
+}
+const READ: &str = helper!("request = {'uuid':sys.argv[1], 'action':'get_tasks_status', 'client_tasks_timeout':5}");
+const CANCEL: &str = helper!("request = {'uuid':sys.argv[1], 'action':'trigger_cancel_tasks', 'id':[int(sys.argv[2])], 'notify_server':True}");
+
+/// Ce que le client signe : la lecture d’une file, ou l’annulation d’une seule tâche.
+#[derive(Clone, Copy)]
+enum Ask {
+    Read,
+    Cancel(u64),
+}
+impl Ask {
+    fn request(self, uuid: &str) -> (Value, &'static [&'static str]) {
+        match self {
+            Self::Read => (json!({"uuid":uuid,"action":"get_tasks_status","client_tasks_timeout":5}), &["uuid", "action", "client_tasks_timeout"]),
+            Self::Cancel(id) => (crate::gestures::cancel(uuid, id), &["uuid", "action", "id", "notify_server"]),
+        }
+    }
+    #[cfg(windows)]
+    fn program(self) -> (&'static str, Option<u64>) {
+        match self {
+            Self::Read => (READ, None),
+            Self::Cancel(id) => (CANCEL, Some(id)),
+        }
+    }
+}
 
 // Comparer les certificats publics DER, indépendamment des retours de ligne
 // du PEM. Aucune légende ou autre donnée libre dans la chaîne signée.
@@ -113,23 +143,14 @@ fn fingerprint(der: &[u8]) -> String {
     value
 }
 
-fn validated(text: &str, uuid: &str, chain: &[Vec<u8>], now: OffsetDateTime) -> Option<Value> {
+fn validated(ask: Ask, text: &str, uuid: &str, chain: &[Vec<u8>], now: OffsetDateTime) -> Option<Value> {
     let claim: Value = serde_json::from_str(text).ok()?;
-    let attributes = json!([
-        "uuid",
-        "action",
-        "client_tasks_timeout",
-        "signed_attributes",
-        "signer",
-        "signature_date",
-        "signer_certificate"
-    ]);
+    let (request, keys) = ask.request(uuid);
+    let attributes: Vec<_> = keys.iter().chain(&crate::gestures::SIGNED[..4]).collect();
     let date = claim["signature_date"].as_str()?;
-    if claim.as_object()?.len() != 8
-        || claim["uuid"] != uuid
-        || claim["action"] != "get_tasks_status"
-        || claim["client_tasks_timeout"].as_u64() != Some(5)
-        || claim["signed_attributes"] != attributes
+    if claim.as_object()?.len() != keys.len() + crate::gestures::SIGNED.len()
+        || keys.iter().any(|k| claim[k] != request[k])
+        || claim["signed_attributes"] != json!(attributes)
         || claim["signer"] != fingerprint(chain.first()?)
         || date.len() > 35
         || (now - OffsetDateTime::parse(date, &Rfc3339).ok()?)
@@ -151,7 +172,7 @@ fn validated(text: &str, uuid: &str, chain: &[Vec<u8>], now: OffsetDateTime) -> 
 use crate::native::{lock_file, trusted};
 
 #[cfg(windows)]
-fn sign(uuid: &str, stop: &impl Fn() -> bool) -> Option<Value> {
+fn sign(ask: Ask, uuid: &str, stop: &impl Fn() -> bool) -> Option<Value> {
     use crate::{deploy, profile};
     use std::io::Read;
     use std::path::Path;
@@ -180,22 +201,52 @@ fn sign(uuid: &str, stop: &impl Fn() -> bool) -> Option<Value> {
         return None;
     }
     let chain = certificates(&pem)?;
-    let raw = deploy::invoke_task_signer(&exe, HELPER, uuid, stop).ok()?;
-    validated(&raw, uuid, &chain, OffsetDateTime::now_utc())
+    let (program, task) = ask.program();
+    let raw = deploy::invoke_task_signer(&exe, program, uuid, task, stop).ok()?;
+    validated(ask, &raw, uuid, &chain, OffsetDateTime::now_utc())
 }
 
 pub(super) fn claim(uuid: &str, stop: &impl Fn() -> bool) -> Result<Value, String> {
-    if !stop() {
-        #[cfg(windows)]
-        if let Some(value) = sign(uuid, stop) {
-            if !stop() {
-                return Ok(value);
-            }
-        }
-        #[cfg(not(windows))]
-        let _ = uuid;
+    obtain(Ask::Read, uuid, stop).ok_or_else(|| FAILED.into())
+}
+/// Une demande signée par tâche. L’appelant l’envoie une fois, juste après.
+pub(super) fn cancel(uuid: &str, id: u64, stop: &impl Fn() -> bool) -> Result<Value, String> {
+    #[cfg(test)]
+    if crate::http::banc::courant().is_some() || FICTIF.get() {
+        return Ok(fictive(Ask::Cancel(id), uuid, &clock_text()));
     }
-    Err(FAILED.into())
+    obtain(Ask::Cancel(id), uuid, stop).ok_or_else(|| UNSIGNED.into())
+}
+fn obtain(ask: Ask, uuid: &str, stop: &impl Fn() -> bool) -> Option<Value> {
+    if stop() {
+        return None;
+    }
+    #[cfg(windows)]
+    if let Some(value) = sign(ask, uuid, stop).filter(|_| !stop()) {
+        return Some(value);
+    }
+    #[cfg(not(windows))]
+    let _ = (ask, uuid);
+    None
+}
+#[cfg(test)]
+thread_local! {
+    /// Un essai signe avec un certificat fictif, sans client WAPT ni clé.
+    pub(super) static FICTIF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+#[cfg(test)]
+fn clock_text() -> String {
+    OffsetDateTime::now_utc().format(&Rfc3339).unwrap()
+}
+#[cfg(test)]
+fn fictive(ask: Ask, uuid: &str, date: &str) -> Value {
+    let (mut request, keys) = ask.request(uuid);
+    request["signed_attributes"] = json!(keys.iter().chain(&crate::gestures::SIGNED[..4]).collect::<Vec<_>>());
+    request["signer"] = json!(fingerprint(&[1, 2, 3]));
+    request["signature_date"] = json!(date);
+    request["signer_certificate"] = json!("-----BEGIN CERTIFICATE-----\nAQID\n-----END CERTIFICATE-----\n");
+    request["signature"] = json!(STANDARD.encode([0; 256]));
+    request
 }
 
 #[cfg(test)]
@@ -206,16 +257,12 @@ mod tests {
     // Blocs synthétiques, sans X.509, sans clé ni signature réelle.
     const PUBLIC: &str = "-----BEGIN CERTIFICATE-----\nAQID\n-----END CERTIFICATE-----\n";
     fn example() -> Value {
-        json!({
-            "uuid":UID, "action":"get_tasks_status", "client_tasks_timeout":5,
-            "signed_attributes":["uuid","action","client_tasks_timeout","signed_attributes","signer","signature_date","signer_certificate"],
-            "signer":fingerprint(&[1,2,3]), "signature_date":DATE,
-            "signer_certificate":PUBLIC, "signature":STANDARD.encode([0;256])
-        })
+        fictive(Ask::Read, UID, DATE)
     }
 
     fn accepts(text: &str) -> bool {
         validated(
+            Ask::Read,
             text,
             UID,
             &[vec![1, 2, 3]],
@@ -252,12 +299,27 @@ mod tests {
     }
 
     #[test]
-    fn helper_only_signs_the_local_read_request() {
-        assert_eq!(HELPER.matches(".sign_claim(").count(), 1);
-        assert!(HELPER.contains("sys.flags.isolated"));
-        assert!(HELPER.contains("sys.addaudithook(audit)"));
-        assert!(HELPER.contains("password_callback=denied"));
-        assert_eq!(HELPER.matches("sys.argv").count(), 1);
+    fn une_annulation_signee_ne_vaut_que_pour_sa_tache() {
+        let now = OffsetDateTime::parse(DATE, &Rfc3339).unwrap();
+        let ok = |ask, v: &Value| validated(ask, &v.to_string(), UID, &[vec![1, 2, 3]], now).is_some();
+        let v = fictive(Ask::Cancel(7), UID, DATE);
+        assert_eq!(v["signed_attributes"], json!(["uuid","action","id","notify_server","signed_attributes","signer","signature_date","signer_certificate"]));
+        assert!(ok(Ask::Cancel(7), &v) && crate::gestures::permitted("/api/v3/trigger_host_action", &v));
+        assert!(!ok(Ask::Cancel(8), &v) && !ok(Ask::Read, &v) && !ok(Ask::Cancel(7), &example()));
+    }
+
+    #[test]
+    fn helper_only_signs_two_fixed_requests() {
+        // Le programme signe une seule fois. Hors de sa ligne « request », rien ne distingue les deux.
+        let base = |s: &str| s.lines().filter(|l| !l.starts_with("request = ")).collect::<Vec<_>>().join("\n");
+        assert_eq!(base(READ), base(CANCEL));
+        assert!(CANCEL.contains("'action':'trigger_cancel_tasks', 'id':[int(sys.argv[2])]"));
+        assert_eq!((CANCEL.matches("sys.argv").count(), CANCEL.matches("trigger_").count()), (2, 1));
+        assert_eq!(READ.matches(".sign_claim(").count(), 1);
+        assert!(READ.contains("sys.flags.isolated"));
+        assert!(READ.contains("sys.addaudithook(audit)"));
+        assert!(READ.contains("password_callback=denied"));
+        assert_eq!(READ.matches("sys.argv").count(), 1);
         for other in [
             "waptserver",
             "trigger_host",
@@ -266,11 +328,13 @@ mod tests {
             "getpass(",
             "print(",
         ] {
-            assert!(!HELPER.contains(other));
+            assert!(!READ.contains(other));
         }
         // Annulation avant tout accès au disque, même sur le banc Windows.
         assert_eq!(claim(UID, &|| true).unwrap_err(), FAILED);
         #[cfg(not(windows))]
         assert_eq!(claim(UID, &|| false).unwrap_err(), FAILED);
+        #[cfg(not(windows))]
+        assert_eq!(cancel(UID, 7, &|| false).unwrap_err(), UNSIGNED);
     }
 }

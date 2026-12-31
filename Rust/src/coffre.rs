@@ -33,9 +33,11 @@ pub(crate) enum Usage {
     Garanties,
     /// Dernières commandes de la console.
     Console,
+    /// Solutions notées par paquet et par cause d’échec.
+    Solutions,
 }
 impl Usage {
-    pub(crate) const ALL: [Self; 7] = [
+    pub(crate) const ALL: [Self; 8] = [
         Self::Parc,
         Self::Veille,
         Self::Resumes,
@@ -43,6 +45,7 @@ impl Usage {
         Self::Carnet,
         Self::Garanties,
         Self::Console,
+        Self::Solutions,
     ];
     pub(crate) fn name(self) -> &'static str {
         match self {
@@ -53,6 +56,7 @@ impl Usage {
             Self::Carnet => "carnet",
             Self::Garanties => "garanties",
             Self::Console => "console",
+            Self::Solutions => "solutions",
         }
     }
     /// Nom affiché dans les réglages.
@@ -65,6 +69,7 @@ impl Usage {
             Self::Carnet => "Notes, étiquettes et rappels",
             Self::Garanties => "Garanties",
             Self::Console => "Commandes de la console",
+            Self::Solutions => "Solutions aux erreurs de paquets",
         }
     }
 }

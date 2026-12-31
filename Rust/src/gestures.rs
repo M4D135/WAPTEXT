@@ -1,8 +1,11 @@
-//! Trois demandes que le serveur WAPT traite pour une seule fiche : réveil, recherche Windows Update
-//! et retrait d’une fiche disparue. Une demande part une fois, sans reprise. La réponse du serveur ne
+//! Quatre demandes que le serveur WAPT traite pour une seule fiche : réveil, recherche Windows Update,
+//! retrait d’une fiche disparue et annulation d’une tâche de l’agent. Une demande part une fois, sans reprise. La réponse du serveur ne
 //! prouve que la transmission : l’état final se relit à part.
 //!
 //! Routes lues dans WAPT 2.6.1 et 2.7.0 : `trigger_wakeonlan`, `trigger_waptwua_scan`, `hosts_delete`.
+//! L’annulation suit WAPT 2.7.0 des deux côtés : le serveur relaie `trigger_host_action` signé, l’agent
+//! exécute `trigger_cancel_tasks` et compare ses numéros à la liste `id`. La route `trigger_cancel_task`
+//! existe sur le serveur, mais cet agent ne l’écoute pas.
 //! `admin/fiche.rs` les relie à la session.
 use crate::deploy::valid_uuid;
 use crate::queries::{identity, moment};
@@ -18,6 +21,7 @@ pub(crate) enum Gesture {
     Wake,
     Scan,
     Remove,
+    Cancel,
 }
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) struct Order {
@@ -40,6 +44,7 @@ impl Gesture {
             "wake" => Some(Self::Wake),
             "wuaScan" => Some(Self::Scan),
             "removeHost" => Some(Self::Remove),
+            "cancelTask" => Some(Self::Cancel),
             _ => None,
         }
     }
@@ -48,10 +53,13 @@ impl Gesture {
             Self::Wake => "/api/v3/trigger_wakeonlan",
             Self::Scan => "/api/v3/trigger_waptwua_scan",
             Self::Remove => "/api/v3/hosts_delete",
+            Self::Cancel => "/api/v3/trigger_host_action",
         }
     }
     fn body(self, uuid: &str) -> Value {
         match self {
+            // Son corps nomme une tâche et porte une signature : voir `cancel` et `signed`.
+            Self::Cancel => Value::Null,
             Self::Wake => json!({"uuids":[uuid]}),
             Self::Scan => json!({"uuid":[uuid]}),
             // Le paquet propre au poste reste au dépôt : il peut servir à une machine de remplacement.
@@ -59,8 +67,27 @@ impl Gesture {
         }
     }
 }
+/// La seule action d’agent que la console signe elle-même : une tâche, par son numéro.
+/// `notify_server` fait dire au serveur s’il a transmis la demande.
+pub(crate) fn cancel(uuid: &str, id: u64) -> Value {
+    json!({"uuid":uuid,"action":"trigger_cancel_tasks","id":[id],"notify_server":true})
+}
+/// Champs ajoutés par la signature du client WAPT.
+pub(crate) const SIGNED: [&str; 5] = ["signed_attributes", "signer", "signature_date", "signer_certificate", "signature"];
+fn signed(body: &Value) -> bool {
+    let one = body["id"].as_array().filter(|l| l.len() == 1).and_then(|l| l[0].as_u64());
+    let (Some(uuid), Some(id), Some(all)) = (body["uuid"].as_str(), one, body.as_object()) else { return false };
+    let plain = cancel(uuid, id);
+    valid_uuid(uuid)
+        && all.len() == 4 + SIGNED.len()
+        && ["uuid", "action", "id", "notify_server"].iter().all(|k| body[k] == plain[k])
+        && SIGNED.iter().all(|k| all.get(*k).is_some_and(|v| v.is_array() || v.as_str().is_some_and(|s| !s.is_empty())))
+}
 /// Dernier contrôle avant le réseau : une route connue, un corps exact, une seule fiche.
 pub(crate) fn permitted(path: &str, body: &Value) -> bool {
+    if path == Gesture::Cancel.path() {
+        return signed(body);
+    }
     [Gesture::Wake, Gesture::Scan, Gesture::Remove].into_iter().any(|g| {
         let list = body["uuids"].as_array().or_else(|| body["uuid"].as_array());
         g.path() == path
@@ -119,7 +146,31 @@ fn days(host: &Value, now: i64) -> Option<i64> {
     moment(text(host, "contact")).filter(|t| *t <= now + 86_400).map(|t| ((now - t) / 86_400).max(0))
 }
 
-/// `known` : réponse de `hosts_mac_broadcast`, seulement pour un réveil. `now` : secondes depuis 1970.
+/// Où se trouve une tâche dans une file relue. L’agent renumérote ses tâches quand il redémarre :
+/// le numéro, l’heure de création et le type doivent être les mêmes.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Place {
+    Waiting,
+    Cancelled,
+    Over,
+    Gone,
+}
+pub(crate) fn place(queue: &Value, task: &Value) -> Place {
+    let same = |t: &Value| task["id"].is_u64() && ["id", "created", "kind"].iter().all(|k| t[k] == task[k]);
+    let within = |k: &str| queue[k].as_array().is_some_and(|l| l.iter().any(same));
+    if within("cancelled") {
+        Place::Cancelled
+    } else if same(&queue["running"]) || within("pending") {
+        Place::Waiting
+    } else if within("done") || within("errors") {
+        Place::Over
+    } else {
+        Place::Gone
+    }
+}
+
+/// `known` : réponse de `hosts_mac_broadcast` pour un réveil, tâche relue pour une annulation.
+/// `now` : secondes depuis 1970.
 pub(crate) fn prepare(gesture: Gesture, uuid: &str, hosts: &[Value], known: &Value, now: i64) -> Res<Order> {
     let host = target(hosts, uuid)?;
     let (id, name, fqdn) = (text(host, "uuid"), text(host, "name"), text(host, "fqdn"));
@@ -142,6 +193,12 @@ pub(crate) fn prepare(gesture: Gesture, uuid: &str, hosts: &[Value], known: &Val
                 }
             }
             preview["macs"] = json!(list);
+        }
+        Gesture::Cancel => {
+            if !known["id"].is_u64() || text(known, "created").is_empty() {
+                return Err(format!("Cette tâche n’a pas de numéro et de date sûrs. {NOTHING}"));
+            }
+            preview["task"] = known.clone();
         }
         Gesture::Scan => {
             if host["reachable"].as_bool() == Some(false) || matches!(text(host, "reachable").to_lowercase().as_str(), "false" | "disconnected" | "offline" | "unreachable") {
@@ -175,6 +232,14 @@ impl Order {
             fqdn => format!("Nom DNS : {fqdn}."),
         };
         match self.gesture {
+            Gesture::Cancel => {
+                let t = &p["task"];
+                let package = match text(t, "package") {
+                    "" => "Paquet non communiqué par l’agent.".to_owned(),
+                    name => format!("Paquet : {name}."),
+                };
+                (format!("Annuler la tâche n° {} de {name} ? Type : {}. {package} {dns}", t["id"], text(t, "kind")), "Annuler la tâche")
+            }
             Gesture::Wake => {
                 let list: Vec<_> = p["macs"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
                 let label = if list.len() > 1 { "Adresses" } else { "Adresse" };
@@ -192,6 +257,12 @@ impl Order {
         let (name, ok) = (&self.name, answer["success"].as_bool());
         let unsure = |what: &str| (Outcome::Unsure, format!("{what} Relisez le poste avant toute nouvelle demande."));
         match self.gesture {
+            // Le serveur rend une liste vide dans tous les cas. Seul son message dit s’il a transmis.
+            Gesture::Cancel => match (ok, text(answer, "msg")) {
+                (Some(true), "Actions launched: 1") => (Outcome::Sent, format!("Annulation transmise à l’agent de {name}.")),
+                (Some(false), msg) if !msg.to_lowercase().contains("errors:") => (Outcome::Refused, format!("Le serveur a refusé l’annulation pour {name}. Vérifiez vos droits et votre certificat.")),
+                _ => unsure(&format!("Le serveur ne confirme pas la transmission à {name}. Le poste n’est peut-être plus relié.")),
+            },
             Gesture::Wake => match (ok, answer["result"].as_array()) {
                 (Some(true), Some(l)) if !l.is_empty() => (Outcome::Sent, format!("Réveil de {name} demandé une fois. Le serveur ne dit pas si le poste a démarré.")),
                 (Some(true), Some(_)) => (Outcome::Refused, format!("Le serveur n’a trouvé aucune adresse à réveiller pour {name}.")),
@@ -337,5 +408,59 @@ mod tests {
         ] {
             assert!(!permitted(path, &body), "{path} {body}");
         }
+    }
+    #[test]
+    fn une_annulation_ne_part_que_signee_et_pour_une_seule_tache() {
+        let path = Gesture::Cancel.path();
+        let mut good = cancel(A, 7);
+        assert_eq!(good, json!({"uuid":A,"action":"trigger_cancel_tasks","id":[7],"notify_server":true}));
+        assert!(!permitted(path, &good), "sans signature");
+        for key in SIGNED {
+            good[key] = json!(if key == "signed_attributes" { json!(["uuid"]) } else { json!("x") });
+        }
+        assert!(permitted(path, &good) && !permitted("/api/v3/trigger_cancel_task", &good));
+        for (key, value) in [
+            ("action", json!("trigger_cancel_all_tasks")), ("action", json!("trigger_host_reboot")), ("id", json!([7, 8])), ("id", json!([])),
+            ("id", json!(["7"])), ("id", json!(7)), ("uuid", json!("*")), ("uuid", json!([A])), ("notify_server", json!(false)),
+            ("signature", json!("")), ("signer", Value::Null), ("packages", json!(["demo"])),
+        ] {
+            let mut bad = good.clone();
+            bad[key] = value;
+            assert!(!permitted(path, &bad), "{key}");
+        }
+    }
+    #[test]
+    fn une_tache_se_reconnait_par_numero_date_et_type() {
+        let task = json!({"id":7,"kind":"Installation","created":"2026-01-02T03:04:05"});
+        let queue = |list: &str, t: &Value| {
+            let mut q = json!({"running":null,"pending":[],"done":[],"errors":[],"cancelled":[]});
+            q[list] = if list == "running" { t.clone() } else { json!([t]) };
+            q
+        };
+        for (list, expected) in [("running", Place::Waiting), ("pending", Place::Waiting), ("cancelled", Place::Cancelled), ("done", Place::Over), ("errors", Place::Over)] {
+            assert_eq!(place(&queue(list, &task), &task), expected, "{list}");
+            // Un agent redémarré réemploie ses numéros.
+            for (key, value) in [("id", json!(8)), ("kind", json!("Audit")), ("created", json!("2026-01-02T03:04:06"))] {
+                let mut other = task.clone();
+                other[key] = value;
+                assert_eq!(place(&queue(list, &other), &task), Place::Gone, "{list} {key}");
+            }
+        }
+        assert_eq!(place(&json!({"running":null}), &json!({})), Place::Gone);
+    }
+    #[test]
+    fn la_reponse_du_serveur_ne_dit_que_la_transmission() {
+        let task = json!({"id":7,"kind":"Installation","package":null,"created":"2026-01-02T03:04:05"});
+        let order = prepare(Gesture::Cancel, A, &[host(A, "PC-A", json!({}))], &task, NOW).unwrap();
+        let (question, label) = order.question();
+        assert!(question.contains("n° 7 de PC-A") && question.contains("Type : Installation") && question.contains("Paquet non communiqué"), "{question}");
+        assert_eq!(label, "Annuler la tâche");
+        let answer = |ok: Value, msg: &str| order.outcome(&json!({"success":ok,"msg":msg,"result":[]})).0;
+        assert_eq!(answer(json!(true), "Actions launched: 1 "), Outcome::Sent);
+        assert_eq!(answer(json!(false), "Action is not signed, not relayed"), Outcome::Refused);
+        for (ok, msg) in [(json!(true), ""), (json!(true), "Skipped: 1"), (json!(true), "Actions launched: 2"), (json!(false), "Server errors: 1"), (Value::Null, "Actions launched: 1")] {
+            assert_eq!(answer(ok.clone(), msg), Outcome::Unsure, "{ok} {msg}");
+        }
+        assert!(prepare(Gesture::Cancel, A, &[host(A, "PC-A", json!({}))], &Value::Null, NOW).is_err());
     }
 }

@@ -178,6 +178,21 @@ impl Etat {
         self.postes[rang].publier(quand);
         true
     }
+    /// Annuler une tâche par son numéro, en cours ou en attente.
+    pub(super) fn annuler(&mut self, rang: usize, id: u64) {
+        let quand = crate::clock::utc();
+        let file = &mut self.postes[rang].file;
+        let tache = if file.en_cours.as_ref().is_some_and(|t| t.id == id) {
+            file.en_cours.take()
+        } else {
+            file.attente.iter().position(|t| t.id == id).map(|i| file.attente.remove(i))
+        };
+        if let Some(mut t) = tache {
+            t.fin = Some(quand);
+            file.annulees.push(t);
+            self.postes[rang].publier(quand);
+        }
+    }
     /// L’effet sur le poste : paquets, mises à jour en attente, audits.
     fn appliquer(&mut self, rang: usize, t: &Tache, echec: bool, quand: OffsetDateTime) {
         let poste = &mut self.postes[rang];

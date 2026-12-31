@@ -82,6 +82,7 @@ const ROUTES: &[Route] = &[
     lire("GET POST", "/api/v1/hosts", VOIR, lectures::postes),
     lire("GET", "/api/v1/host_data", VOIR, lectures::donnees),
     lire("GET POST", "/api/v3/hosts_for_package", VOIR, lectures::installations),
+    lire("GET POST", "/api/v3/packages_for_hosts", VOIR, lectures::etats),
     lire("GET POST", "/api/v3/host_tasks_status", VOIR, lectures::file),
     lire("GET POST", "/api/v3/packages", VOIR, lectures::depot),
     lire("GET", "/api/v2/waptagent_version", VOIR, lectures::agent),
@@ -100,7 +101,7 @@ const ROUTES: &[Route] = &[
     ecrire("POST", "/api/v3/save_host_deploy", &["admin", "wads_host_deploy", "wads_admin"], ecritures::images),
     ecrire("POST", "/api/v3/trigger_wakeonlan", AGIR, ecritures::reveil),
     ecrire("GET POST", "/api/v3/trigger_waptwua_scan", AGIR, ecritures::recherche),
-    ecrire("GET POST", "/api/v3/trigger_cancel_task", AGIR, ecritures::annulation),
+    ecrire("POST", "/api/v3/trigger_host_action", AGIR, ecritures::action),
     ecrire("POST", "/api/v3/hosts_delete", &["admin", "unregister_host"], ecritures::retrait),
 ];
 

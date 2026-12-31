@@ -88,9 +88,19 @@ fn relayer(e: &mut Etat, d: &Demande, agir: impl Fn(&mut Etat, usize) -> Value) 
 pub(super) fn recherche(e: &mut Etat, d: &Demande) -> Reponse {
     relayer(e, d, |e, r| json!({"id":e.demander(r, "trigger_waptwua_scan", ""),"success":true}))
 }
-pub(super) fn annulation(e: &mut Etat, d: &Demande) -> Reponse {
-    let quand = crate::clock::utc();
-    relayer(e, d, |e, r| json!({"success":e.etape(r, taches::Etape::Annuler, quand)}))
+/// Action signée relayée à l’agent. Le serveur ne relit pas la réponse de l’agent : liste vide,
+/// et le message seul dit s’il a transmis. L’agent annule les numéros reçus, sans autre réponse.
+pub(super) fn action(e: &mut Etat, d: &Demande) -> Reponse {
+    if d.corps["signature"].as_str().is_none_or(str::is_empty) {
+        return Reponse::exception("ewaptbadsignature", "Action is not signed, not relayed");
+    }
+    let rang = vises(e, d, "uuid").into_iter().find_map(|(_, r)| r).filter(|r| e.postes[*r].connecte);
+    if let (Some(r), "trigger_cancel_tasks") = (rang, d.corps["action"].as_str().unwrap_or("")) {
+        for id in d.corps["id"].as_array().into_iter().flatten().filter_map(Value::as_u64) {
+            e.annuler(r, id);
+        }
+    }
+    Reponse::dire(json!([]), if rang.is_some() && d.corps["notify_server"] == true { "Actions launched: 1 " } else { "" })
 }
 pub(super) fn retrait(e: &mut Etat, d: &Demande) -> Reponse {
     if d.corps["uuids"].is_null() {

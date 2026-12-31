@@ -345,6 +345,7 @@ fn allowed(path: &str, post: bool) -> bool {
             | "/api/v3/windows_updates"
             | "/api/v3/hosts_for_wua"
             | "/api/v3/audit_data"
+            | "/api/v3/packages_for_hosts"
     ) || posted(path).is_some()
 }
 /// Un texte codé dans un chemin par `queries::encoded`. Toute autre écriture est refusée.
@@ -660,7 +661,7 @@ impl Client {
         if self.closed() {
             return Err("Session fermée. Reconnectez-vous.".into());
         }
-        // Les trois gestes sur une fiche ne passent qu’avec leur corps exact.
+        // Les gestes sur une fiche ne passent qu’avec leur corps exact.
         let gesture = data
             .as_ref()
             .is_some_and(|body| crate::gestures::permitted(path, body));
@@ -705,10 +706,11 @@ impl Client {
             | "/api/v3/connected_wol_relays"
             | "/api/v3/trigger_wakeonlan"
             | "/api/v3/trigger_waptwua_scan"
-            | "/api/v3/hosts_delete" => "host",
+            | "/api/v3/hosts_delete"
+            | "/api/v3/trigger_host_action" => "host",
             "/api/v3/reporting_exec" | "/api/v3/reporting_list" => "report",
             "/api/v3/normalization_filter" | "/api/v3/hosts_for_normalization" | "/api/v3/windows_updates"
-            | "/api/v3/hosts_for_wua" | "/api/v3/audit_data" => "fleet",
+            | "/api/v3/hosts_for_wua" | "/api/v3/audit_data" | "/api/v3/packages_for_hosts" => "fleet",
             "/api/v3/packages" => "catalog",
             INSTALLED => "package",
             _ => "server",

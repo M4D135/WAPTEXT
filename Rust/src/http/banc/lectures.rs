@@ -176,6 +176,28 @@ pub(super) fn installations(e: &mut Etat, d: &Demande) -> Reponse {
     lignes.truncate(d.nombre("limit").unwrap_or(1000));
     Reponse::ok(json!(lignes))
 }
+/// États des paquets, réunis par paquet, version et état. Ni date ni journal.
+pub(super) fn etats(e: &mut Etat, d: &Demande) -> Reponse {
+    let (uuids, voulus) = (d.liste("host_uuids"), d.liste("install_status"));
+    let mut lignes: Vec<Value> = vec![];
+    for p in e.postes.iter().filter(|p| uuids.iter().any(|u| u == p.uuid()) && d.acces.voit(p)) {
+        for pose in p.paquets.iter().filter(|x| voulus.is_empty() || voulus.iter().any(|s| x["install_status"] == **s)) {
+            const CLES: [&str; 4] = ["package", "version", "install_status", "last_audit_status"];
+            match lignes.iter_mut().find(|l| CLES.iter().all(|k| l[k] == pose[k])) {
+                Some(l) => l["host_uuids"].as_array_mut().expect("postes").push(json!(p.uuid())),
+                None => {
+                    let mut ligne = json!({"host_uuids":[p.uuid()]});
+                    for cle in CLES {
+                        ligne[cle] = pose[cle].clone();
+                    }
+                    lignes.push(ligne);
+                }
+            }
+        }
+    }
+    lignes.truncate(d.nombre("limit").unwrap_or(1000));
+    Reponse::ok(json!(lignes))
+}
 /// File de l’agent, relayée en direct : un poste sans liaison ne répond pas.
 pub(super) fn file(e: &mut Etat, d: &Demande) -> Reponse {
     let uuid = d.liste("uuid").into_iter().next().unwrap_or_default();

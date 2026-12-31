@@ -50,13 +50,14 @@ pub(crate) const HOST: [&str; 13] = [
 ];
 /// Écritures du serveur WAPT. Les trois premières ont leur propre fenêtre, les gestes
 /// sur une seule fiche passent par la confirmation native.
-pub(crate) const SERVER: [&str; 6] = [
+pub(crate) const SERVER: [&str; 7] = [
     "DeployConfirm",
     "PermissionsApply",
     "ImagingConfirm",
     "wake",
     "wuaScan",
     "removeHost",
+    "cancelTask",
 ];
 
 #[derive(Debug, PartialEq)]
@@ -549,6 +550,14 @@ pub(crate) fn gesture(op: &str) -> Result<Notice> {
                 NO_RESTART,
                 ONCE,
             ],
+        ),
+        "cancelTask" => notice(
+            [
+                "L’agent arrête cette tâche et les programmes qu’elle a lancés.",
+                "Un paquet interrompu en cours d’installation peut rester incomplet.",
+                "Votre certificat personnel signe la demande.",
+            ],
+            ["Les autres tâches de la file continuent.", "Rien n’est désinstallé sur le poste.", ONCE],
         ),
         "removeHost" => notice(
             [

@@ -39,17 +39,19 @@
  const title=key=>CAUSES[known(key)][0];
  const advice=key=>steps(CAUSES[known(key)].slice(1));
  // Un refus d’envoi vient de WAPTEXT ou du serveur, pas du poste : les vérifications sont ailleurs.
+ // Trois vérifications par message : la plus probable d’abord.
  const SENDING=[
-  [/confirm|incertain|indétermin|interrompu/i,[['La demande a pu partir. Relisez la file du poste avant d’en refaire une.',...TRACK],['Relisez l’état du poste.',...HOSTS]]],
-  [/certificat|signature|signataire|mot de passe|clef|clé privée/i,[['Vérifiez le certificat et son mot de passe.',...CLIENT],['Vérifiez que les postes acceptent ce signataire.',...REPO]]],
-  [/wapt-get|client wapt/i,[['Vérifiez le client WAPT installé sur ce PC.',...CLIENT]]],
-  [/http 40[13]|droit|autoris/i,[['Relisez les droits de votre compte WAPT.',...ACCOUNTS],['Vérifiez que le poste est dans votre périmètre.',...HOSTS]]],
-  [/uuid|ambigu|identit|inventaire|parc|sélection/i,[['Relisez le parc, puis vérifiez l’identité du poste.',...HOSTS]]],
-  [/http|serveur|réseau|connexion|délai|tls/i,[['Vérifiez que le serveur répond.',...SERVER],['Reconnectez-vous si la session a expiré.',...ACCOUNTS]]]
+  [/aucune action envoyée|une seule fiche/i,[['Actualisez le parc, puis comparez le nom DNS et l’UUID du poste.',...HOSTS],['Vérifiez que la fiche existe encore sur le serveur.',...SERVER],['Vérifiez que wapt-get vise le même serveur que cette fenêtre.',...CLIENT]]],
+  [/confirm|incertain|indétermin|interrompu|non concluante/i,[['La demande a pu partir. Relisez la file du poste avant d’en refaire une.',...TRACK],['Relisez l’état et la connexion du poste.',...HOSTS],['Vérifiez que le serveur répond.',...SERVER]]],
+  [/certificat|signature|signataire|mot de passe|clef|clé privée/i,[['Vérifiez le certificat et son mot de passe.',...CLIENT],['Vérifiez que la session WAPT est encore ouverte et que votre compte a ce droit.',...SERVER],['Vérifiez que les postes visés acceptent ce signataire.',...HOSTS]]],
+  [/wapt-get|client wapt/i,[['Vérifiez le client WAPT installé sur ce PC.',...CLIENT],['Vérifiez que le serveur répond.',...SERVER],['Relisez l’état du poste avant une nouvelle demande.',...HOSTS]]],
+  [/http 40[13]|droit|autoris/i,[['Relisez les droits de votre compte WAPT.',...ACCOUNTS],['Vérifiez que le poste est dans votre périmètre.',...HOSTS],['Vérifiez que votre certificat est accepté.',...CLIENT]]],
+  [/uuid|ambigu|identit|inventaire|parc|sélection/i,[['Relisez le parc, puis vérifiez l’identité du poste.',...HOSTS],['Vérifiez que la fiche existe encore sur le serveur.',...SERVER]]],
+  [/http|serveur|réseau|connexion|délai|tls/i,[['Vérifiez que le serveur répond.',...SERVER],['Reconnectez-vous si la session a expiré.',...ACCOUNTS],['Vérifiez que wapt-get vise le bon serveur.',...CLIENT]]]
  ];
  function sending(message){
   const found=SENDING.find(([rule])=>rule.test(clean(message)));
-  return steps(found?found[1]:[['Vérifiez que le serveur répond.',...SERVER],['Relisez l’état du poste avant une nouvelle demande.',...HOSTS]])
+  return steps(found?found[1]:[['Vérifiez que le serveur répond.',...SERVER],['Relisez l’état du poste avant une nouvelle demande.',...HOSTS],['Vérifiez le client WAPT de ce PC.',...CLIENT]])
  }
  const keyOf=row=>row.read===false?'unread':known(row.cause?.key);
  // rows : [{uuid,host,package,version,date,read,cause:{key,certain},line}] pour les seuls paquets en erreur.

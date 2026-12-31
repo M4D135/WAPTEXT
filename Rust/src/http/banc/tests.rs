@@ -437,8 +437,7 @@ fn les_gestes_sur_une_fiche_agissent_une_fois() {
     assert_eq!(envoi("trigger_wakeonlan", json!({"uuids":[hors_ligne]})), json!(["02:00:00:00:00:03"]));
     let r = envoi("trigger_waptwua_scan", json!({"uuid":[PREMIER, hors_ligne]}));
     assert_eq!((r["success"][0]["uuid"].as_str(), r["errors"][0]["uuid"].as_str()), (Some(PREMIER), Some(hors_ligne)));
-    let r = envoi("trigger_cancel_task", json!({"uuid":PREMIER}));
-    assert_eq!(r["success"][0]["result"]["success"], true);
+    assert_eq!(envoi("trigger_host_action", json!({"uuid":PREMIER,"action":"trigger_cancel_tasks","id":[1],"signature":"fictive"})), json!([]));
     envoi("hosts_delete", json!({"uuids":[hors_ligne],"delete_inventory":true,"delete_packages":false}));
     let adresses = c.exchange(&format!("/api/v3/hosts_mac_broadcast?uuids={PREMIER}"), None);
     let adresses = adresses.unwrap_or_else(|e| panic!("{}", e.text));

@@ -301,3 +301,123 @@ fn une_partie_non_lue_interdit_la_copie_et_le_retrait() {
     assert!(s.geste(&demande("removeHost")).is_err());
     std::fs::remove_dir_all(d).unwrap();
 }
+
+const FILE: &str = "/api/v3/host_tasks_status";
+const ACTION: &str = "/api/v3/trigger_host_action";
+fn tache(id: u64) -> Value {
+    json!({"id":id,"classname":"WaptPackageInstall","package":"demo-agenda","create_date":"2026-01-02T03:04:05+00:00"})
+}
+/// Agent fictif : la tâche 7 est en cours jusqu’à l’ordre, puis dans la liste choisie par l’essai.
+fn agent(apres: &'static str, reponse: (u16, &'static str)) -> impl Fn(&str) -> Reponse + Send + Sync + 'static {
+    let recu = Mutex::new(false);
+    move |chemin| {
+        let mut recu = recu.lock().unwrap();
+        if chemin == ACTION {
+            *recu = true;
+            return match reponse {
+                (200, msg) => {
+                    let mut r = Reponse::ok(json!([]));
+                    r.corps["msg"] = json!(msg);
+                    r
+                }
+                (code, _) => Reponse::code(code, json!({})),
+            };
+        }
+        let mut file = json!({"running":tache(7),"pending":[tache(8)],"done":[],"errors":[],"cancelled":[]});
+        if *recu && apres != "running" {
+            file["running"] = Value::Null;
+            if apres != "" {
+                file[apres] = json!([tache(7)]);
+            }
+        }
+        Reponse::ok(file)
+    }
+}
+/// Session dont la page vient de lire la file.
+fn file_lue(apres: &'static str, reponse: (u16, &'static str)) -> (Session, Vus) {
+    super::task_signature::FICTIF.set(true);
+    let (mut s, vus) = ouvrir(agent(apres, reponse));
+    let lue = s.file(A, false, &|| false).unwrap();
+    s.fiche.queued(&lue, false);
+    vus.lock().unwrap().clear();
+    (s, vus)
+}
+fn annulation(task: u64) -> Value {
+    json!({"action":"Admin","op":"cancelTask","uuid":A,"revision":3,"task":task})
+}
+fn partir(s: &mut Session) -> (Result<Value, String>, Option<&'static str>) {
+    s.geste(&annulation(7)).unwrap();
+    let _suivi = crate::effects::watch();
+    let r = s.envoyer(&annulation(7), &|| false);
+    let effet = crate::effects::outcome(&r);
+    (r, effet.map(|e| e.key()))
+}
+
+#[test]
+fn une_annulation_part_une_fois_puis_la_file_fait_foi() {
+    if !profil("une_annulation_part_une_fois_puis_la_file_fait_foi") {
+        return;
+    }
+    for (apres, verifie, mots, lectures) in [
+        ("cancelled", true, "annulée sur PC-A", 2),
+        ("running", false, "encore dans la file", 4),
+        ("done", false, "déjà terminée", 2),
+        ("", false, "sans trace d’annulation", 2),
+    ] {
+        let (mut s, vus) = file_lue(apres, (200, "Actions launched: 1 "));
+        let (r, _) = partir(&mut s);
+        let r = r.unwrap();
+        assert!(r["verified"] == verifie && r["message"].as_str().unwrap().contains(mots), "{apres} {r}");
+        let vus = vus.lock().unwrap().clone();
+        assert_eq!((vus[0].as_str(), vus[1].as_str(), vus.len()), (FILE, ACTION, lectures + 1), "{apres}");
+        assert_eq!(vus.iter().filter(|p| *p == ACTION).count(), 1);
+        // Même après une nouvelle lecture, la même tâche ne reçoit pas une seconde demande.
+        let lue = s.file(A, false, &|| false).unwrap();
+        s.fiche.queued(&lue, false);
+        assert!(s.geste(&annulation(7)).unwrap_err().contains(if apres == "running" { "déjà partie" } else { "Relisez" }), "{apres}");
+        assert!(s.geste(&annulation(8)).is_ok());
+    }
+}
+#[test]
+fn une_annulation_refusee_se_reprend_et_une_incertaine_non() {
+    if !profil("une_annulation_refusee_se_reprend_et_une_incertaine_non") {
+        return;
+    }
+    for (reponse, effet, reprise) in [((403, ""), "refused", true), ((200, ""), "uncertain", false), ((500, ""), "uncertain", false)] {
+        let (mut s, vus) = file_lue("running", reponse);
+        let (r, vu) = partir(&mut s);
+        assert!(r.is_err() && vu == Some(effet), "{reponse:?} {r:?} {vu:?}");
+        assert_eq!(s.geste(&annulation(7)).is_ok(), reprise, "{reponse:?}");
+        assert_eq!(vus.lock().unwrap().iter().filter(|p| *p == ACTION).count(), 1);
+    }
+}
+#[test]
+fn une_annulation_demande_une_file_recente_et_une_tache_encore_presente() {
+    if !profil("une_annulation_demande_une_file_recente_et_une_tache_encore_presente") {
+        return;
+    }
+    let (mut s, vus) = file_lue("cancelled", (200, "Actions launched: 1 "));
+    for task in [json!(9), json!("7"), Value::Null] {
+        let mut v = annulation(7);
+        v["task"] = task;
+        assert!(s.geste(&v).unwrap_err().contains("Relisez d’abord la file"));
+    }
+    clock::avancer(LIFE + Duration::from_secs(1));
+    assert!(s.geste(&annulation(7)).unwrap_err().contains("Relisez d’abord la file"));
+    let lue = s.file(A, false, &|| false).unwrap();
+    s.fiche.queued(&lue, false);
+    // Sans certificat utilisable, et tâche disparue entre l’accord et l’envoi : rien ne part.
+    super::task_signature::FICTIF.set(false);
+    #[cfg(not(windows))]
+    {
+        s.geste(&annulation(7)).unwrap();
+        assert!(s.envoyer(&annulation(7), &|| false).unwrap_err().contains("signature de votre certificat"));
+    }
+    s.geste(&annulation(7)).unwrap();
+    let mut autre = lue.clone();
+    autre["running"]["created"] = json!("2026-01-02T03:04:06+00:00");
+    s.fiche.queued(&autre, false);
+    s.geste(&annulation(7)).unwrap();
+    assert!(s.envoyer(&annulation(7), &|| false).unwrap_err().contains("n’est plus en cours"));
+    assert!(!vus.lock().unwrap().iter().any(|p| p == ACTION));
+}

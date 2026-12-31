@@ -24,6 +24,8 @@ const MAX_OUTPUT: u64 = 1024 * 1024;
 const NO_MATCH: &str = "Le serveur ne confirme pas une seule fiche avec cet UUID et ce nom DNS. Aucune action envoyée à ce poste.";
 const AUTH: &str =
     "Vérifiez la session WAPT, les ACL, les certificats et l’accès à la clé de signature.";
+const RELAYED: &str = "Transmise à l’agent. Relisez la file du poste pour suivre la tâche.";
+const NOT_RELAYED: &str = "Sans confirmation du serveur. Le poste n’est probablement pas relié. Relisez sa file avant de relancer.";
 const NO_ACK: &str = "Réponse non concluante. Vérifiez le journal WAPT avant de relancer.";
 
 // Les paramètres sont fixes. Aucune priorité forcée, suppression de trace,
@@ -330,13 +332,14 @@ enum Failure {
     Interrupted,
 }
 
-/// Seul le programme statique de lecture de la file peut utiliser cet appel.
-/// Aucun paramètre de profil, argument optionnel ou interpréteur de commandes.
+/// Seuls les deux programmes statiques de `task_signature` peuvent utiliser cet appel :
+/// lire une file, annuler une tâche par son numéro. Aucun paramètre de profil, argument optionnel ou interpréteur de commandes.
 #[cfg(windows)]
 pub(crate) fn invoke_task_signer(
     exe: &Path,
     program: &'static str,
     uuid: &str,
+    task: Option<u64>,
     stop: &impl Fn() -> bool,
 ) -> Result<zeroize::Zeroizing<String>, String> {
     let refused = "Impossible de signer la lecture avec le client WAPT installé.";
@@ -344,7 +347,8 @@ pub(crate) fn invoke_task_signer(
         return Err(refused.into());
     }
     let before = stamp(exe, "waptpython.exe")?;
-    let args = ["-I", "-S", "-B", "-c", program, uuid].map(OsString::from);
+    let mut args = ["-I", "-S", "-B", "-c", program, uuid].map(OsString::from).to_vec();
+    args.extend(task.map(|id| OsString::from(id.to_string())));
     let (ok, text) = invoke(exe, &args, Duration::from_secs(10), stop).map_err(|_| refused)?;
     let text = zeroize::Zeroizing::new(text);
     if !ok
@@ -530,6 +534,15 @@ fn receipt(target: &Target, ok: bool, body: &str) -> (&'static str, &'static str
     let result = &data["result"];
     if result == false {
         return ("failed", AUTH);
+    }
+    // WAPT 2.7 ne relit plus la réponse de l’agent : la liste est vide et seul `msg` dit
+    // si la demande a été transmise à ce poste.
+    if ok && data["success"] == true && result.as_array().is_some_and(Vec::is_empty) {
+        match data["msg"].as_str().map(str::trim) {
+            Some("Actions launched: 1") => return ("sent", RELAYED),
+            Some("") => return ("unknown", NOT_RELAYED),
+            _ => (),
+        }
     }
     let result = match result.as_array() {
         Some(rows) if rows.len() == 1 => &rows[0],
@@ -1006,6 +1019,23 @@ mod tests {
             assert_eq!(report["skipped"], 2);
             assert!(!report.to_string().contains(PRIVATE));
         }
+    }
+
+    /// WAPT 2.7 rend toujours une liste vide. Le message seul distingue transmis et non relié.
+    #[test]
+    fn un_accuse_sans_ligne_se_lit_dans_le_message() {
+        let p = fixture(1);
+        let read = |body: Value| receipt(&p.targets[0], true, &body.to_string());
+        assert_eq!(read(json!({"success":true,"result":[],"msg":"Actions launched: 1 "})), ("sent", RELAYED));
+        assert_eq!(read(json!({"success":true,"result":[],"msg":""})), ("unknown", NOT_RELAYED));
+        for body in [
+            json!({"success":true,"result":[]}),
+            json!({"success":true,"result":[],"msg":"Actions launched: 2"}),
+            json!({"success":true,"result":[],"msg":"Skipped: 1"}),
+        ] {
+            assert_eq!(read(body.clone()), ("unknown", NO_ACK), "{body}");
+        }
+        assert_eq!(read(json!({"success":false,"result":[],"msg":"Actions launched: 1"})).0, "failed");
     }
 
     #[test]

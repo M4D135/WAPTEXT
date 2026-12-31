@@ -39,6 +39,7 @@ const ACTIONS: &[&str] = &[
     // Carnet local : note, étiquette et rappel, puis registre des garanties.
     "Notes",
     "Warranties",
+    "Solutions",
     // Lectures et calculs.
     "Convert",
     "Waves",
@@ -118,6 +119,8 @@ const API: &[&str] = &[
     "fleetUpdates",
     "fleetUpdate",
     "fleetAudit",
+    "fleetErrors",
+    "fleetCauses",
 ];
 
 const ADMIN: &[&str] = &[

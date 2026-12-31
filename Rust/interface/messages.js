@@ -30,10 +30,10 @@
   PlanRestart:'Annonce du redémarrage*',CancelRestart:'Annulation du redémarrage*',
   RefreshPolicies:'Actualisation des stratégies*',SeriesRestart:'Relance en série*',
   DeployConfirm:'Envoi',PermissionsApply:'Modification des droits*',ImagingConfirm:'Demande WADS*',
-  PurgeCache:'Vidage du cache',wake:'Réveil du poste',wuaScan:'Recherche Windows Update*',removeHost:'Retrait de la fiche'
+  PurgeCache:'Vidage du cache',wake:'Réveil du poste',wuaScan:'Recherche Windows Update*',removeHost:'Retrait de la fiche',cancelTask:'Annulation de la tâche*'
  };
  // Gestes sur une seule fiche : le serveur les reçoit, Rust les fait confirmer lui-même.
- const gestures=['wake','wuaScan','removeHost'];
+ const gestures=['wake','wuaScan','removeHost','cancelTask'];
  // Les autres demandes n’ont pas d’état. « Non terminé » reste vrai dans tous
  // les cas, même si une partie du travail a été faite.
  const reads={
@@ -64,14 +64,15 @@
   software:'Lecture des logiciels non terminée',updates:'Lecture des mises à jour non terminée',notes:'Lecture des notes non terminée',warranties:'Lecture des garanties non terminée',
   wakeInfo:'Lecture des adresses de réveil non terminée',extended:'Relevé étendu non terminé',
    fleetRead:'Lecture des relevés du parc non terminée',fleetSoftware:'Recherche du logiciel non terminée',
-  fleetUpdates:'Lecture des correctifs non terminée',fleetUpdate:'Recherche du correctif non terminée',fleetAudit:'Lecture des audits non terminée'
+  fleetUpdates:'Lecture des correctifs non terminée',fleetUpdate:'Recherche du correctif non terminée',fleetAudit:'Lecture des audits non terminée',
+  fleetErrors:'Lecture des erreurs non terminée',fleetCauses:'Lecture des causes non terminée'
  };
  const saves={
   SaveAccount:'Enregistrement du profil non terminé',SaveViews:'Enregistrement des vues non terminé',SavePins:'Enregistrement des widgets non terminé',
   ConsoleHistory:'Historique de la console non enregistré',
   SaveSupervision:'Enregistrement du tableau non terminé',SetupTLS:'Enregistrement de la connexion non terminé',
   ExportPresentation:'Export de la présentation non terminé',ExportFleet:'Export du bilan non terminé',ExportTable:'Export du tableau non terminé',LocalKeep:'Réglage de la conservation non terminé',CreateHours:'Création du paquet non terminée',
-  Notes:'Enregistrement de la note non terminé',Warranties:'Enregistrement des garanties non terminé',HostCopy:'Copie de la fiche non terminée'
+  Notes:'Enregistrement de la note non terminé',Warranties:'Enregistrement des garanties non terminé',Solutions:'Enregistrement de la solution non terminé',HostCopy:'Copie de la fiche non terminée'
  };
  // Actes locaux ou outils externes. Ni lecture ni écriture suivie.
  const others={

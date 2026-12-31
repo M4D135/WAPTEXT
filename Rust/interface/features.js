@@ -99,6 +99,10 @@
   ['Déploiement','send','Envoi des actions WAPT','#deploy-prepare,#cart-prepare,#deploy-send,#hrsDeploy','Admin.Deploy Admin.DeployConfirm Admin.CampaignPrepare'],
   ['Déploiement','sendReceipts','Reçus des envois directs','#sends-card,#sends-banner,#deploy-read','Admin.SendsRead Admin.SendsPurge Admin.SendsPurgeConfirm'],
   ['Déploiement','operationJournal','Journal des interventions','#Operations .op-journal','Studio.journalFamily Studio.journalPrevious Studio.journalNext Studio.journalKeep Studio.journalErase Studio.journalApply Studio.journalExport'],
+  ['Déploiement','packageErrors','Erreurs de paquets du parc par cause','#ecTabs,#ecPane','Api.fleetErrors Api.fleetCauses Solutions'],
+  ['Déploiement','queueStall','Alerte de file gelée et points à vérifier','#trackStall,#trackCheck'],
+  ['Déploiement','failureHelp','Que vérifier après un échec et diagnostic à copier','.ec-verify,.ec-digest'],
+  ['Déploiement','cancelTask','Annuler une tâche de l’agent','.tr-cancel','Admin.cancelTask'],
   ['Déploiement','tracking','File et journal des paquets','#trackFromHost,#fcFile,[data-command=tracking],.wx-track-link','Api.tracking Api.tasks'],
   ['Déploiement','repair','Dépannage de la file','[data-command=repair],.wx-repair-link','RepairHost'],
   ['Déploiement','imageWrite','Planifier ou annuler une réinstallation','#imaging-schedule,#imaging-cancel','Admin.ImagingPrepare Admin.ImagingConfirm'],
@@ -233,7 +237,7 @@
  }
  const css=el('style');document.head.append(css);
  // Livrées éteintes : elles effacent quelque chose hors de cette fenêtre. Rust garde la même liste.
- const optional=/*facultatif*/["cachePurge","removeHost"]/*facultatif*/;
+ const optional=/*facultatif*/["cachePurge","removeHost","cancelTask"]/*facultatif*/;
  let disabled=new Set(),enabled=new Set();
  const can=key=>!disabled.has(key)&&(!optional.includes(key)||enabled.has(key));
  const panel=el('details','card'),summary=el('summary'),counts=el('small'),filter=el('input');
