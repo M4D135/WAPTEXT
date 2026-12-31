@@ -834,6 +834,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
     <pre id="inventory" class="panel-log" tabindex="0" hidden></pre>
    </div>
   </section>
+  <section class="page" id="Remplacement" hidden></section>
   <section class="page" id="Ping" hidden>
    <div class="card">
     <div class="between">
@@ -1206,6 +1207,7 @@ const pages={
  Requetes:['Analyse','Requêtes WAPT','logs','Interrogez le serveur et consultez les résultats et l’historique de cette session.'],
  Console:['Analyse','Console','terminal','Consultez le parc et ouvrez les outils WAPTEXT au clavier. F12 vous ramène à l’écran précédent.'],
  Accueil:['Poste Windows','Vue du poste','monitor','Consultez WAPT, comparez la fiche Active Directory et préparez une intervention.'],
+ Remplacement:['Poste Windows','Remplacer un poste','monitor','Comparez l’ancien et le nouveau poste, puis ouvrez chaque réglage restant sur le nouveau.'],
  Inventaire:['Poste Windows','Inventaire','inventory','Données transmises par l’agent au serveur WAPT, consultables même hors ligne.'],
  Ping:['Poste Windows','Ping continu','wave','Les 80 dernières mesures restent visibles pendant le test.'],
  Partage:['Poste Windows','Partage C$','folder','Accédez au disque système avec le compte actif.'],
@@ -1235,6 +1237,8 @@ const pages={
 const modeSets=[
  // La fiche d’un poste a ses propres onglets. Le menu ne montre que son entrée.
  {home:'Accueil',title:'Vue du poste',tabs:true,modes:{Accueil:'Résumé',Inventaire:'Matériel'}},
+ // Ouverte depuis la fiche, elle n’ajoute pas d’entrée au menu.
+ {home:'Accueil',title:'Remplacer un poste',tabs:true,modes:{Remplacement:'Comparaison'}},
  {home:'Renommer',title:'Renommage',modes:{Renommer:'Un poste',Interventions:'Par lot',Ou:'Rangement OU'}},
  {home:'Service',title:'Maintenance',modes:{Service:'Service',Cache:'Cache',Journaux:'Journaux'}}
 ];

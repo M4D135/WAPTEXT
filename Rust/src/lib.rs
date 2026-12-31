@@ -84,6 +84,7 @@ const TOOLS: &[&str] = &[
     "Depot",
     "Requetes",
     "Accueil",
+    "Remplacement",
     "Ping",
     "Partage",
     "Liste",

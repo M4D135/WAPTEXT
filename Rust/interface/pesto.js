@@ -192,7 +192,8 @@
    syncSelection()
   }
   $(id).oninput=()=>{reset();dn='';filter.value='';syncSelection()};
-  function refresh(){dn='';query.value='';filter.value='';chooseArea('')}
+  // Un filtre saisi avant le chargement des unités sert encore quand elles arrivent.
+  function refresh(loaded=false){dn='';if(!loaded)query.value='';filter.value='';chooseArea('')}
   return {refresh,select,syncSelection,choice:()=>current()?.DN||'',ambiguous:()=>options().length>1&&!current()}
  }
  const naming=picker(true),moving=picker(false);
@@ -350,7 +351,7 @@
    preprod=data.PreprodService||'808';
    const label=catalogue.length+' unités · '+(generic()?window.wxEnterprise.parent:arr(data.Services).length+' services · Active Directory');
    info('nameHelp',label);info('ouHelp',label);
-   naming.refresh();moving.refresh();return
+   naming.refresh(true);moving.refresh(true);return
   }
   const {op,fromReceipt}=pendingRequest,rename=op==='Rename';
   let key=pendingRequest.key;
