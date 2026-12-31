@@ -61,7 +61,7 @@ assert.deepEqual([candidates('x'),candidates('pc'),candidates('pc',{hosts:'non',
 
 // Annuaire et parc réunis : la réponse qui s’ouvre d’elle-même, ou la liste.
 const ad=(name,login,over={})=>({id:id(200+login.length),kind:'user',name,display:name,login,mail:login+'@exemple.test',phones:[],...over}),found=(rows,over={})=>({op:'find',near:false,total:rows.length,warning:'',rows,...over});
-const zoe=ad('Zoé Petit','z.petit',{phones:['04 72 00 99 12'],id:id(301)}),zoe2=ad('Zoé Petit','z.petit2',{id:id(302)}),both=(text,directory)=>answers(text,{index:ready,directory});
+const zoe=ad('Zoé Petit','z.petit',{phones:['01 99 00 99 12'],id:id(301)}),zoe2=ad('Zoé Petit','z.petit2',{id:id(302)}),both=(text,directory)=>answers(text,{index:ready,directory});
 const names=r=>[r.users.map(c=>c.item.login),r.hosts.map(c=>c.item.name),r.near.map(c=>c.item.name),r.open?.item.name||null];
 assert.deepEqual(names(both('z.petit',found([zoe]))),[['z.petit'],[],[],'Zoé Petit']);
 assert.deepEqual(names(both('zoé petit',found([zoe,zoe2]))),[['z.petit','z.petit2'],[],[],null],'Deux homonymes');
