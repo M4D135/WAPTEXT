@@ -364,7 +364,11 @@
    const h=tr.getBoundingClientRect().height;
    if(h&&Math.abs(h-rowHeight)>.2){rowHeight=h;if(bounds()[1]-bounds()[0]>WHOLE)draw(true);else position()}
   }
-  function redraw(){frameHead();draw(true);settle()}
+  function redraw(){
+   // Avant la première donnée, un tableau caché ne se mesure pas : demander sa largeur ferait mettre en page toute l’application.
+   if(table.hidden&&!drawn.size&&!head.children.length)return;
+   frameHead();draw(true);settle()
+  }
   function refill(){
    const kept=entries[active]??null;
    arrange();page=clamp(page,1,pages());
