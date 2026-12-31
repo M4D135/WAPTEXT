@@ -44,6 +44,10 @@ const scenarios={
   await page.fill('#raw','hostname;hostname');await t.waiting('Convert');await page.fill('#raw','AAP000041');await page.waitForTimeout(260);
   assert.equal(await page.evaluate(()=>natif.waiting.filter(q=>q.action==='Convert').length),1);await refuse();await t.waiting('Convert');
   q=await answer({value:'AAP000041',count:1,duplicates:0,invalid:0,rejects:[]});assert.equal(q.text,'AAP000041');assert.equal(await counts(),'1 poste 0 doublons 0 rejets');assert.match(await t.text('#listMatch'),/^1 poste trouvé/);
+  // Une commande occupe la page quand le bilan doit partir : il part après elle, au lieu de rester en attente.
+  await page.evaluate(()=>{const n=$('raw');n.value='AAP000081';n.dispatchEvent(new Event('input',{bubbles:true}));$('machineExport').click()});
+  await t.waiting('ExportTable');await page.waitForTimeout(500);assert.equal(await page.evaluate(()=>natif.waiting.filter(q=>q.action==='Convert').length),0);
+  await t.answer('ExportTable',{});await t.waiting('Convert');q=await answer({value:'AAP000081',count:1,duplicates:0,invalid:0,rejects:[]});assert.equal(q.text,'AAP000081');assert.equal(await counts(),'1 poste 0 doublons 0 rejets');
   await page.fill('#raw','');assert(await box.isHidden());assert.equal(await counts(),'0 postes 0 doublons 0 rejets');assert.match(await t.text('#listMatch'),/^Correspondances WAPT/);await t.end()
  },
 

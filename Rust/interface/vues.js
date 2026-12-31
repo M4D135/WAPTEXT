@@ -198,7 +198,9 @@
  let timer=0;
  function remember(key){
   if(key===last||!can('hostViews')||!/^(livree|perso):/.test(key))return;
-  clearTimeout(timer);timer=setTimeout(()=>{if(!locked())send('SaveViews',{postes:{last:key}},{direct:true,quiet:true,reply(r){if(r.ok)last=key}})},900)
+  clearTimeout(timer);
+  // Si une commande occupe la page, la vue se retient après elle.
+  timer=setTimeout(()=>{if(locked())remember(key);else send('SaveViews',{postes:{last:key}},{direct:true,quiet:true,reply(r){if(r.ok)last=key}})},900)
  }
 
  // --- Au lancement, la dernière vue se propose sans s’appliquer
