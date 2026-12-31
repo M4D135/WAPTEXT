@@ -89,6 +89,7 @@ enum Why {
     Answer,
     Receipt,
     Stopped,
+    Changed,
     Timeout,
     Denied,
     Rights,
@@ -112,6 +113,7 @@ impl Why {
             Self::Answer => "Confirmation incorrecte",
             Self::Receipt => "Envoi précédent à vérifier",
             Self::Stopped => "Arrêt demandé",
+            Self::Changed => "Changé depuis la préparation",
             Self::Timeout => "Délai de réponse dépassé",
             Self::Denied => "Accès refusé",
             Self::Rights => "Droit non confirmé",
@@ -139,6 +141,12 @@ impl Why {
         } else if has(&["opération arrêtée", "lecture interrompue", "contrôle interrompu"]) {
             // Seuls textes d’un arrêt demandé. Une réponse interrompue n’en est pas un.
             Self::Stopped
+        } else if has(&[
+            "a changé", "ont changé", "périmé", "modifié. relisez", "modifiés. relisez",
+            "modifiée. relisez", "compte modifié ou", "service modifié",
+        ]) {
+            // Avant l’état des diagnostics : « les droits ont changé » n’est pas un refus.
+            Self::Changed
         } else {
             match status(error) {
                 "timeout" => Self::Timeout,
@@ -535,8 +543,10 @@ impl Journal {
                 let Run { mut line, approved } = *run;
                 let bad = error.starts_with("Confirmation incorrecte")
                     || error.starts_with("Valeur de confirmation incorrecte");
-                let late = error.starts_with("Validation expirée")
-                    || bad && now().saturating_sub(line.id) > life(&line.what);
+                // Le masquage et la lecture seule retirent la question avant ce refus.
+                // Le délai n’y est alors pour rien.
+                let over = now().saturating_sub(line.id) > life(&line.what);
+                let late = error.starts_with("Validation expirée") && (approved || over) || bad && over;
                 let op = operation(&line.what);
                 (line.decision, line.result, line.why) = if late {
                     (Decision::Expired, None, Some(Why::Late))
@@ -557,11 +567,18 @@ impl Journal {
                         Some(why(&data["message"])).filter(|w| doubt && *w != Why::Other)
                     };
                     (Decision::Confirmed, Some(result), reason)
-                } else if op == Some(Operation::Deploy) || line.what == PURGE {
-                    // Ces deux modules ne rendent une erreur qu’avant le premier envoi.
-                    (Decision::Refused, None, Some(why(&r["error"])))
                 } else {
-                    (Decision::Confirmed, Some(Outcome::Unknown), Some(why(&r["error"])))
+                    let reason = why(&r["error"]);
+                    // Ces deux modules ne rendent une erreur qu’avant le premier envoi.
+                    // Une fonction coupée ou la lecture seule arrêtent tout avant l’exécution.
+                    let early = op == Some(Operation::Deploy)
+                        || line.what == PURGE
+                        || matches!(reason, Why::Off | Why::Reading);
+                    if early {
+                        (Decision::Refused, None, Some(reason))
+                    } else {
+                        (Decision::Confirmed, Some(Outcome::Unknown), Some(reason))
+                    }
                 };
                 if line.posts.is_none() {
                     line.posts = data["count"].as_u64().filter(|_| op == Some(Operation::Deploy));
@@ -926,12 +943,20 @@ mod tests {
             (true, "Validation expirée ou invalide. Relancez la demande.", "Expirée | – | Délai de confirmation dépassé"),
             (true, "Valeur de confirmation incorrecte. Aucune intervention envoyée.", "Refusée | – | Confirmation incorrecte"),
             (true, "Accès refusé au contrôleur", "Confirmée | Non confirmé | Accès refusé"),
+            (true, "Lecture seule activée. Rien n’a été envoyé.", "Refusée | – | Lecture seule activée"),
+            (true, "Fonction désactivée dans la configuration.", "Refusée | – | Fonction désactivée"),
             (false, "Opération annulée.", "Annulée | – | Annulée par l’utilisateur"),
+            // Question retirée par le masquage de l’écran, sans attendre le délai.
+            (false, "Validation expirée ou invalide. Relancez la demande.", "Annulée | – | Annulée par l’utilisateur"),
         ] {
             play(j, json!({"action":"Rename","target":PRIVATE}), prompt());
             play(j, json!({"action":"Decision","approved":approved}), no("Rename", error));
-            assert_eq!(cells(j)[0], format!("Annuaire | Renommage | 1 | {expected}"));
+            assert_eq!(cells(j)[0], format!("Annuaire | Renommage | 1 | {expected}"), "{error}");
         }
+        play(j, json!({"action":"Rename","target":PRIVATE}), prompt());
+        clock::avancer(Duration::from_secs(121));
+        play(j, json!({"action":"Decision","approved":false}), no("Rename", "Validation expirée ou invalide. Relancez la demande."));
+        assert_eq!(cells(j)[0], "Annuaire | Renommage | 1 | Expirée | – | Délai de confirmation dépassé");
     }
 
     #[test]
@@ -941,7 +966,7 @@ mod tests {
         let step = yes("Admin", json!({"op":"install","count":7,"token":"x"}));
         play(j, json!({"action":"Admin","op":"CampaignPrepare","id":"x"}), step.clone());
         play(j, confirm.clone(), no("Admin", "Le plan de campagne a changé. Relisez les états."));
-        assert_eq!(cells(j)[0], "WAPT | Campagne · Installer le paquet | 7 | Refusée | – | Autre motif");
+        assert_eq!(cells(j)[0], "WAPT | Campagne · Installer le paquet | 7 | Refusée | – | Changé depuis la préparation");
         play(j, json!({"action":"Admin","op":"CampaignPrepare","id":"x"}), step);
         clock::avancer(Duration::from_secs(181));
         play(j, confirm, no("Admin", "Confirmation incorrecte ou expirée. Préparez à nouveau la sélection."));
@@ -976,6 +1001,11 @@ mod tests {
             ("Délégation non confirmée pour cette modification.", Why::Rights),
             ("Droit de créer un groupe non confirmé dans cette unité.", Why::Rights),
             ("Accès refusé à poste-prive", Why::Denied),
+            ("Accès refusé. Aucun compte modifié.", Why::Denied),
+            ("Les droits ou l’identité ont changé. Rechargez les comptes.", Why::Changed),
+            ("Objet, valeur ou contrôleur modifié. Relisez la fiche.", Why::Changed),
+            ("Compte modifié ou état indisponible. Relisez la fiche.", Why::Changed),
+            ("Relevé périmé. Relisez le parc avant d’agir.", Why::Changed),
             ("poste-prive en panne", Why::Other),
         ] {
             assert_eq!(Why::of(error, status), why, "{error}");

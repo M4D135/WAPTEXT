@@ -192,6 +192,9 @@ impl<'a> Controller<'a> {
         result["reportDirectory"] = json!(true);
         result["connection"] = admin::init_info();
         result["engine"] = json!(concat!("Rust ", env!("CARGO_PKG_VERSION")));
+        // Seule la vraie fenêtre lit les messages de l’icône. Un banc d’essai ne
+        // doit pas les recevoir comme des demandes.
+        result["taskbar"] = json!(cfg!(all(windows, not(test))));
         result["page"] = json!(self.page);
         result["target"] = json!(self.initial.0);
         result["ip"] = json!(self.initial.1);
@@ -1615,7 +1618,9 @@ mod tests {
         }
         crate::profile::save("https://alpha.exemple.invalid", "").unwrap();
         let mut host = Controller::new(Path::new("."), Launch::default());
-        demande(&mut host, json!({"action":"Init"}));
+        let start = demande(&mut host, json!({"action":"Init"}));
+        // Un essai n’a pas la fenêtre Windows : la page n’enverra rien pour l’icône.
+        assert_eq!(start["data"]["taskbar"], false);
         host.session = admin::Session::opened("https://alpha.exemple.invalid", "pilote");
         for op in ["SendsRead", "SendsPurge", "SendsPurgeConfirm"] {
             for (disabled, refused) in [(json!(["sendReceipts"]), true), (json!([]), false)] {
