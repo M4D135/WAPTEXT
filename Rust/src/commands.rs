@@ -433,6 +433,13 @@ mod tests {
             2
         )
     }
+    /// La même liste sert aux suites de la page et au contrôle du paquet Windows.
+    #[test]
+    fn published_list_is_the_registry() {
+        let published: Value =
+            serde_json::from_str(include_str!("../../Tests/commandes.json")).unwrap();
+        assert_eq!(eval("help").unwrap()["commands"], published);
+    }
     #[test]
     fn restrictions() {
         for x in [
