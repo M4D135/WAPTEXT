@@ -39,6 +39,24 @@ const vues=JSON.parse(read('vues.json')),arbre=JSON.parse(read('arbre-ad.json'))
    const studio=(name,vue)=>t.answer(name,{...vue,revision:1});
    const aller=async vue=>{await page.waitForFunction(()=>!locked());await page.evaluate(vue=>show(vue),vue)};
    const seen=()=>page.getAttribute('#machineCount','data-count');
+   // Toute ligne qui a un menu se rejoint sans souris, par elle-même ou par un bouton qu’elle contient.
+   const clavier=async()=>assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('#'+page+' [data-object]')].filter(n=>n.getClientRects().length&&
+    !n.matches('[tabindex],button,summary')&&!n.querySelector('button,a,input')).map(n=>page+' · '+n.textContent.trim().slice(0,60))),[]);
+   // Une tabulation entre dans la liste, les flèches la parcourent, Échap rend le focus à la ligne.
+   const fleches=async(lignes,noms)=>{
+    const actif=ligne=>ligne.evaluate(n=>n===document.activeElement);
+    assert.deepEqual(await lignes.evaluateAll(list=>list.map(n=>n.tabIndex)),noms.map((_,i)=>i?-1:0),'Une seule tabulation par liste');
+    await lignes.first().focus();
+    for(const [i,nom] of noms.entries()){
+     if(i)await page.keyboard.press('ArrowDown');
+     assert(await actif(lignes.nth(i)),nom);await page.keyboard.press(i?'ContextMenu':'Shift+F10');
+     assert.equal(net(await menu.locator('.cx-head').last().innerText()),nom);await close();assert(await actif(lignes.nth(i)))
+    }
+    await page.keyboard.press('Home');assert(await actif(lignes.first()));await page.keyboard.press('End');assert(await actif(lignes.last()));
+    // Un clic prend le focus sans ajouter de tabulation.
+    await lignes.first().click();await page.keyboard.press('ArrowDown');
+    assert.deepEqual(await lignes.evaluateAll(list=>list.map(n=>n.tabIndex)),noms.map((_,i)=>i===1?0:-1))
+   };
    // Cinq postes sur un site connu de la carte, dont un seul nommé autrement par l’annuaire.
    await page.evaluate(()=>{
     for(const h of wxSource.current().hosts.slice(0,5)){h.site=h.businessSite='VA';h.ou='OU=Véga\\, Nord,OU=Postes,DC=wxdemo,DC=local'}
@@ -57,6 +75,11 @@ const vues=JSON.parse(read('vues.json')),arbre=JSON.parse(read('arbre-ad.json'))
    await t.answer('focusFlags',{},{ok:false,error:'Sans suite.'});
    await open(site);await pick('Imprimer la fiche…');assert.deepEqual(await last(),{action:'Studio',module:'Terrain',form:{op:'sheet',key:'VA'}});
    await t.answer('sheet',{},{ok:false,error:'Sans suite.'});assert(await page.locator('#wxPrint').isHidden());
+   // Un lieu sans code WAPT n’a pas zéro poste. Le menu le dit, sans son repère interne.
+   const [bati,muets]=await open(page.locator('#Terrain tbody tr[data-object*="@0"]').first());
+   assert.match(bati,/^[^@]+ · Démo \S+ Site · sans code WAPT$/);assert.deepEqual(muets,carte);
+   for(const nom of carte.slice(0,3))assert.equal(await menu.getByRole('menuitem',{name:nom,exact:true}).getAttribute('title'),'Aucun code WAPT n’est associé à ce lieu.',nom);
+   await t.shot('Menu-sans-code'+suffix);await close();await clavier();
    await page.locator('#Terrain').getByRole('button',{name:'Carte',exact:true}).click();
    const repere=page.locator('#Terrain g.geo-site').first();
    assert.deepEqual((await open(repere))[1],carte);await close();
@@ -67,7 +90,7 @@ const vues=JSON.parse(read('vues.json')),arbre=JSON.parse(read('arbre-ad.json'))
    const [nom,lieux]=await open(lieu);
    assert.equal(nom,'VA · Véga Atelier · Démo Albéa Site · 5 postes');
    assert.deepEqual(lieux,['Voir dans Postes','Voir dans Sites et carte','Imprimer la fiche…','Modifier…','Dupliquer…','Supprimer…','Copier le nom']);
-   await t.shot('Menu-lieu'+suffix);
+   await t.shot('Menu-lieu'+suffix);await clavier();
    await pick('Voir dans Postes');assert.equal(await t.on(),'Postes');assert.equal(await seen(),'5');
    await aller('Lieux');await studio('open',vues['Lieux-open']);
    // Depuis les lieux, la fiche passe par la carte, qui la prépare.
@@ -106,9 +129,23 @@ const vues=JSON.parse(read('vues.json')),arbre=JSON.parse(read('arbre-ad.json'))
    await studio('detail',arbre.userCard);
    assert.equal(await page.evaluate(()=>document.activeElement.className),'card tint ad-card');
    const groupe=page.locator('#Annuaire .ad-card tr[data-object]').first();
-   assert.deepEqual(await open(groupe),['Lecture directe Groupe Entreprise Test › 990001-DEMO Exempleville',['Rechercher dans l’annuaire','Préparer le retrait du groupe…','Copier le chemin']]);
+   assert.deepEqual(await open(groupe),['Lecture directe Groupe Entreprise Test › 990001-DEMO Exempleville',['Rechercher dans l’annuaire','Retirer le compte de ce groupe…','Copier le chemin']]);
    await t.shot('Menu-groupe'+suffix);
    await pick('Copier le chemin');assert.deepEqual(await last(),{action:'Copy',text:'CN=Lecture directe,OU=990001-DEMO Exempleville,OU=Entreprise Test,DC=wxdemo,DC=local'});
+   // Un seul élément encadré à la fois, celui du dernier geste choisi.
+   for(const [nom,volet] of [['Corriger la fiche…','ad-directoryEdit'],['Options de sécurité…','ad-accountHarden'],['Déplacer…','ad-userMove']]){
+    await open(page.locator('#Annuaire .ad-card>.between[data-object]'));await pick(nom);
+    assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('.mn-shown')].map(n=>n.className)),['ad-edit '+volet+' mn-shown']);
+   }
+   await t.shot('Menu-encadre'+suffix);await clavier();
+   // Groupes imbriqués : chaque étape d’un chemin a son menu, à la souris comme au clavier.
+   await aller('Parc');await aller('Annuaire');await studio('open',arbre.nested);
+   const chemin=page.locator('#Annuaire details',{has:page.locator('summary[data-object]')}).last();
+   assert.deepEqual(await open(chemin.locator('summary')),['Équipe indirecte Groupe Entreprise Test › 990001-DEMO Exempleville',['Rechercher dans l’annuaire','Copier le chemin']]);await close();
+   await chemin.locator('summary').click();await clavier();
+   await fleches(chemin.locator('li'),['Lecture directe','Équipe indirecte'].map(nom=>nom+' Groupe Entreprise Test › 990001-DEMO Exempleville'));
+   await open(chemin.locator('li').last());await t.shot('Menu-imbrique'+suffix);await pick('Rechercher dans l’annuaire');
+   assert.deepEqual((await last()).form,{op:'findGroup',key:'0/1'});await t.answer('findGroup',{},{ok:false,error:'Sans suite.'});
    // Une étape refusée arrête la suite. La fiche n’est pas lue, rien d’autre ne part.
    await aller('Parc');await aller('Annuaire');await studio('open',arbre.combined);
    await open(compte);await pick('Désactiver…');
@@ -137,7 +174,10 @@ const vues=JSON.parse(read('vues.json')),arbre=JSON.parse(read('arbre-ad.json'))
    // Un poste du relevé donne ses gestes. Sinon la ligne garde ceux du paquet.
    const lignes=page.locator('#queries tbody tr');
    assert.equal((await open(lignes.first()))[0],'demo-outil');assert(await menu.locator('.cx-head').count()===2);await close();
-   assert.equal((await open(lignes.nth(1)))[0],'demo-outil Paquet · version 4.1');await close();
+   assert.equal((await open(lignes.nth(1)))[0],'demo-outil Paquet · version 4.1');await close();await clavier();
+   await page.click('[data-query-op=catalog]');await page.click('#q-run');
+   await t.answer('catalog',{server:'https://wapt.exemple.invalid',stamp:'30/12/2026 18:05:00',packages:['4.2','4.1','4.0'].map(version=>({name:'demo-outil',version}))});
+   await clavier();await fleches(lignes,['4.2','4.1','4.0'].map(v=>'demo-outil Paquet · version '+v));
    await aller('Depot');await open(paquet);await pick('Préparer une installation…');
    assert.equal(await t.on(),'deploiement');assert.equal(await page.inputValue('#deploy-package'),'demo-outil');
    assert.match(await t.status(),/Vérifiez le dépôt, le paquet publié et les postes du lot/);
@@ -149,8 +189,22 @@ const vues=JSON.parse(read('vues.json')),arbre=JSON.parse(read('arbre-ad.json'))
    await pick('Voir dans Postes');assert.equal(await seen(),'1');
    await aller('Serveur');await page.getByRole('button',{name:'Unités d’organisation',exact:true}).click();
    const [ou,choix]=await open(rang('Véga'));
-   assert.equal(ou,'Véga, Nord Unité d’organisation Postes');assert.deepEqual(choix,['Voir les postes','Copier le nom','Copier le chemin']);
-   await pick('Voir les postes');assert.equal(await seen(),'5');
+   assert.equal(ou,'Véga, Nord Unité d’organisation Postes');assert.deepEqual(choix,['Voir les postes','Copier le nom','Copier le chemin']);await close();
+   await clavier();await open(rang('Véga'));await pick('Voir les postes');assert.equal(await seen(),'5');
+   // Le même site dans la répartition du tableau de bord et dans un tableau de Supervision.
+   const duSite=['Voir dans Postes','Voir dans Sites et carte','Imprimer la fiche…','Copier le nom'];
+   await aller('Parc');await page.click('#pa-charts');
+   for(const part of [page.locator('#dashboard [data-widget=site] .pa-option',{hasText:'VA'}),page.locator('#Supervision .sv-entry',{hasText:/^VA/}).first()]){
+    if(!await part.count()){await aller('Supervision');await page.waitForSelector('#sv-present')}
+    assert.deepEqual(await open(part),['VA Site · 5 postes',duSite]);await close();
+    const entree=part.locator('xpath=descendant-or-self::button').first();await entree.focus();await page.keyboard.press('Shift+F10');assert(await menu.isVisible());await close();
+    assert(await entree.evaluate(n=>n===document.activeElement));
+   }
+   await open(page.locator('#Supervision .sv-entry',{hasText:/^VA/}).first());await t.shot('Menu-supervision'+suffix);await pick('Voir dans Postes');
+   assert.equal(await t.on(),'Postes');assert.equal(await seen(),'5');
+   // Et parmi les valeurs d’un champ dans l’analyse du parc.
+   await aller('Analyse');await studio('open',vues['Analyse-findValue']);
+   assert.deepEqual(await open(page.locator('#Analyse tr[data-object]').first()),['VA Site · 5 postes',duSite]);await t.shot('Menu-analyse'+suffix);await close();await clavier();
 
    // Fonction coupée : le geste disparaît. Menu coupé : rien ne s’ouvre.
    const off=keys=>page.evaluate(keys=>dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:keys}})),keys);

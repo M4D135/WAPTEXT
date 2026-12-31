@@ -121,7 +121,14 @@ impl PrimaryObservations {
                 let kind = if row.computer { "Poste" } else { "Utilisateur" };
                 let _ = write!(
                     out,
-                    r#"<tr><td class="mono">{}</td><td>{kind}</td><td>{}</td></tr>"#,
+                    r#"<tr{}><td class="mono">{}</td><td>{kind}</td><td>{}</td></tr>"#,
+                    super::render::linked(
+                        "account",
+                        if row.computer { "computer" } else { "user" },
+                        &row.dn,
+                        None,
+                        None
+                    ),
                     e(&row.dn),
                     e(&row.when)
                 );

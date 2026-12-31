@@ -159,7 +159,7 @@ pub(super) fn panel(out: &mut String, row: &Value, filter: &str) {
                     "account",
                     field(item, "kind"),
                     field(item, "dn"),
-                    Some(("nestedGroups", format!("primaryOpen/{i}"))),
+                    Some(json!(["nestedGroups", format!("primaryOpen/{i}")])),
                     None,
                 ),
                 e(field(item, "dn"))

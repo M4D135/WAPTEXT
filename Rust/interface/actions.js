@@ -59,9 +59,27 @@
  }
  // Clic droit, touche Menu ou Maj + F10.
  const mouse=e=>e.clientX!==0||e.clientY!==0,asks=e=>e.key==='ContextMenu'||e.key==='F10'&&e.shiftKey;
+ const reach=(row,css,tab)=>{row.tabIndex=tab;row.classList.add(css);row.setAttribute('aria-haspopup','menu');row.setAttribute('aria-keyshortcuts','Shift+F10')};
+ // Une ligne sans bouton se rejoint aussi au clavier. Une tabulation entre dans la liste, puis les flèches.
+ function rove(root){
+  const lists=new Map();
+  for(const row of root.querySelectorAll('[data-object]:not([tabindex],button,summary)')){
+   if(row.querySelector('button,a,input'))continue;
+   lists.set(row.parentNode,[...lists.get(row.parentNode)||[],row])
+  }
+  for(const [list,rows] of lists){
+   rows.forEach((row,i)=>reach(row,'cx-item',i?-1:0));
+   list.onkeydown=e=>{
+    const i=rows.indexOf(e.target),to=rows[{ArrowDown:i+1,ArrowUp:i-1,Home:0,End:rows.length-1}[e.key]];
+    if(i<0||!to||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey)return;
+    e.preventDefault();for(const row of rows)row.tabIndex=row===to?0:-1;
+    to.focus()
+   }
+  }
+ }
  // Entrée garde son geste habituel sur la ligne.
  function attach(row,on,target,{open,...title}){
-  row.tabIndex=0;row.classList.add(on==='host'?'cx-host':'cx-item');row.setAttribute('aria-haspopup','menu');row.setAttribute('aria-keyshortcuts','Shift+F10');
+  reach(row,on==='host'?'cx-host':'cx-item',0);
   row.addEventListener('contextmenu',e=>popup(row,on,target,title,e,!mouse(e)));
   row.addEventListener('keydown',e=>{
    if(asks(e))popup(row,on,target,title,e,true);
@@ -81,7 +99,7 @@
  }
  const called=host=>{const name=txt(host.name)||txt(host.fqdn);return {name,heads:[txt(host.fqdn)||name]}};
  window.wxActions={
-  attach,delegate,called,bind:(row,host)=>attach(row,'host',host,{...called(host),open:()=>wxSource.open(host)}),
+  attach,delegate,rove,called,bind:(row,host)=>attach(row,'host',host,{...called(host),open:()=>wxSource.open(host)}),
   packageMenu(row,host,event,keyboard,name){
    const {name:owner,heads}=called(host);
    popup(row,'installed',{host,package:name},{name:owner,heads:[...heads,name]},event,keyboard)

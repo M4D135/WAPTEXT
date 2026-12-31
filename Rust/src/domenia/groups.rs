@@ -46,6 +46,20 @@ fn valid_paths(reply: &Value) -> bool {
         })
 }
 
+/// Chemin d’annuaire désigné par une ligne affichée : `i` pour un lien de la fiche, `direct/i` et
+/// `n/i` pour un lien direct ou l’étape d’un chemin de la dernière lecture des liens imbriqués.
+pub(super) fn named<'a>(detail: &'a Value, attribute: &str, key: &str) -> Option<&'a str> {
+    let at = |list: &'a Value, i: &str| list.get(i.parse::<usize>().ok()?);
+    let nested = &detail["nested"];
+    match key.split_once('/') {
+        None => at(&detail[attribute], key),
+        Some(_) if nested["key"] != attribute => None,
+        Some(("direct", i)) => at(&nested["direct"], i),
+        Some((n, i)) => at(at(&nested["paths"], n)?, i),
+    }?
+    .as_str()
+}
+
 pub(super) fn read_paths(row: &Value, key: &str, query: &mut Read) -> Data {
     read_paths_to(row, key, None, query)
 }
@@ -129,10 +143,16 @@ impl State {
             return;
         };
         let members = result["key"] == "members";
-        let title = if members {
-            "Membres imbriqués"
+        let (title, find) = if members {
+            ("Membres imbriqués", "findMember")
         } else {
-            "Groupes imbriqués"
+            ("Groupes imbriqués", "findGroup")
+        };
+        // Sans rôle de membre, la ligne est un groupe. `key` la retrouve dans cette lecture.
+        let mark = |dn: &str, key: String, member: Option<&str>| {
+            let (on, kind) = member.map_or(("group", "group"), |kind| ("account", kind));
+            let find = relations::target(dn).map(|_| json!([find, key]));
+            render::linked(on, kind, dn, find, None)
         };
         let _ = write!(
             out,
@@ -174,8 +194,10 @@ impl State {
         };
         if names(direct) != names(prior.map(Vec::as_slice).unwrap_or_default()) {
             out.push_str(r#"<details><summary>Liens directs différents de la fiche · voir la relecture</summary><div class="ws-scroll"><ul>"#);
-            for dn in direct.iter().filter_map(Value::as_str) {
-                let _ = write!(out, r#"<li class="mono">{}</li>"#, e(dn));
+            for (i, dn) in direct.iter().enumerate() {
+                let dn = dn.as_str().unwrap_or_default();
+                let mark = mark(dn, format!("direct/{i}"), members.then_some("member"));
+                let _ = write!(out, r#"<li class="mono"{mark}>{}</li>"#, e(dn));
             }
             out.push_str("</ul></div></details>");
         }
@@ -184,18 +206,28 @@ impl State {
             return;
         }
         out.push_str(r#"<div class="ws-scroll">"#);
-        for path in paths.iter().filter_map(Value::as_array) {
-            let Some(name) = path.last().and_then(Value::as_str) else {
+        for (n, path) in paths.iter().enumerate() {
+            let Some((name, path)) = path.as_array().and_then(|path| {
+                let name = path.last()?.as_str()?;
+                Some((name, path))
+            }) else {
                 continue;
+            };
+            // Chaque étape contient la suivante : seule la dernière peut être un compte.
+            let step = |i: usize, dn: &str| {
+                let last = members && i + 1 == path.len();
+                mark(dn, format!("{n}/{i}"), last.then_some("indirect"))
             };
             let _ = write!(
                 out,
-                "<details><summary>{} · {} niveaux</summary><ol>",
+                "<details><summary{}>{} · {} niveaux</summary><ol>",
+                step(path.len() - 1, name),
                 e(name),
                 path.len()
             );
-            for dn in path.iter().filter_map(Value::as_str) {
-                let _ = write!(out, r#"<li class="mono">{}</li>"#, e(dn));
+            for (i, dn) in path.iter().enumerate() {
+                let dn = dn.as_str().unwrap_or_default();
+                let _ = write!(out, r#"<li class="mono"{}>{}</li>"#, step(i, dn), e(dn));
             }
             out.push_str("</ol></details>");
         }
@@ -317,6 +349,58 @@ mod tests {
         let no_match = s.run(&op, &[], &[], &mut |_| Ok(json!({"op":"list","rows":[]})));
         assert!(no_match.unwrap_err().contains("indéterminée"));
         assert!(s.detail.as_ref().unwrap()["nested"].is_null());
+    }
+
+    #[test]
+    fn clic_droit_sur_chaque_etape_d_un_chemin() {
+        for (key, op, last, kind) in [
+            ("groups", "findGroup", ["group", "group"], "group"),
+            ("members", "findMember", ["account", "indirect"], "all"),
+        ] {
+            let mut s = loaded("group");
+            let read = json!({"op":"nestedGroups","key":key});
+            let view = s
+                .run(&read, &[], &[], &mut |q| {
+                    let mut reply = response(q);
+                    reply["direct"] = json!([dn("Premier"), dn("Second")]);
+                    Ok(reply)
+                })
+                .unwrap();
+            let found = crate::studio::targets(field(&view, "html"))
+                .into_iter()
+                .filter(|o| o["find"][1].as_str().is_some_and(|k| k.contains('/')))
+                .map(|o| json!([o["on"], o["type"], o["name"], o["find"], o["drop"]]))
+                .collect::<Vec<_>>();
+            let direct = if key == "groups" { last } else { ["account", "member"] };
+            // La ligne repliée porte le bout du chemin, puis chaque étape porte le sien.
+            assert_eq!(
+                json!(found),
+                json!([
+                    [direct[0], direct[1], "Premier", [op, "direct/0"], null],
+                    [direct[0], direct[1], "Second", [op, "direct/1"], null],
+                    [last[0], last[1], "Nord & Sud", [op, "0/1"], null],
+                    ["group", "group", "Premier", [op, "0/0"], null],
+                    [last[0], last[1], "Nord & Sud", [op, "0/1"], null]
+                ])
+            );
+            let other = if op == "findGroup" { "findMember" } else { "findGroup" };
+            for (op, key) in [(op, "0/2"), (op, "1/0"), (op, "direct/2"), (op, "0/"), (op, "/0"), (op, "0/0/0"), (op, "paths/0"), (other, "0/1")] {
+                assert!(s.run(&json!({"op":op,"key":key}), &[], &[], &mut no_read).is_err(), "{op} {key}");
+            }
+            let mut calls = 0;
+            let view = s
+                .run(&json!({"op":op,"key":"0/1"}), &[], &[], &mut |q| {
+                    calls += 1;
+                    let base = dn("x").split_once(',').unwrap().1.to_owned();
+                    assert_eq!(q, &json!({"action":"DirectoryBrowse","op":"list","base":base,"kind":kind,"query":"Nord & Sud","prefix":false,"recursive":false}));
+                    Ok(json!({"op":"list","base":q["base"],"rows":[{"id":"b2222222-2222-4222-8222-222222222222","dn":dn("Nord & Sud"),"name":"Nord & Sud","kind":"group"}]}))
+                })
+                .unwrap();
+            assert_eq!(calls, 1);
+            // La relation suivie est citée, sans dire si le lien est direct.
+            assert!(field(&view, "html").contains("Relation · CN=Nord &amp; Sud"));
+            assert_eq!(s.current_row(0).unwrap()["name"], "Nord & Sud");
+        }
     }
 
     #[test]

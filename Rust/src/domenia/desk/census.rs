@@ -546,7 +546,8 @@ fn sync_controls(s: &mut String, doc: &Value, branch: Option<&str>) {
         };
         let _ = write!(
             s,
-            "<tr><td>{}</td><td>{}{state}</td><td>{}</td><td>",
+            "<tr{}><td>{}</td><td>{}{state}</td><td>{}</td><td>",
+            crate::studio::target(&json!({"on":"ou","dn":u["dn"]})),
             e(field(u, "dn")),
             date(&u["at"]),
             u["count"]

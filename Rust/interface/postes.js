@@ -717,14 +717,17 @@
   const picked=filtered.filter(r=>selected.has(r)),list=picked.length?picked:filtered,all=scopeRows().length;
   if(!snapshot||!list.length)return null;
   const type={status:'host',audit:'audit',reachable:'reach',contact:'date',inventory:'date'},shown=columns.filter(([k])=>!hiddenColumns.has(k));
-  // Un état absent de toute la liste est inconnu, pas nul.
-  const tally=(key,name)=>list.some(r=>r[key])?list.filter(r=>window.wxFormat.state(r[key],type[key]).text===name).length:null;
+  // Un état absent de toute la liste est inconnu, pas nul. Donné par une partie des postes, le total dit laquelle.
+  const tally=(title,key,name)=>{
+   const told=list.map(r=>window.wxFormat.state(r[key],type[key])).filter(s=>s.tone!=='none');
+   return [title,told.length?told.filter(s=>s.text===name).length:null,told.length&&told.length<list.length?'sur '+window.wxFormat.plural(told.length,'renseigné'):'']
+  };
   const {active}=matching(),limits=[picked.length&&'Postes cochés',query.value.trim()&&'Recherche « '+query.value.trim()+' »',
    ...active.map(([k,v])=>controls.get(k).title+' · '+(v==='—'?'Non renseigné':window.wxImpression.text(v,type[k]))),
    ...[...columnFilters].map(([k,f])=>headings.get(k).caption+' · '+f.label)].filter(Boolean);
   return {kind:'Postes WAPT',title:focusRows?scopeName.textContent:'Postes',scope:limits.join(' / ')||(focusRows?'Groupe complet':'Parc complet'),
-   totals:[['Postes',list.length,list.length<all?'sur '+num(all):''],['Joignables',tally('reachable','Joignable')],['Hors ligne',tally('reachable','Hors ligne')],
-    ['À mettre à jour',tally('status','À mettre à jour')],['Erreur WAPT',tally('status','Erreur')],['Erreur d’audit',tally('audit','Erreur')]],
+   totals:[['Postes',list.length,list.length<all?'sur '+num(all):''],tally('Joignables','reachable','Joignable'),tally('Hors ligne','reachable','Hors ligne'),
+    tally('À mettre à jour','status','À mettre à jour'),tally('Erreur WAPT','status','Erreur'),tally('Erreur d’audit','audit','Erreur')],
    sections:[{columns:shown.map(([k,title])=>({title,type:type[k]})),rows:list.map(r=>shown.map(([k])=>k==='contact'||k==='inventory'?r.host[k]:r[k]))}]}
  }),'Print');
  paper.title='Imprimer les postes cochés, sinon toute la liste';

@@ -394,7 +394,7 @@ pub(crate) fn host(request: &Value, movement: bool) -> Result<Notice> {
 }
 const START_MODE: &str = "Le mode de démarrage du service n’est pas modifié.";
 
-fn amount(n: u64) -> String {
+pub(crate) fn amount(n: u64) -> String {
     match n {
         0..=999 => n.to_string(),
         _ => format!("{}\u{202f}{:03}", n / 1000, n % 1000),

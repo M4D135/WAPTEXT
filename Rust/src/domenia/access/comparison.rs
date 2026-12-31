@@ -261,7 +261,8 @@ pub(super) fn render(out: &mut String, a: &Value, b: &Value) {
         let name = row.group.dn;
         let _ = write!(
             out,
-            r#"<tr><td role="rowheader" class="mono">{}</td><td>"#,
+            r#"<tr{}><td role="rowheader" class="mono">{}</td><td>"#,
+            group_mark(name),
             e(name)
         );
         left.links.show(out, row.id, name);
