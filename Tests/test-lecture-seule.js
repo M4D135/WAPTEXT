@@ -50,7 +50,8 @@ function hote(options){
   const page=await browser.newPage({viewport,locale:'fr-FR'});
   page.setDefaultTimeout(8000);page.on('pageerror',e=>erreurs.push(e.message));
   await page.route('**/*',r=>r.request().url()===URL_PAGE?r.fulfill({contentType:'text/html; charset=utf-8',body:html}):(erreurs.push(r.request().url()),r.abort()));
-  await page.addInitScript(hote,{style});
+  // Les deux fonctions livrées éteintes sont allumées : la lecture seule doit suffire à les retenir.
+  await page.addInitScript(hote,{style:{enabled:['cachePurge','removeHost'],...style}});
   await page.goto(URL_PAGE);
   const prete=()=>page.waitForFunction(()=>window.wxBusy&&!window.wxBusy());
   await prete();
@@ -97,7 +98,7 @@ function hote(options){
   for(const [ecran,cible] of commandes){
    await s.aller(ecran);
    const n=s.page.locator(cible).first();
-   await n.evaluate(n=>{for(let p=n.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true});
+   await n.evaluate(n=>{for(let p=n.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;else if(p.id==='hrsBody')p.hidden=false});
    assert.equal(await n.getAttribute('aria-disabled'),'true',cible);assert.match(await n.getAttribute('title'),RAISON,cible);
    assert.equal(await n.evaluate(n=>getComputedStyle(n).cursor),'not-allowed',cible);
    await s.page.evaluate(()=>notice());await s.vider();

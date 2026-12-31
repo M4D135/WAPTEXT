@@ -186,7 +186,8 @@ fn pool(list: &[Target], first: Vec<Value>, stop: Stop<'_>, progress: Progress<'
         send(&mut fresh, &mut done, false);
     }
     let stopped = done < total;
-    json!({"done":done,"total":total,"stopped":stopped,"message":if stopped {format!("Test interrompu · {done} poste(s) testé(s) sur {total}.")} else {format!("Test terminé · {total} poste(s).")}})
+    let s = |n: usize| if n > 1 { "s" } else { "" };
+    json!({"done":done,"total":total,"stopped":stopped,"message":if stopped {format!("Test interrompu · {done} poste{0} testé{0} sur {total}.", s(done))} else {format!("Test terminé · {total} poste{0} testé{0}.", s(total))}})
 }
 pub(super) fn sweep(v: &Value, stop: Stop<'_>, progress: Progress<'_>) -> Res<Value> {
     let local = local_names();
@@ -404,6 +405,9 @@ pub(super) fn restart(
             );
         }
     }
+    // Le retour du réseau et le démarrage de Windows sont deux constats. L’un ne prouve pas l’autre.
+    let back = crate::clock::utc().unix_timestamp() * 1000;
+    let returned = |message: &str| json!({"verified":false,"message":message,"back":back});
     status(
         progress,
         "Retour réseau observé. Vérification du démarrage Windows…",
@@ -413,23 +417,19 @@ pub(super) fn restart(
     );
     for i in 0..3 {
         if stop() || i > 0 && !sleep(Duration::from_secs(4), stop) {
-            return Ok(unproven(
-                "Suivi interrompu après le retour réseau. Démarrage Windows à vérifier.",
-            ));
+            return Ok(returned("Suivi interrompu après le retour réseau. Démarrage Windows à vérifier."));
         }
         if let Ok(Some(now)) = with_session(name, cred, stop, false, |c| {
             Ok(identity(c, name)?.0.time("LastBootUpTime"))
         }) {
             if now > previous {
                 return Ok(
-                    json!({"message":format!("Retour réseau et redémarrage Windows confirmés. Dernier démarrage le {}.",stamp(now))}),
+                    json!({"message":format!("Retour réseau et redémarrage Windows confirmés. Dernier démarrage le {}.",stamp(now)),"back":back}),
                 );
             }
         }
     }
-    Ok(unproven(
-        "Retour réseau observé. Nouveau démarrage Windows non confirmé. Vérifiez la fiche du poste.",
-    ))
+    Ok(returned("Retour réseau observé. Nouveau démarrage Windows non confirmé. Vérifiez la fiche du poste."))
 }
 /// Demande acceptée dont le redémarrage n’est pas constaté.
 fn unproven(message: &str) -> Value {

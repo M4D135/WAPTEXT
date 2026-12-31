@@ -48,7 +48,7 @@ const JOBS=[{key:JOB,id:12,printer:'Accueil laser',owner:'demo1',state:'Plus de 
   let q=await decide('ChangeService');
   assert.deepEqual([q.target,q.service,q.step,q.seen],[HOST,'Spooler','restart',{Spooler:'Running'}]);
   await t.answer('ChangeService',{message:'Impression en cours d’exécution.',services:five()});await settle();
-  assert.equal(await cell('services',2,1),'En cours');assert.match(await card('services','.between small'),/^Lu le \d\d\/\d\d\/\d{4} \d\d:\d\d · /);
+  assert.equal(await cell('services',2,1),'En cours');assert.match(await card('services','.between small'),/^Lu à \d\d:\d\d/);
   // Réponse perdue : l’affichage est donné comme ancien, rien ne repart.
   await rows('services').nth(1).getByRole('button',{name:'Arrêter…'}).click();await settle();await decide('ChangeService');
   await t.answer('ChangeService',{},{ok:false,error:'Réponse perdue.',effect:'uncertain'});await settle();
@@ -57,7 +57,7 @@ const JOBS=[{key:JOB,id:12,printer:'Accueil laser',owner:'demo1',state:'Plus de 
   await t.click('[data-lire=services]');await t.answer('Services',{services:five()});await settle();
   await rows('services').nth(1).getByRole('button',{name:'Arrêter…'}).click();await settle();await decide('ChangeService',false);
   await t.answer('ChangeService',{},{ok:false,error:'Opération annulée.',effect:'none'});await settle();
-  assert.match(await card('services','.between small'),/^Lu le \d\d\/\d\d\/\d{4} \d\d:\d\d · /);
+  assert.match(await card('services','.between small'),/^Lu à \d\d:\d\d/);
   // Windows Update : les trois services ensemble, avec leurs trois états.
   const update=page.getByRole('button',{name:'Relancer Windows Update…'});
   await update.click();await settle();q=await decide('ChangeService');

@@ -1,6 +1,6 @@
 {
- "wapt":["hosts","catalog","package","host","inventory","tracking","tasks","reports","report","equipment","agentUsers","server","software","updates","notes"],
- "poste":["Network","Ping","Fleet","Service","Cache","Journaux","Diagnostic","LiveHardware","DirectoryCard","DirectoryAccount","KeptFleet","Services","PrintJobs","Sessions","Trust","Admins","Policies","Crashes","LastStart","SeriesStates","SeriesSessions"],
+ "wapt":["hosts","catalog","package","host","inventory","tracking","tasks","reports","report","equipment","agentUsers","server","software","updates","notes","wakeInfo"],
+ "poste":["Network","Ping","Fleet","Service","Cache","Journaux","Diagnostic","LiveHardware","DirectoryCard","DirectoryAccount","KeptFleet","Services","PrintJobs","Sessions","Trust","Admins","Policies","Crashes","LastStart","SeriesStates","SeriesSessions","QuickCheck","Protection","Profiles","PingBatch"],
  "annuaire":{
   "actions":["RefreshAdMetrics"],
   "confirmations":["accountEnable","accountUnlock","groupAdd","groupRemove","userMove","groupMove","accountHarden","accountEnforceExpiry","directoryEdit","accountDisable","accountExpiry","accountForceChange","ouCreate","ouDelete","leafDelete","groupCreate","groupDelete","passwordChange","passwordReset"],

@@ -166,6 +166,7 @@ pub(super) fn clock(c: &dyn Cim) -> Res<(OffsetDateTime, f64, f64)> {
 
 pub(super) fn run(c: &dyn Cim, os: &Row, pc: &Row, kind: &str) -> Res<Value> {
     let mut out = Vec::<String>::new();
+    let mut graphics = Value::Null;
     match kind {
         "Disques" => {
             let mut rows=c.query("SELECT DeviceID,DriveType,Size,FreeSpace,FileSystem FROM Win32_LogicalDisk WHERE DriveType=3 OR DriveType=2",26)?;
@@ -418,6 +419,10 @@ pub(super) fn run(c: &dyn Cim, os: &Row, pc: &Row, kind: &str) -> Res<Value> {
                     r.text("DriverVersion")
                 ))
             }
+            // Pour comparer les postes d’un même modèle. Une version absente reste absente.
+            let read = |r: &Row, key| Some(safe(r.raw(key))).filter(|s| !s.is_empty());
+            graphics = json!({"maker":read(pc, "Manufacturer"),"model":read(pc, "Model"),
+                "cards":gpu.iter().map(|r| json!({"name":read(r, "Name"),"version":read(r, "DriverVersion")})).collect::<Vec<_>>()});
             if cpu.is_empty() || gpu.is_empty() {
                 out.push(
                     "Inventaire incomplet. Certains composants ne sont pas exposés par Windows."
@@ -536,7 +541,11 @@ pub(super) fn run(c: &dyn Cim, os: &Row, pc: &Row, kind: &str) -> Res<Value> {
         }
         _ => return Err("Type de diagnostic inconnu.".into()),
     }
-    Ok(json!({"text":out.join("\r\n")}))
+    let mut result = json!({"text":out.join("\r\n")});
+    if !graphics.is_null() {
+        result["graphics"] = graphics;
+    }
+    Ok(result)
 }
 
 #[cfg(test)]
@@ -587,7 +596,31 @@ mod tests {
             if *kind == "Reseau" {
                 assert!(text.contains("automatique"))
             }
+            // Une version de pilote non fournie reste absente, jamais une valeur inventée.
+            let cards = json!({"maker":null,"model":null,"cards":[{"name":"Test","version":null}]});
+            assert_eq!(result.get("graphics"), (*kind == "Materiel").then_some(&cards));
         }
+    }
+    /// Une clé USB suit les volumes fixes, sans fausse alerte. Un lecteur vide reste signalé.
+    #[test]
+    fn volumes_amovibles() {
+        struct Volumes;
+        impl Cim for Volumes {
+            fn invoke(&self, _: Method<'_>) -> Res<u32> {
+                panic!("lecture uniquement")
+            }
+            fn query(&self, q: &str, _: usize) -> Res<Vec<Row>> {
+                assert!(!q.contains("LogicalDisk") || q.contains("DriveType=2"));
+                let full = [("Size", "10000000000"), ("FreeSpace", "512")];
+                let volume = |id, kind, space: &[(&'static str, &'static str)]| row(&[&[("DeviceID", id), ("DriveType", kind)], space].concat());
+                Ok(if q.contains("LogicalDisk") { vec![volume("E:", "2", &full), volume("F:", "2", &[]), volume("C:", "3", &full)] } else { vec![] })
+            }
+        }
+        let v = run(&Volumes, &Row::default(), &Row::default(), "Disques").unwrap();
+        let lines = v["text"].as_str().unwrap().lines().filter(|l| l.contains(":  ·")).collect::<Vec<_>>();
+        assert!(lines[0].starts_with("C:") && lines[0].ends_with("Espace faible"), "{lines:?}");
+        assert!(lines[1].starts_with("E:  ·  Amovible") && !lines[1].contains("Espace faible"), "{lines:?}");
+        assert_eq!(lines[2], "F:  ·  Amovible  ·  Lecteur vide ou protégé");
     }
     #[test]
     fn hotfix_dates() {

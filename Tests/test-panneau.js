@@ -2,6 +2,11 @@
 // Panneau commun des gestes sur un poste : lecture datée, envoi confirmé, registre des gestes. Tout est fictif.
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),{start}=require('./natif-lectures.js');
 const HOST='pc-lab-0001.wxdemo.local',OTHER='pc-lab-0002.wxdemo.local';
+// Les panneaux livrés sont éteints par leurs cases : l’essai ne porte que sur ceux déclarés ici.
+const quiet=page=>page.evaluate(()=>{
+ const own=wxGestes.all().filter(g=>wxPanneau.panels().includes(g.id)).flatMap(g=>g.features).filter(key=>key!=='Toolbox');
+ window.dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:[...new Set(own)]}}))
+});
 // Un geste de démonstration : il lit des services et en relance un.
 const declare=page=>page.evaluate(()=>{
  const P=wxPanneau;
@@ -21,12 +26,8 @@ const SERVICES=[{name:'Spooler',age:3},{name:'W32Time',age:null,why:'Ce service 
  try{
   const t=await start(browser,{viewport:{width:1366,height:768},clock:true}),{page}=t;
   const settle=()=>page.clock.runFor(120),card=q=>t.text('#pn-essai '+q);
-  // Les panneaux livrés s’effacent : la suite essaie le cadre avec ses propres gestes.
-  await page.evaluate(()=>{const ids=wxPanneau.panels(),keys=wxGestes.all().filter(g=>g.on==='host'&&ids.includes(g.id)).flatMap(g=>g.features).filter(k=>k!=='Toolbox');
-   window.dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:[...new Set(keys)]}}))});
-  await settle();
-  // Sans geste utilisable, ni onglet ni entrée de menu.
-  await page.evaluate(()=>show('Toolbox'));
+  // Sans aucun panneau allumé, ni onglet ni entrée de menu.
+  await page.evaluate(()=>show('Toolbox'));await quiet(page);await settle();
   assert.equal(await page.isVisible('#at-poste-tab'),false);
   assert.equal(await page.evaluate(()=>wxGestes.of('host',{name:'X'}).some(g=>g.id==='panels')),false);
   await declare(page);await settle();
@@ -46,7 +47,7 @@ const SERVICES=[{name:'Spooler',age:3},{name:'W32Time',age:null,why:'Ce service 
   assert.equal(await t.on(),'Toolbox');
   const first=(await t.calls('Diagnostic')).at(-1);assert.deepEqual([first.target,first.kind],[HOST,'Materiel']);
   await t.answer('Diagnostic',{services:SERVICES});await settle();
-  assert.match(await card('.between small'),/^Lu le 12\/10\/2026 \d\d:\d\d · à l’instant$/);
+  assert.match(await card('.between small'),/^Lu à \d\d:\d\d$/);
   // Une valeur absente se lit « – », dans les faits comme dans le tableau.
   assert.deepEqual(await page.locator('#pn-essai .pn-facts dd').allInnerTexts(),[HOST,'–','12 ms\nmesure unique']);
   assert.deepEqual(await page.locator('#pn-essai tbody td.num').allInnerTexts(),['3','–']);
@@ -74,11 +75,11 @@ const SERVICES=[{name:'Spooler',age:3},{name:'W32Time',age:null,why:'Ce service 
   };
   await ask(false);await t.answer('RestartService',{},{ok:false,error:'Opération annulée.',effect:'none'});await settle();
   // Rien n’est parti : la lecture affichée n’a pas vieilli.
-  assert.match(await card('.between small'),/^Lu le 12\/10\/2026 \d\d:\d\d · à l’instant$/);
+  assert.match(await card('.between small'),/^Lu à \d\d:\d\d$/);
   await ask(true);await t.answer('RestartService',{},{ok:false,error:'Réponse perdue.',effect:'uncertain'});await settle();
   assert.match(await card('.between small'),/avant votre dernière action/);
   await ask(true);await t.answer('RestartService',{message:'Impression : redémarrage confirmé.',services:[{name:'Spooler',age:0}]},{effect:'done'});await settle();
-  assert.match(await card('.between small'),/^Lu le 12\/10\/2026 \d\d:\d\d · à l’instant$/);assert.equal(await page.locator('#pn-essai tbody tr').count(),1);
+  assert.match(await card('.between small'),/^Lu à \d\d:\d\d$/);assert.equal(await page.locator('#pn-essai tbody tr').count(),1);
   assert.match(await t.status(),/redémarrage confirmé/);
 
   // Changer de panneau garde la lecture. Changer de poste l’efface.
@@ -122,7 +123,7 @@ const SERVICES=[{name:'Spooler',age:3},{name:'W32Time',age:null,why:'Ce service 
   await t.end();
 
   for(const [name,options] of [['petit-sombre',{viewport:{width:900,height:600},theme:'dark',style:{theme:'dark'}}],['petit-clair',{viewport:{width:900,height:600}}]]){
-   const s=await start(browser,options);await declare(s.page);
+   const s=await start(browser,options);await quiet(s.page);await declare(s.page);
    await s.page.evaluate(name=>wxPanneau.open('essai',wxSource.current().hosts.find(h=>h.fqdn===name)),HOST);
    await s.answer('Diagnostic',{services:SERVICES});
    assert.equal(await s.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,name);

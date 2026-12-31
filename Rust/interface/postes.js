@@ -357,7 +357,8 @@
   reviewList.scrollTop=0
  }
  reviewFind.oninput=()=>drawReview(0);
- const tools=box('pc-bar pc-tools',count,states,clear,compareBtn,prepare,pesto,wads,deploy);
+ const probe=action('Ping','Tester la connexion','network','outline',()=>{if(accessible('Ping','pingBatch'))window.wxPing.test(window.wxPostes.selected())});
+ const tools=box('pc-bar pc-tools',count,states,clear,compareBtn,probe,prepare,pesto,wads,deploy);
 
  // --- Écran
  const split=box('pc-split',grid.root);
@@ -575,7 +576,8 @@
   followSelection(hidden);
   $('target').placeholder=hidden?'Sélection masquée':n>1?'Sélection multiple':'Poste cible ou nom DNS';
   tools.hidden=!n;
-  for(const control of [clear,prepare,pesto,wads,deploy])control.hidden=!n;
+  for(const control of [clear,probe,prepare,pesto,wads,deploy])control.hidden=!n;
+  probe.disabled=!n||!!hidden||n>100;
   compareBtn.hidden=n<2||n>4;
   count.textContent=num(n)+(n>1?' sélectionnés':' sélectionné');count.dataset.count=String(n);
   states.textContent=format.plural(up,'joignable')+' · '+num(tally['Hors ligne'])+' hors ligne · '+format.plural(tally[''],'inconnu');

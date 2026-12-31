@@ -49,6 +49,10 @@ enum Operation {
     CancelRestart,
     RefreshPolicies,
     SeriesRestart,
+    PurgeCache,
+    Wake,
+    Scan,
+    RemoveHost,
     Menu,
     Restore,
     Upload,
@@ -70,6 +74,7 @@ impl Operation {
             "CancelRestart" => Self::CancelRestart,
             "RefreshPolicies" => Self::RefreshPolicies,
             "SeriesRestart" => Self::SeriesRestart,
+            "PurgeCache" => Self::PurgeCache,
             "ApplyMenu" => Self::Menu,
             "RestoreMenu" => Self::Restore,
             "UploadWapt" => Self::Upload,
@@ -103,6 +108,9 @@ impl Operation {
                 "DeployConfirm" => Self::Deploy,
                 "PermissionsApply" => Self::Rights,
                 "ImagingConfirm" => Self::Imaging,
+                "wake" => Self::Wake,
+                "wuaScan" => Self::Scan,
+                "removeHost" => Self::RemoveHost,
                 _ => return None,
             },
             _ => return None,
@@ -131,7 +139,13 @@ impl Operation {
             | Self::GroupRemove
             | Self::PasswordChange
             | Self::PasswordReset => "directory",
-            Self::Deploy | Self::Imaging | Self::Rights | Self::Upload => "server",
+            Self::Deploy
+            | Self::Imaging
+            | Self::Rights
+            | Self::Upload
+            | Self::Wake
+            | Self::Scan
+            | Self::RemoveHost => "server",
             Self::StartService
             | Self::RestartService
             | Self::Restart
@@ -142,7 +156,8 @@ impl Operation {
             | Self::PlanRestart
             | Self::CancelRestart
             | Self::RefreshPolicies
-            | Self::SeriesRestart => "remote",
+            | Self::SeriesRestart
+            | Self::PurgeCache => "remote",
             Self::Menu | Self::Restore => "local",
         }
     }
@@ -183,6 +198,10 @@ impl Operation {
             Self::CancelRestart => "Annulation d’un redémarrage",
             Self::RefreshPolicies => "Actualisation des stratégies",
             Self::SeriesRestart => "Relance d’un service en série",
+            Self::PurgeCache => "Vidage du cache WAPT",
+            Self::Wake => "Réveil du poste",
+            Self::Scan => "Recherche Windows Update",
+            Self::RemoveHost => "Retrait de la fiche WAPT",
             Self::Menu => "Mise à jour du menu",
             Self::Restore => "Restauration du menu",
             Self::Upload => "Publication du paquet",
@@ -215,6 +234,10 @@ impl Operation {
             Self::SessionMessage | Self::CloseSession => "Relire les sessions ouvertes sur le poste.",
             Self::PlanRestart | Self::CancelRestart => "Vérifier la dernière date de démarrage de Windows après le délai.",
             Self::RefreshPolicies => "Relire les stratégies appliquées et leur date de traitement.",
+            Self::PurgeCache => "Relire le cache du poste. Les paquets utiles sont repris par l’agent.",
+            Self::Wake => "Tester la connexion du poste et relire son dernier contact WAPT.",
+            Self::Scan => "Relire les correctifs du poste dans quelques minutes.",
+            Self::RemoveHost => "Actualiser le parc et vérifier que la fiche n’y est plus.",
             Self::Menu | Self::Restore => "Contrôler le menu au prochain lancement de la console.",
             Self::Upload => "Actualiser le dépôt et comparer le paquet et sa version.",
         }
@@ -455,6 +478,19 @@ fn classify(op: Operation, data: Option<&Value>) -> (Outcome, String) {
         RefreshPolicies if d["verified"] == true => (Verified, "Nouveau traitement observé sur le poste."),
         RefreshPolicies if d["verified"] == false => (Sent, "Demande acceptée. Traitement non observé."),
         SeriesRestart => return series(d).unwrap_or_else(fallback),
+        PurgeCache if d["complete"] == true && d["left"]["count"] == 0 => {
+            (Verified, "Cache vidé et volume relu.")
+        }
+        PurgeCache if d["removed"].is_u64() => {
+            (Partial, "Paquets supprimés en partie. Cache à relire.")
+        }
+        // La réponse du serveur ne prouve que la transmission.
+        Wake | Scan if d["sent"] == true => {
+            (Sent, "Demande acceptée par WAPT. Résultat à vérifier.")
+        }
+        RemoveHost if d["sent"] == true && d["verified"] == true => {
+            (Verified, "Retrait accepté et absence de la fiche relue.")
+        }
         Menu | Restore if d["applied"] == true && d["changed"] == true => {
             (Verified, "Configuration locale mise à jour et sauvegardée.")
         }

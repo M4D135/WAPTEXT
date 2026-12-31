@@ -70,7 +70,7 @@ pub(super) fn challenge(headers: &HeaderMap, code: u16, round: usize) -> Result<
     }
 }
 
-fn native_version(value: &str) -> bool {
+pub(super) fn native_version(value: &str) -> bool {
     value == "2.7.0"
         || value.strip_prefix("2.7.0.").is_some_and(|build| {
             build.bytes().all(|b| b.is_ascii_digit())

@@ -65,6 +65,10 @@ const ACTIONS: &[&str] = &[
     "LastStart",
     "SeriesStates",
     "SeriesSessions",
+    "QuickCheck",
+    "Protection",
+    "Profiles",
+    "PingBatch",
     "FindOU",
     "FindName",
     "Laps",
@@ -105,6 +109,7 @@ const API: &[&str] = &[
     "software",
     "updates",
     "notes",
+    "wakeInfo",
 ];
 
 const ADMIN: &[&str] = &[
@@ -135,6 +140,8 @@ const ADMIN: &[&str] = &[
     "CampaignClose",
     // Relire l’issue d’envois déjà partis. Oublier leurs reçus est refusé.
     "SendsRead",
+    // Fiche relue et enregistrée dans un fichier choisi. Son retrait est refusé.
+    "HostCopy",
 ];
 
 const CONSOLE: &[&str] = &[

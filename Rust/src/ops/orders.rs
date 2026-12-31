@@ -31,7 +31,6 @@ pub(crate) fn features(v: &Value) -> &'static [&'static str] {
         "Admins" => &["localAdmins"],
         "Policies" => &["appliedPolicies"],
         "RefreshPolicies" => &["appliedPolicies", "policyRefresh"],
-        "Crashes" => &["history"],
         "SeriesStates" => &["series"],
         "SeriesSessions" => &["series", "sessions"],
         "SeriesRestart" if v["service"] == services::WAPT_NAME => &["series", "restartService"],
@@ -160,7 +159,7 @@ mod tests {
     }
     /// Toutes les demandes de la carte, dont l’annulation, seule à rester permise.
     fn every() -> impl Iterator<Item = &'static str> {
-        let more = ["Services", "ChangeService", "PrintJobs", "DropPrintJob", "Policies", "RefreshPolicies", "Crashes", "LastStart"];
+        let more = ["Services", "ChangeService", "PrintJobs", "DropPrintJob", "Policies", "RefreshPolicies", "LastStart"];
         DIRECT.into_iter().chain(series::ACTIONS).chain(more)
     }
     #[test]

@@ -84,7 +84,7 @@ fn une_serie_exige_le_nombre_de_postes() {
 #[test]
 fn un_reglage_coupe_refuse_aussi_l_appel_direct() {
     let mut requests: Vec<_> = writes().into_iter().map(|(v, _)| v).collect();
-    requests.extend(["Services", "PrintJobs", "Sessions", "Trust", "Admins", "Policies", "Crashes", "LastStart", "SeriesStates", "SeriesSessions", "Restart", "StartService", "RestartService"].map(|a| ask(a, json!({}))));
+    requests.extend(["Services", "PrintJobs", "Sessions", "Trust", "Admins", "Policies", "LastStart", "SeriesStates", "SeriesSessions", "Restart", "StartService", "RestartService"].map(|a| ask(a, json!({}))));
     for request in requests {
         let keys = ops::features(&request);
         // Un compte à rebours déjà lancé reste annulable.

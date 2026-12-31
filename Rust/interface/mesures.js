@@ -69,7 +69,7 @@
     const line=lines.get(clean(key).toLowerCase());
     if(!line||!Object.hasOwn(RESULTS,v?.state))return false;
     const known=clean(line.row.ip),address=clean(v.address);
-    Object.assign(line,{state:v.state,address,ms:isNum(v.ms)?v.ms:null,detail:clean(v.detail)||(known&&address&&known!==address?'Adresse différente de l’inventaire WAPT ('+known+')':'')});return true
+    Object.assign(line,{state:v.state,address,ms:isNum(v.ms)?v.ms:null,detail:clean(v.detail)||(known&&address&&!known.split(/[ ,;|]+/).includes(address)?'Adresse différente de l’inventaire WAPT ('+known+')':'')});return true
    },
    stop(){for(const l of all())if(l.state==='waiting')l.state='stopped'},
    done:()=>all().filter(l=>!['waiting','stopped'].includes(l.state)).length,

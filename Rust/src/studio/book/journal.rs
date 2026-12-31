@@ -376,10 +376,11 @@ fn step(v: &Value) -> Step<'_> {
         (
             "Move" | "Rename" | "Restart" | "StartService" | "RestartService" | "ChangeService"
             | "DropPrintJob" | "SessionMessage" | "CloseSession" | "PlanRestart" | "CancelRestart"
-            | "RefreshPolicies",
+            | "RefreshPolicies" | "PurgeCache",
             _,
         ) => Step::Prepare(action, Some(1)),
         ("SeriesRestart", _) => Step::Prepare(action, v["targets"].as_array().map(|a| a.len() as u64)),
+        ("Admin", op @ ("wake" | "wuaScan" | "removeHost")) => Step::Prepare(op, Some(1)),
         ("ApplyMenu" | "RestoreMenu" | "UploadWapt", _) => Step::Confirm(action),
         ("Studio", _) if v["module"] == "Operations" => Step::Leave,
         ("ApiLogout", _) => Step::Leave,

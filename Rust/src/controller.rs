@@ -55,12 +55,21 @@ impl Pending {
         Ok(Self {
             recovery: None,
             challenge: None,
-            request: if command["action"] == "RestartService" && command["repair"] == true {
+            request: match string(&command["action"]) {
                 // La requête est reconstruite par restart_request avant confirmation.
-                json!({"action":"RestartService","target":command["target"],"repair":true,
+                "RestartService" if command["repair"] == true => {
+                    json!({"action":"RestartService","target":command["target"],"repair":true,
                     "uuid":command["uuid"],"revision":command["revision"],"verified":command["verified"]})
-            } else {
-                json!({"action":command["action"],"target":command["target"],"follow":command["follow"]==true})
+                }
+                // L’inventaire montré dans la question. Un écart arrête le vidage.
+                "PurgeCache" => {
+                    let seen = &command["seen"];
+                    json!({"action":"PurgeCache","target":command["target"],
+                        "seen":{"path":seen["path"],"count":seen["count"],"bytes":seen["bytes"]}})
+                }
+                _ => {
+                    json!({"action":command["action"],"target":command["target"],"follow":command["follow"]==true})
+                }
             },
             token: URL_SAFE_NO_PAD.encode(bytes),
             created: Instant::now(),
@@ -113,17 +122,17 @@ fn phase(action: &str) -> &'static str {
         }
         "Laps" | "CopyLaps" | "ResetLaps" | "FindOU" | "Move" | "FindName" | "Rename" | "Names"
         | "DirectoryCard" | "DirectoryAccount" => "directory",
-        "Network" | "Ping" => "ping",
+        "Network" | "Ping" | "PingBatch" => "ping",
         "Restart" => "restart",
         "StartService" | "RestartService" | "Service" | "Services" | "ChangeService"
         | "SeriesStates" | "SeriesRestart" => "service",
         "PlanRestart" | "CancelRestart" | "LastStart" => "restart",
         "Diagnostic" | "PrintJobs" | "DropPrintJob" | "Sessions" | "SessionMessage"
         | "CloseSession" | "SeriesSessions" | "Trust" | "Admins" | "Policies"
-        | "RefreshPolicies" | "Crashes" => "diagnostic",
+        | "RefreshPolicies" | "Crashes" | "QuickCheck" | "Protection" | "Profiles" => "diagnostic",
         "Journaux" | "OpenLogs" => "logs",
         "Share" => "share",
-        "OpenCache" | "Cache" => "cache",
+        "OpenCache" | "Cache" | "PurgeCache" => "cache",
         "Inspect" => "inspector",
         "BuildWapt" | "SignWapt" | "UploadWapt" => "studio",
         "CreateHours" | "ImportList" | "ExportFleet" | "ExportTable" | "SaveList" | "AtelierSave"
@@ -131,6 +140,25 @@ fn phase(action: &str) -> &'static str {
             "files"
         }
         _ => "",
+    }
+}
+const OFF: &str = "Fonction désactivée dans la configuration.";
+/// Cases de Fonctionnalités dont dépend une demande. Une seule coupée la refuse, d’où
+/// qu’elle vienne : bouton, raccourci, console ou menu contextuel.
+fn switches(v: &Value) -> &'static [&'static str] {
+    match (string(&v["action"]), string(&v["op"])) {
+        ("QuickCheck", _) => &["Toolbox", "quickCheck"],
+        ("Protection", _) => &["Toolbox", "protection"],
+        ("Profiles", _) => &["Toolbox", "oldProfiles"],
+        ("RemoteAssist", _) => &["Toolbox", "remoteAssist"],
+        ("RemoteDesktop", _) => &["Toolbox", "remoteDesktop"],
+        ("PingBatch", _) => &["Ping", "pingBatch"],
+        ("PurgeCache", _) => &["Cache", "cachePurge"],
+        ("Api", "wakeInfo") => &["wakeInfo"],
+        ("Admin", "wake") => &["Toolbox", "wake"],
+        ("Admin", "wuaScan") => &["Toolbox", "wuaScan"],
+        ("Admin", "removeHost" | "HostCopy") => &["Toolbox", "removeHost"],
+        _ => &[],
     }
 }
 // Seul un libellé de la liste fermée est journalisé, jamais l'erreur brute.
@@ -195,7 +223,8 @@ impl<'a> Controller<'a> {
             seated: vec![],
             pending: None,
             started: false,
-            disabled: Value::Null,
+            // Avant la lecture des préférences, une fonction livrée éteinte le reste.
+            disabled: prefs::switched_off(&Value::Null),
             prete: false,
             read_only: false,
             perime: false,
@@ -253,7 +282,7 @@ impl<'a> Controller<'a> {
         ] {
             result[key] = p[key].take();
         }
-        self.disabled = result["style"]["disabled"].clone();
+        self.disabled = prefs::switched_off(&result["style"]);
         self.read_only = result["style"]["readOnly"] == true;
         self.mark(&mut result["style"]);
         // Les restrictions du fichier refusé ne s’appliquent pas. Le dire dès l’ouverture.
@@ -369,7 +398,14 @@ impl<'a> Controller<'a> {
             return Err("Nom de module invalide.".into());
         }
         if (action == "Notes" || action == "Api" && v["op"] == "notes") && self.off("Traiter") {
-            return Err("Fonction désactivée dans la configuration.".into());
+            return Err(OFF.into());
+        }
+        // Chronologie et plantages lisent les mêmes événements : l’une des deux suffit.
+        if action == "Crashes" && self.off("history") && (self.off("Toolbox") || self.off("crashes")) {
+            return Err(OFF.into());
+        }
+        if switches(v).iter().any(|id| self.off(id)) {
+            return Err(OFF.into());
         }
         if matches!(action.as_str(), "Api" | "Admin") {
             if v["op"] == "TestServer" && self.off("serverTest") {
@@ -615,11 +651,28 @@ impl<'a> Controller<'a> {
             self.pending = Some(p);
             return Ok(Some(result));
         }
+        if action == "Admin" && crate::gestures::Gesture::read(string(&v["op"])).is_some() {
+            let order = self.session.geste(v)?;
+            let mut p = Pending::new(v)?;
+            // La fiche vient du relevé natif. Rien d’autre ne passe de la page à l’envoi.
+            p.request = json!({"action":"Admin","op":v["op"],"uuid":order["uuid"],
+                "revision":self.session.revision});
+            let mut result = json!({"operation":"Admin","op":v["op"],"token":p.token,
+                "question":order["question"],"label":order["label"]});
+            if let Some(name) = order["challenge"].as_str() {
+                p.challenge = Some(name.to_owned());
+                result["challenge"] = json!(name);
+            }
+            effects::gesture(string(&v["op"]))?.join(&mut result, p.left(None));
+            self.pending = Some(p);
+            return Ok(Some(result));
+        }
         if !matches!(
             action.as_str(),
             "Move" | "Rename" | "Restart" | "StartService" | "RestartService"
                 | "ChangeService" | "DropPrintJob" | "SessionMessage" | "CloseSession"
                 | "PlanRestart" | "CancelRestart" | "RefreshPolicies" | "SeriesRestart"
+                | "PurgeCache"
         ) {
             return Ok(None);
         }
@@ -648,6 +701,7 @@ impl<'a> Controller<'a> {
             "Restart"=>format!("Forcer le redémarrage de {name} ? Le travail non enregistré risque d’être perdu. {}",self.seats(&name)),
             "StartService"=>format!("Démarrer le service WAPT sur {name} ?"),
             "RestartService"=>format!("Redémarrer le service WAPT sur {name} ? Une installation en cours risque d’être interrompue."),
+            "PurgeCache"=>ops::purge_question(&name,&v["seen"])?,
             _=>return Err("Opération inconnue.".into())
         };
         let p = Pending::new(v)?;
@@ -732,6 +786,9 @@ impl<'a> Controller<'a> {
                 Err((why, message)) => {
                     if matches!(action.as_str(), "Move" | "Rename") {
                         self.directory.clear_plans()
+                    }
+                    if action == "Admin" {
+                        self.session.oublier_geste()
                     }
                     return json!({"action":action,"ok":false,"error":message,"decision":why,
                         "effect":effects::Effect::None.key()})
@@ -899,7 +956,7 @@ impl<'a> Controller<'a> {
                 Err("Fonction désactivée dans la configuration.".into())
             }
             "KeptFleet" => self.session.veille(),
-            "LiveHardware" => {
+            "LiveHardware" | "RemoteAssist" | "RemoteDesktop" => {
                 self.session.identity()?;
                 let request = ops::hardware_request(v, &self.session.hosts, self.session.revision)?;
                 self.directory.support(&request, false, stop, progress)
@@ -1038,7 +1095,7 @@ impl<'a> Controller<'a> {
                 // Réglages et Configuration portable changent les mêmes
                 // interrupteurs que SaveStyle. Rust et la page suivent ensemble.
                 if result["prefs"]["style"].is_object() {
-                    self.disabled = result["prefs"]["style"]["disabled"].clone();
+                    self.disabled = prefs::switched_off(&result["prefs"]["style"]);
                     self.mark(&mut result["prefs"]["style"]);
                 }
                 // Le référentiel reste natif. Seuls les champs de site modifiés
@@ -1147,7 +1204,7 @@ impl<'a> Controller<'a> {
             }
             "SaveStyle" => {
                 let mut saved = prefs::save_style(v)?;
-                self.disabled = saved["style"]["disabled"].clone();
+                self.disabled = prefs::switched_off(&saved["style"]);
                 self.mark(&mut saved["style"]);
                 Ok(saved)
             }
@@ -1206,12 +1263,14 @@ impl<'a> Controller<'a> {
             #[cfg(windows)]
             "Paste" | "Copy" | "AtelierCopy" | "ImportList" | "ExportFleet" | "SaveList"
             | "AtelierSave" => crate::desktop::run(v, &self.fleet),
+            "PingBatch" => self.directory.support(v, false, stop, progress),
             "Network" | "Ping" | "Fleet" | "Share" | "Service" | "StartService"
             | "RestartService" | "Restart" | "Diagnostic" | "Cache" | "OpenCache" | "Journaux"
             | "OpenLogs" | "Services" | "ChangeService" | "PrintJobs" | "DropPrintJob"
             | "Sessions" | "SessionMessage" | "CloseSession" | "PlanRestart" | "CancelRestart"
             | "Trust" | "Admins" | "Policies" | "RefreshPolicies" | "Crashes" | "LastStart"
-            | "SeriesStates" | "SeriesRestart" | "SeriesSessions" => {
+            | "SeriesStates" | "SeriesRestart" | "SeriesSessions" | "QuickCheck"
+            | "Protection" | "Profiles" | "PurgeCache" => {
                 let local = if action == "Fleet" {
                     self.fleet.clear();
                     ops::only_local(string(&v["text"]))
@@ -2220,5 +2279,134 @@ mod tests {
             vue("Annuaire", json!({"op":"ldapSearch","ldap":"(objectClass=user)","kind":"user"})),
         );
         assert_eq!(ldap["error"], "Fonction désactivée dans la configuration.");
+    }
+
+    /// Chaque case de la Boîte à outils coupe sa demande, d’où qu’elle vienne. Deux fonctions sont livrées éteintes.
+    #[cfg(not(windows))]
+    #[test]
+    fn les_cases_de_la_boite_a_outils_coupent_leurs_demandes() {
+        let api = |op: &str| json!({"action":"Api","op":op,"arg":"x"});
+        let admin = |op: &str| json!({"action":"Admin","op":op,"uuid":"x"});
+        let act = |name: &str| json!({"action":name,"target":"PC-1"});
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        host.started = true;
+        let mut ask = |off: Value, v: &Value| {
+            host.disabled = off;
+            demande(&mut host, v.clone())["error"] == OFF
+        };
+        for (request, page, key) in [
+            (act("QuickCheck"), "Toolbox", "quickCheck"),
+            (act("Protection"), "Toolbox", "protection"),
+            (act("Profiles"), "Toolbox", "oldProfiles"),
+            (act("RemoteAssist"), "Toolbox", "remoteAssist"),
+            (act("RemoteDesktop"), "Toolbox", "remoteDesktop"),
+            (act("PingBatch"), "Ping", "pingBatch"),
+            (act("PurgeCache"), "Cache", "cachePurge"),
+            (api("wakeInfo"), "wakeInfo", "wakeInfo"),
+            (admin("wake"), "Toolbox", "wake"),
+            (admin("wuaScan"), "Toolbox", "wuaScan"),
+            (admin("removeHost"), "Toolbox", "removeHost"),
+            (admin("HostCopy"), "Toolbox", "removeHost"),
+        ] {
+            assert!(ask(json!([page]), &request) && ask(json!([key]), &request), "{request}");
+            assert!(!ask(json!([]), &request), "{request}");
+            let resting = ask(prefs::switched_off(&json!({})), &request);
+            assert_eq!(resting, prefs::OPTIONAL.contains(&key), "{request}");
+        }
+        // Les événements du poste servent à la chronologie et aux plantages : l’une des deux suffit.
+        for (off, refused) in [
+            (json!([]), false),
+            (json!(["crashes"]), false),
+            (json!(["Toolbox"]), false),
+            (json!(["history"]), false),
+            (json!(["history", "crashes"]), true),
+            (json!(["history", "Toolbox"]), true),
+        ] {
+            assert_eq!(ask(off.clone(), &act("Crashes")), refused, "{off}");
+        }
+        // La page tient la même liste de fonctions livrées éteintes.
+        let page = include_str!("../interface/features.js");
+        let list = page.split("/*facultatif*/").nth(1).expect("liste de la page");
+        let list = list.trim_end_matches(';');
+        assert_eq!(serde_json::from_str::<Vec<String>>(list).unwrap(), prefs::OPTIONAL);
+    }
+
+    /// D’une demande à sa relecture, avec un serveur fictif : question, refus d’un mauvais nom, annulation, un seul envoi.
+    #[cfg(not(windows))]
+    #[test]
+    fn un_retrait_passe_par_la_copie_le_nom_recopie_et_un_seul_envoi() {
+        use crate::http::essai::{client, Reponse};
+        const SERVEUR: &str = "https://alpha.exemple.invalid";
+        const A: &str = "4C4C4544-0042-3010-8051-B4C04F4A3132";
+        let Some(dossier) = crate::master::dossier_portable(
+            "controller::tests::un_retrait_passe_par_la_copie_le_nom_recopie_et_un_seul_envoi",
+            r#"{"format":"WAPTEXT-Master-2"}"#,
+        ) else {
+            return;
+        };
+        crate::profile::save(SERVEUR, "").unwrap();
+        let retraits = std::sync::Arc::new(std::sync::Mutex::new(0));
+        let compte = retraits.clone();
+        let serveur = client(move |chemin, _| {
+            let mut n = compte.lock().unwrap();
+            if chemin == "/api/v3/hosts_delete" {
+                *n += 1;
+            }
+            Reponse::ok(match chemin.starts_with("/api/v1/hosts?") && *n == 0 {
+                true => json!([{"uuid":A,"computer_name":"PC-A","computer_fqdn":"pc-a.wxdemo.local",
+                    "reachable":"","last_seen_on":"2020-01-02T08:00:00"}]),
+                false => json!([]),
+            })
+        });
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        host.started = true;
+        host.disabled = json!([]);
+        host.session = crate::admin::Session::opened(SERVEUR, "pilote").relier(serveur);
+        let parc = demande(&mut host, json!({"action":"Api","op":"hosts"}));
+        assert_eq!(parc["ok"], true, "{parc}");
+        let v = |op: &str| json!({"action":"Admin","op":op,"uuid":A,"revision":parc["data"]["revision"]});
+        let ask = |host: &mut Controller, v: Value| demande(host, v);
+        let sent = || *retraits.lock().unwrap();
+        // Sans copie, aucune question ne s’affiche.
+        assert!(string(&ask(&mut host, v("removeHost"))["error"]).contains("copie de cette fiche"));
+        crate::directory::banc::fichiers::choisir(Some(dossier.join("fiche.json")));
+        let copy = ask(&mut host, v("HostCopy"));
+        assert_eq!(copy["ok"], true, "{copy}");
+        let decide = |host: &mut Controller, approved: bool, typed: &str| {
+            let q = demande(host, v("removeHost"));
+            assert_eq!((&q["action"], &q["data"]["challenge"]), (&json!("Confirmation"), &json!("PC-A")), "{q}");
+            assert!(string(&q["data"]["question"]).contains(A) && q["data"]["effects"].as_array().unwrap().len() > 1, "{q}");
+            demande(host, json!({"action":"Decision","token":q["data"]["token"],"approved":approved,"challenge":typed}))
+        };
+        for (approved, typed) in [(false, "PC-A"), (true, "PC-B"), (true, "")] {
+            let r = decide(&mut host, approved, typed);
+            assert_eq!((&r["ok"], &r["effect"], sent()), (&json!(false), &json!("none"), 0), "{typed} {r}");
+        }
+        let r = decide(&mut host, true, "PC-A");
+        assert_eq!((&r["data"]["verified"], sent()), (&json!(true), 1), "{r}");
+        // La copie ne sert qu’une fois : un second retrait n’atteint pas le serveur.
+        assert_eq!(ask(&mut host, v("removeHost"))["ok"], false);
+        assert_eq!(sent(), 1);
+    }
+
+    /// Le vidage du cache nomme l’inventaire affiché. Rien de plus ne part de la page.
+    #[cfg(not(windows))]
+    #[test]
+    fn le_vidage_du_cache_garde_seulement_l_inventaire_confirme() {
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        host.started = true;
+        host.disabled = json!([]);
+        let seen = json!({"path":r"\\PC-1\c$\WXDEMOAPP\wapt\private\cache","count":2,"bytes":2097152});
+        let ask = |seen: Value| json!({"action":"PurgeCache","target":"PC-1","seen":seen,"autre":"*"});
+        let q = demande(&mut host, ask(seen.clone()));
+        assert!(string(&q["data"]["question"]).contains("2 paquets, 2,0 Mio"), "{q}");
+        let kept = &host.pending.as_ref().unwrap().request;
+        assert_eq!(kept, &json!({"action":"PurgeCache","target":"PC-1","seen":seen}));
+        let r = demande(&mut host, json!({"action":"Decision","token":q["data"]["token"],"approved":false}));
+        assert_eq!((&r["ok"], &r["effect"]), (&json!(false), &json!("none")));
+        for bad in [json!(null), json!({"path":r"\\PC-2\c$\WXDEMOAPP\wapt\cache","count":2,"bytes":5})] {
+            let r = demande(&mut host, ask(bad));
+            assert!(string(&r["error"]).contains("Rien n’a été supprimé"), "{r}");
+        }
     }
 }

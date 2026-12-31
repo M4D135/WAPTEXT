@@ -59,6 +59,7 @@ fn hosts() -> Vec<(Value, bool)> {
     }
     all
 }
+const GESTURES: [&str; 3] = ["wake", "wuaScan", "removeHost"];
 const DEPLOY: [&str; 6] = [
     "install",
     "remove",
@@ -97,6 +98,7 @@ fn every() -> Vec<(String, Notice)> {
             .map(|(p, step)| (string(&p["op"]).into(), deployment(p, *step).unwrap())),
     );
     all.push(("PermissionsApply".into(), rights()));
+    all.extend(GESTURES.map(|op| (op.into(), gesture(op).unwrap())));
     for count in [1, 3, 2844] {
         for (missing, config) in [(0, None), (0, Some("Socle 11")), (1, Some("Socle 11")), (count, Some("Socle 11"))] {
             all.push(("ImagingConfirm".into(), imaging(count, missing, config)));
@@ -144,6 +146,7 @@ fn une_ecriture_sans_texte_interdit_la_confirmation() {
         assert!(account(&request).is_err(), "{request}");
     }
     assert!(host(&json!({"action":"Shutdown"}), false).is_err());
+    assert!(gesture("trigger_upgrade").is_err() && gesture("").is_err());
     for plan in [
         json!({"op":"run","package":"","count":1}),
         json!({"op":"audit","package":"","count":0}),
@@ -268,7 +271,7 @@ fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 #[test]
 fn chaque_envoi_est_compte_juste_avant_de_partir() {
-    const PRIMITIVES: [(&str, usize); 14] = [
+    const PRIMITIVES: [(&str, usize); 16] = [
         ("ldap_add_sW(", 1),
         ("ldap_modify_sW(", 3),
         ("ldap_delete_sW(", 3),
@@ -283,6 +286,8 @@ fn chaque_envoi_est_compte_juste_avant_de_partir() {
         ("run(&self.args(config, target, true))", 1),
         ("api(ENDPOINT, Some(", 1),
         ("api(SAVE, Some(", 1),
+        ("let erased = fs::remove_file(", 1),
+        ("client.raw(order.gesture.path(), Some(", 1),
     ];
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut files = vec![];
@@ -404,7 +409,7 @@ fn seules_les_ecritures_sont_suivies() {
     for action in HOST {
         assert!(writes(&json!({"action":action})), "{action}");
     }
-    for op in ["DeployConfirm", "PermissionsApply", "ImagingConfirm"] {
+    for op in SERVER {
         assert!(writes(&json!({"action":"Admin","op":op})), "{op}");
         assert!(!writes(&json!({"action":"Api","op":op})), "{op}");
     }
@@ -412,6 +417,9 @@ fn seules_les_ecritures_sont_suivies() {
         studio("Annuaire", "detail"),
         studio("Annuaire", "prepareAccountDisable"),
         json!({"action":"Admin","op":"Deploy"}),
+        json!({"action":"Admin","op":"HostCopy"}),
+        json!({"action":"Api","op":"wakeInfo"}),
+        json!({"action":"Cache"}),
         json!({"action":"Api","op":"hosts"}),
         json!({"action":"SaveStyle"}),
         json!({"action":"Ping"}),

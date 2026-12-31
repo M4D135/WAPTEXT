@@ -29,8 +29,11 @@
   SessionMessage:'Envoi du message',CloseSession:'Fermeture de la session*',
   PlanRestart:'Annonce du redémarrage*',CancelRestart:'Annulation du redémarrage*',
   RefreshPolicies:'Actualisation des stratégies*',SeriesRestart:'Relance en série*',
-  DeployConfirm:'Envoi',PermissionsApply:'Modification des droits*',ImagingConfirm:'Demande WADS*'
+  DeployConfirm:'Envoi',PermissionsApply:'Modification des droits*',ImagingConfirm:'Demande WADS*',
+  PurgeCache:'Vidage du cache',wake:'Réveil du poste',wuaScan:'Recherche Windows Update*',removeHost:'Retrait de la fiche'
  };
+ // Gestes sur une seule fiche : le serveur les reçoit, Rust les fait confirmer lui-même.
+ const gestures=['wake','wuaScan','removeHost'];
  // Les autres demandes n’ont pas d’état. « Non terminé » reste vrai dans tous
  // les cas, même si une partie du travail a été faite.
  const reads={
@@ -48,7 +51,9 @@
   CampaignPreview:'Simulation de la campagne non terminée',PermissionsList:'Lecture des droits non terminée',
   PermissionsPreview:'Contrôle avant modification non terminé',ImagingList:'Lecture de WADS non terminée',ImagingPrepare:'Contrôle avant envoi non terminé',
   KeptFleet:'Lecture du relevé gardé non terminée',LocalState:'Lecture des données gardées non terminée',
-  CheckPersonal:'Contrôle du certificat non terminé',DiscoverTLS:'Recherche du serveur non terminée',LogsRead:'Lecture du journal non terminée'
+  CheckPersonal:'Contrôle du certificat non terminé',DiscoverTLS:'Recherche du serveur non terminée',LogsRead:'Lecture du journal non terminée',
+  QuickCheck:'Contrôle rapide non terminé',Protection:'Lecture de la protection non terminée',Profiles:'Lecture des profils non terminée',
+  PingBatch:'Test de connexion non terminé'
  };
  const api={
   hosts:'Relevé du parc non terminé',kept:'Ouverture du relevé gardé non terminée',connect:'Connexion à WAPT non terminée',probe:'Recherche du serveur non terminée',
@@ -56,20 +61,22 @@
   inventory:'Lecture de l’inventaire non terminée',tracking:'Lecture du suivi non terminée',tasks:'Lecture de la file non terminée',
   reports:'Lecture des rapports non terminée',report:'Lecture du rapport non terminée',equipment:'Lecture du matériel non terminée',
   agentUsers:'Lecture des utilisateurs non terminée',server:'Lecture du serveur non terminée',
-  software:'Lecture des logiciels non terminée',updates:'Lecture des mises à jour non terminée',notes:'Lecture des notes non terminée'
+  software:'Lecture des logiciels non terminée',updates:'Lecture des mises à jour non terminée',notes:'Lecture des notes non terminée',
+  wakeInfo:'Lecture des adresses de réveil non terminée'
  };
  const saves={
   SaveAccount:'Enregistrement du profil non terminé',SaveViews:'Enregistrement des vues non terminé',SavePins:'Enregistrement des widgets non terminé',
   ConsoleHistory:'Historique de la console non enregistré',
   SaveSupervision:'Enregistrement du tableau non terminé',SetupTLS:'Enregistrement de la connexion non terminé',
   ExportPresentation:'Export de la présentation non terminé',ExportFleet:'Export du bilan non terminé',ExportTable:'Export du tableau non terminé',LocalKeep:'Réglage de la conservation non terminé',CreateHours:'Création du paquet non terminée',
-  Notes:'Enregistrement de la note non terminé'
+  Notes:'Enregistrement de la note non terminé',HostCopy:'Copie de la fiche non terminée'
  };
  // Actes locaux ou outils externes. Ni lecture ni écriture suivie.
  const others={
   UseAccount:'Changement de compte non terminé',SessionAccount:'Ouverture de la session non terminée',DeleteAccount:'Suppression du profil non terminée',
   ApplyMenu:'Remplacement du menu non terminé',RestoreMenu:'Restauration du menu non terminée',
   Share:'Ouverture du partage non terminée',OpenCache:'Ouverture du dossier non terminée',OpenLogs:'Ouverture du dossier non terminée',
+  RemoteAssist:'Ouverture de l’assistance non terminée',RemoteDesktop:'Ouverture du Bureau à distance non terminée',
   LocalErase:'Effacement des données gardées non terminé',Copy:'Copie non terminée',CopyLaps:'Copie non terminée',Waves:'Préparation des vagues non terminée'
  };
  const own=(table,key)=>Object.hasOwn(table,key)?table[key]:'';
@@ -78,7 +85,7 @@
   const op=clean(action==='Studio'?params.form?.op:params.op);
   if(action==='Api')return {action,kind:'Lecture',failure:own(api,op)};
   const key=directory||action==='Admin'?op:action==='Studio'?'':action;
-  if(own(writes,key))return {action,key,name:writes[key],kind:'Écriture',asks:action!=='Admin'};
+  if(own(writes,key))return {action,key,name:writes[key],kind:'Écriture',asks:action!=='Admin'||gestures.includes(key)};
   if(own(reads,key))return {action,kind:'Lecture',failure:reads[key]};
   if(own(saves,key))return {action,kind:'Enregistrement',failure:saves[key]};
   if(directory&&/^(?:prepare|adPrepare|adPlan|adRetire(?!Export))/.test(op))return {action,kind:'Lecture',failure:'Contrôle avant modification non terminé'};
@@ -289,7 +296,7 @@
   ['#startPing',HOST],
   ['#useIP','Aucune adresse IP connue pour ce poste.'],
   ['#follow',REMOTE],
-  ['#copyPing','Lancez d’abord une mesure.'],
+  ['#copyPing,#pgExport','Lancez d’abord une mesure.'],
   ['#copyInventory,#ivProperties','Lisez d’abord l’inventaire du poste.'],
   ['#copyLaps','Consultez d’abord LAPS. La copie reste possible pendant une minute.'],
   ['#move','Vérifiez d’abord la destination.'],
@@ -321,6 +328,7 @@
   ['#machineOnline',()=>lot()||'Tous les postes cochés sont déjà joignables.'],
   ['#machineUndo','Aucune modification à annuler.'],
   ['#machineCompare',b=>b.title],
+  ['#machinePing',()=>lot()||(Number($('machineSelected').dataset.count)>100?'Cent postes au plus.':AWAY)],
   ['#machineAddTerm','Saisissez d’abord une valeur, sans guillemets.'],
   ['#machineTable tbody input','Cette fiche n’a pas de nom.'],
   ['#machineGroupSave',PARC],

@@ -25,7 +25,7 @@ pub(super) fn ms(at: Option<SystemTime>) -> Option<u64> {
     at?.duration_since(SystemTime::UNIX_EPOCH).ok().and_then(|d| u64::try_from(d.as_millis()).ok())
 }
 /// Un nom rendu par le poste reste un simple nom : ni séparateur, ni chemin, ni flux caché.
-fn package(name: &str) -> bool {
+pub(super) fn package(name: &str) -> bool {
     name.len() > 5 && name.to_ascii_lowercase().ends_with(".wapt") && !name.contains(['/', '\\', ':']) && !name.chars().any(char::is_control)
 }
 fn inspect(path: &Path, name: &str) -> io::Result<Option<Package>> {
@@ -50,6 +50,28 @@ fn list(dir: &Path, stop: Stop<'_>) -> Res<Vec<Package>> {
 fn sum(list: &[Package]) -> Value {
     json!({"count":list.len(),"bytes":list.iter().map(|p| p.size).sum::<u64>(),"oldest":ms(list.iter().filter_map(|p| p.at).min())})
 }
+fn volume(bytes: u64) -> String {
+    let mib = bytes as f64 / 1048576.;
+    let (n, unit) = if mib < 1024. { (mib, "Mio") } else { (mib / 1024., "Gio") };
+    format!("{n:.1} {unit}").replace('.', ",")
+}
+fn packages(n: u64) -> String {
+    format!("{n} paquet{}", if n > 1 { "s" } else { "" })
+}
+/// Question de confirmation, d’après l’inventaire affiché. Le dossier doit être celui de ce poste.
+pub(crate) fn question(name: &str, seen: &Value) -> Res<String> {
+    const UNREAD: &str = "Lisez le cache de ce poste avant de le vider. Rien n’a été supprimé.";
+    let path = seen["path"].as_str().filter(|p| p.len() <= 1024 && !p.chars().any(char::is_control)).ok_or(UNREAD)?;
+    let root = format!(r"\\{name}\c$\");
+    if !path.get(..root.len()).is_some_and(|p| p.eq_ignore_ascii_case(&root)) {
+        return Err(UNREAD.into());
+    }
+    match (seen["count"].as_u64(), seen["bytes"].as_u64()) {
+        (Some(0), Some(_)) => Err("Ce cache est déjà vide. Rien n’a été supprimé.".into()),
+        (Some(count), Some(bytes)) => Ok(format!("Vider le cache WAPT de {name} ? {}, {} dans {path}.", packages(count), volume(bytes))),
+        _ => Err(UNREAD.into()),
+    }
+}
 /// `seen` : chemin, nombre et volume affichés dans l’aperçu. Un écart, et rien n’est supprimé.
 pub(super) fn purge(dir: &Path, seen: &Value, stop: Stop<'_>) -> Res<Value> {
     let before = list(dir, stop)?;
@@ -68,7 +90,16 @@ pub(super) fn purge(dir: &Path, seen: &Value, stop: Stop<'_>) -> Res<Value> {
         }
         let path = dir.join(&p.name);
         let result = match inspect(&path, &p.name) {
-            Ok(Some(now)) if &now == p => fs::remove_file(&path).map_err(|_| "suppression refusée, fichier peut-être utilisé par l’agent"),
+            Ok(Some(now)) if &now == p => {
+                crate::effects::sending();
+                let erased = fs::remove_file(&path);
+                if erased.is_ok() {
+                    crate::effects::confirmed();
+                } else {
+                    crate::effects::refused();
+                }
+                erased.map_err(|_| "suppression refusée, fichier peut-être utilisé par l’agent")
+            }
             // Téléchargement en cours ou fichier remplacé depuis la lecture.
             _ => Err("fichier modifié pendant le vidage"),
         };
@@ -79,12 +110,15 @@ pub(super) fn purge(dir: &Path, seen: &Value, stop: Stop<'_>) -> Res<Value> {
         removed += 1;
         freed += p.size;
     }
-    let mib = |n: u64| format!("{:.1}", n as f64 / 1048576.).replace('.', ",");
-    let mut message = format!("{removed} paquet(s) supprimé(s) sur {}, {} Mio libérés.", before.len(), mib(freed));
+    let mut message = format!("{} sur {} supprimé{}, {} libérés.", packages(removed), before.len(), if removed > 1 { "s" } else { "" }, volume(freed));
     if let Some(p) = &problem {
+        if removed == 0 {
+            return Err(format!("{p} Rien n’a été supprimé."));
+        }
         message = format!("{p} {message}");
     }
-    let mut out = json!({"removed":removed,"freed":freed,"complete":problem.is_none(),"message":message});
+    // Un vidage arrêté en route a déjà supprimé des paquets : il n’est ni réussi ni sans effet.
+    let mut out = json!({"removed":removed,"freed":freed,"complete":problem.is_none(),"message":message,"Confirmed":true,"Partial":problem.is_some()});
     // Le volume final est relu, jamais déduit.
     match list(dir, &|| false) {
         Ok(left) => out["left"] = sum(&left),
@@ -132,7 +166,7 @@ mod tests {
         assert!(d.seen()["oldest"].as_u64().unwrap() > 1_600_000_000_000);
         let out = purge(&d.0, &d.seen(), &|| false).unwrap();
         assert_eq!((out["removed"].clone(), out["freed"].clone(), out["complete"].clone(), out["left"]["count"].clone()), (json!(2), json!(2097152), json!(true), json!(0)));
-        assert_eq!(out["message"], "2 paquet(s) supprimé(s) sur 2, 2,0 Mio libérés.");
+        assert_eq!(out["message"], "2 paquets sur 2 supprimés, 2,0 Mio libérés.");
         assert_eq!(d.names(), [".wapt", "c.wapt.part", "notes.txt", "sous.wapt"]);
         assert!(purge(&d.0, &d.seen(), &|| false).unwrap_err().contains("déjà vide"));
     }
@@ -156,7 +190,48 @@ mod tests {
         // Trois lectures du dossier, puis la première suppression, puis l’arrêt demandé.
         let out = purge(&d.0, &seen, &|| { asked.set(asked.get() + 1); asked.get() > 5 }).unwrap();
         assert_eq!((out["removed"].clone(), out["complete"].clone(), out["left"]["count"].clone()), (json!(1), json!(false), json!(2)));
-        assert!(out["message"].as_str().unwrap().starts_with("Vidage interrompu. 1 paquet(s)"));
+        assert!(out["message"].as_str().unwrap().starts_with("Vidage interrompu. 1 paquet sur 3 supprimé, "));
+        assert_eq!(out["Partial"], true);
+    }
+    /// Un premier fichier refusé n’a rien changé. Un refus plus loin garde la partie faite et s’arrête là.
+    #[cfg(unix)]
+    #[test]
+    fn un_fichier_refuse_arrete_le_vidage() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = Dossier::new("refus", &[("a.wapt", 10), ("b.wapt", 10)]);
+        let seen = d.seen();
+        let lock = |mode| fs::set_permissions(&d.0, fs::Permissions::from_mode(mode)).unwrap();
+        lock(0o555);
+        let e = purge(&d.0, &seen, &|| false).unwrap_err();
+        lock(0o755);
+        assert!(e.starts_with("Arrêt sur a.wapt : suppression refusée") && e.ends_with("Rien n’a été supprimé."), "{e}");
+        assert_eq!(d.seen()["count"], 2);
+        // Refus au deuxième : le dossier se ferme entre les deux suppressions.
+        let asked = std::cell::Cell::new(0);
+        let out = purge(&d.0, &seen, &|| {
+            asked.set(asked.get() + 1);
+            if asked.get() == 5 {
+                lock(0o555);
+            }
+            false
+        });
+        lock(0o755);
+        let out = out.unwrap();
+        assert_eq!((out["removed"].clone(), out["Partial"].clone(), out["left"]["count"].clone()), (json!(1), json!(true), json!(1)));
+        assert!(out["message"].as_str().unwrap().starts_with("Arrêt sur b.wapt"), "{out}");
+    }
+    #[test]
+    fn la_question_decrit_l_inventaire_de_ce_poste() {
+        let seen = |path: &str| json!({"path":path,"count":12,"bytes":3_650_722_201u64});
+        let good = seen(r"\\PC-01\C$\Program Files\wapt\cache");
+        assert_eq!(question("PC-01", &good).unwrap(), r"Vider le cache WAPT de PC-01 ? 12 paquets, 3,4 Gio dans \\PC-01\C$\Program Files\wapt\cache.");
+        assert!(question("PC-02", &good).is_err());
+        let with = |k: &str, v: Value| { let mut s = good.clone(); s[k] = v; s };
+        for bad in [with("count", json!(null)), with("bytes", json!("5")), with("path", json!(r"C:\wapt\cache")), with("path", json!("\\\\PC-01\\c$\\x\ny")), json!(null)] {
+            assert!(question("PC-01", &bad).unwrap_err().contains("Lisez le cache"), "{bad}");
+        }
+        assert!(question("PC-01", &with("count", json!(0))).unwrap_err().contains("déjà vide"));
+        assert!(question("PC-01", &with("count", json!(1))).unwrap().contains(" ? 1 paquet, "));
     }
     #[cfg(unix)]
     #[test]

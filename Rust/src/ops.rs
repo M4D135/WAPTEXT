@@ -7,6 +7,7 @@ use time::{Date, OffsetDateTime, UtcOffset};
 
 mod assist;
 mod cache;
+pub(crate) use cache::question as purge_question;
 mod checkup;
 mod crashes;
 mod diagnostic;

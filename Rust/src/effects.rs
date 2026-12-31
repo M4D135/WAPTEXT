@@ -33,7 +33,7 @@ pub(crate) const ACCOUNT: [&str; 19] = [
     "passwordReset",
 ];
 /// Commandes envoyées à un poste, avec la même confirmation.
-pub(crate) const HOST: [&str; 13] = [
+pub(crate) const HOST: [&str; 14] = [
     "Move",
     "Rename",
     "Restart",
@@ -47,9 +47,18 @@ pub(crate) const HOST: [&str; 13] = [
     "CancelRestart",
     "RefreshPolicies",
     "SeriesRestart",
+    "PurgeCache",
 ];
-/// Écritures du serveur WAPT, confirmées dans leur propre fenêtre.
-pub(crate) const SERVER: [&str; 3] = ["DeployConfirm", "PermissionsApply", "ImagingConfirm"];
+/// Écritures du serveur WAPT. Les trois premières ont leur propre fenêtre, les gestes
+/// sur une seule fiche passent par la confirmation native.
+pub(crate) const SERVER: [&str; 6] = [
+    "DeployConfirm",
+    "PermissionsApply",
+    "ImagingConfirm",
+    "wake",
+    "wuaScan",
+    "removeHost",
+];
 
 #[derive(Debug, PartialEq)]
 pub(crate) struct Notice {
@@ -509,10 +518,61 @@ pub(crate) fn host(request: &Value, movement: bool) -> Result<Notice> {
                 START_MODE,
             ],
         ),
+        "PurgeCache" => notice(
+            [
+                "Les paquets .wapt du dossier affiché sont supprimés, un par un.",
+                "L’agent peut les télécharger de nouveau en cas de besoin.",
+                "Le vidage s’arrête au premier échec.",
+            ],
+            [
+                "Les logiciels installés ne sont pas retirés.",
+                "Les autres fichiers et les liens du dossier ne sont pas touchés.",
+                NO_RESTART,
+            ],
+        ),
         _ => return Err(UNKNOWN.into()),
     })
 }
 const START_MODE: &str = "Le mode de démarrage du service n’est pas modifié.";
+const ONCE: &str = "Aucune demande n’est renvoyée toute seule.";
+
+/// Les deux listes d’un geste demandé au serveur WAPT pour une seule fiche.
+pub(crate) fn gesture(op: &str) -> Result<Notice> {
+    Ok(match op {
+        "wake" => notice(
+            [
+                "Le serveur WAPT envoie un signal de réveil aux adresses affichées.",
+                "Un poste éteint peut démarrer, selon son BIOS et son réseau.",
+            ],
+            ["Un poste déjà allumé ne redémarre pas.", ONCE],
+        ),
+        "wuaScan" => notice(
+            [
+                "L’agent du poste cherche les correctifs Windows disponibles.",
+                "La recherche peut ralentir le poste quelques minutes.",
+            ],
+            [
+                "WAPTEXT ne demande ni téléchargement ni installation de correctif.",
+                NO_RESTART,
+                ONCE,
+            ],
+        ),
+        "removeHost" => notice(
+            [
+                "La fiche et son inventaire sont effacés du serveur WAPT.",
+                "Le certificat du poste peut être révoqué par le serveur.",
+                "S’il revient, le poste peut devoir s’enregistrer de nouveau.",
+            ],
+            [
+                "L’objet du poste dans l’annuaire n’est pas touché.",
+                "Le paquet propre au poste reste au dépôt.",
+                "Rien n’est désinstallé sur le poste.",
+                FINAL,
+            ],
+        ),
+        _ => return Err(UNKNOWN.into()),
+    })
+}
 
 fn amount(n: u64) -> String {
     match n {
@@ -553,7 +613,7 @@ pub(crate) fn deployment(plan: &Value, campaign: bool) -> Result<Notice> {
             },
         ],
         [
-            "Aucune demande n’est renvoyée toute seule.",
+            ONCE,
             "Les autres postes ne reçoivent rien.",
             if count > 1 {
                 "Arrêter l’envoi ne retire pas les demandes déjà parties."
@@ -610,7 +670,7 @@ pub(crate) fn imaging(count: usize, missing: usize, config: Option<&str>) -> Not
         [
             NO_RESTART,
             "Les autres réglages des fiches existantes sont conservés.",
-            "Aucune demande n’est renvoyée toute seule.",
+            ONCE,
         ],
     )
 }

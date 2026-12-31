@@ -774,7 +774,7 @@ impl Directory {
             // Les lectures SMB ne nécessitent ni ouverture Explorer ni connexion
             // persistante. Le contexte isolé expire à la fin de la lecture.
             #[cfg(windows)]
-            if matches!(action, "Cache" | "Journaux") || crate::ops::impersonated(action) {
+            if matches!(action, "Cache" | "Journaux" | "PurgeCache") || crate::ops::impersonated(action) {
                 // Ce fil porte le compte choisi, pas l’affichage : l’avancement revient par un canal.
                 let (tell, told) = std::sync::mpsc::channel();
                 return std::thread::scope(|scope| {

@@ -845,10 +845,11 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
    <div class="card">
     <div class="between">
      <label class="check"><input type="checkbox" id="useIP"><span id="ipLabel">Utiliser l’adresse WAPT</span></label>
-     <div class="actions"><button id="startPing"><i data-i="play"></i>Démarrer le ping</button><button class="outline" id="copyPing"><i data-i="copy"></i>Copier</button></div>
+     <div class="actions"><button id="startPing"><i data-i="play"></i>Démarrer le ping</button><button class="danger" id="pgHalt" hidden><i data-i="stop"></i>Arrêter le ping</button><button class="outline" id="copyPing"><i data-i="copy"></i>Copier</button><button class="outline" id="pgExport"><i data-i="download"></i>Exporter en CSV</button></div>
     </div>
-    <div class="stats" id="pingStats">Aucune mesure</div>
+    <div id="pgChart" hidden></div>
     <pre id="pingLog" class="terminal" tabindex="0" aria-label="Mesures du ping">En attente du démarrage…</pre>
+    <div id="pgStats"></div>
    </div>
   </section>
   <section class="page" id="Partage" hidden>
@@ -876,7 +877,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
     <div class="inset"><span class="caps">Exécutable du service</span><div class="path mono" id="servicePath">–</div></div>
     <div class="actions"><button class="soft" data-job="StartService" data-pc><i data-i="play"></i>Démarrer le service</button><button class="outline" data-job="RestartService" data-pc><i data-i="rotate"></i>Redémarrer le service</button></div>
    </div>
-   <div class="note warning"><i data-i="alert"></i>Vérifiez qu’aucune installation n’est en cours avant de redémarrer le service.</div>
+   <div class="note warning" id="svcNote"></div>
    <div id="hoursDesk" class="card">
     <div class="between"><div class="title-row"><span class="icon-box"><i data-i="history"></i></span><div><h2>Horaires de l’agent</h2><p>Une tâche sur chaque poste applique les créneaux, même lorsque ce PC est éteint.</p></div></div><span class="tag blue">Stratégie locale · DEV</span></div>
     <div class="between">
@@ -898,7 +899,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
      <div class="actions"><button data-job="Cache" data-pc><i data-i="rotate"></i>Analyser le cache</button><button class="outline" data-job="OpenCache" data-pc><i data-i="folder"></i>Ouvrir le dossier</button></div>
     </div>
     <div class="path mono" id="cachePath"></div>
-    <h3 id="cacheSummary">Jusqu’à 50 paquets récents</h3><pre class="panel-log" id="cacheFiles" tabindex="0">Aucune analyse lancée.</pre>
+    <div class="stack" id="cacheFiles"></div>
    </div>
   </section>
   <section class="page" id="Journaux" hidden>
@@ -906,7 +907,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
     <div class="segment" role="group" aria-label="Source des journaux"><button id="logsWapt" aria-pressed="true">Agent WAPT</button><button id="logsWxq" aria-pressed="false">Rapports WXQ</button></div>
     <div class="actions"><button id="readLogs" data-pc><i data-i="rotate"></i>Lister les fichiers</button><button class="outline" id="openLogs" data-pc><i data-i="folder"></i>Ouvrir le dossier</button></div>
     <div class="path mono" id="logsPath"></div>
-    <h3 id="logsSummary">Fichiers récents</h3><pre class="panel-log" id="logsFiles" tabindex="0">Aucune lecture lancée.</pre>
+    <div class="stack" id="logsFiles"></div>
    </div>
   </section>
   <section class="page" id="Supervision" hidden></section>
@@ -1264,7 +1265,7 @@ for(const [id,[section,label,img]] of Object.entries(pages)){
 
 const bridge=window.chrome?.webview;
 let pending='',external=false,page='',initialTarget='',initialIP='',active='',accounts=[];
-let canMove=false,canRename=false,manual=false,wxq=false,inventory='',lines=[],lapsEnd=0,lapsTimer;
+let canMove=false,canRename=false,manual=false,wxq=false,inventory='',lapsEnd=0,lapsTimer;
 let decision=null,deletingGroup=false,typedDecision=false;
 const typedDirectoryActions=new Set(['userMove','groupMove','accountHarden','accountEnforceExpiry','directoryEdit','accountDisable','accountExpiry','accountForceChange','ouCreate','ouDelete','leafDelete']);
 let seq=0,converted=null,convertTimer,rows=[],editing='',tempAccount=false,confirmAction=null;
@@ -1276,8 +1277,8 @@ const adChanges=new Set([...typedDirectoryActions,'accountEnable','accountUnlock
 // leur numéro et se terminent dans n’importe quel ordre. Rust décide de la voie. La
 // page tient la même liste pour savoir ce qui peut rester utilisable.
 const lanes={
- wapt:'hosts catalog package host inventory tracking tasks reports report equipment agentUsers server software updates notes'.split(' '),
- poste:'Network Ping Fleet Service Cache Journaux Diagnostic LiveHardware DirectoryCard DirectoryAccount KeptFleet Services PrintJobs Sessions Trust Admins Policies Crashes LastStart SeriesStates SeriesSessions'.split(' '),
+ wapt:'hosts catalog package host inventory tracking tasks reports report equipment agentUsers server software updates notes wakeInfo'.split(' '),
+ poste:'Network Ping Fleet Service Cache Journaux Diagnostic LiveHardware DirectoryCard DirectoryAccount KeptFleet Services PrintJobs Sessions Trust Admins Policies Crashes LastStart SeriesStates SeriesSessions QuickCheck Protection Profiles PingBatch'.split(' '),
  annuaire:{
   actions:['RefreshAdMetrics'],confirmations:[...adChanges],
   // Ces commandes ouvrent une boîte de fichiers ou l’Explorateur devant la fenêtre.
@@ -1299,10 +1300,11 @@ const readNames={
  Diagnostic:'Diagnostic',LiveHardware:'Inventaire en direct',DirectoryCard:'Fiche Active Directory',DirectoryAccount:'Compte de l’annuaire',
  Services:'Services Windows',PrintJobs:'File d’impression',Sessions:'Sessions ouvertes',Trust:'Approbation du domaine',Admins:'Administrateurs locaux',
  Policies:'Stratégies appliquées',Crashes:'Événements du poste',LastStart:'Dernier démarrage',SeriesStates:'Services de la série',SeriesSessions:'Sessions de la série',
- KeptFleet:'Relevé gardé la veille'
+ KeptFleet:'Relevé gardé la veille',
+ QuickCheck:'Contrôle rapide',Protection:'Protection',Profiles:'Profils Windows',PingBatch:'Test de connexion',wakeInfo:'Réveil par le réseau'
 };
 // Ces lectures portent sur plusieurs postes. Changer de poste ne les périme pas.
-const severalHosts=action=>action==='Fleet'||action.startsWith('Series');
+const severalHosts=action=>['Fleet','PingBatch'].includes(action)||action.startsWith('Series');
 // Un UUID ou un numéro de rapport ne dit rien au technicien. Montrer le nom connu.
 function readLabel(action,params,lane){
  const name=readNames[action==='Api'?params.op:action]||'Lecture',id=str(params.arg);
@@ -1329,6 +1331,8 @@ function filled(read){
  if(read.lane==='annuaire')return $('Annuaire').querySelector('[data-studio]');
  // Le bilan Windows est un onglet du tableau de bord. Le parc se consulte à côté.
  if(read.action==='Fleet')return $('desktopChecks');
+ // Un ping se lit pendant qu’il dure. Sa vue garde la copie, l’export et l’arrêt.
+ if(read.action==='Ping'||read.action==='PingBatch')return null;
  return read.lane==='poste'&&!read.context.own&&(!read.bound||read.bound===pc())?read.context.view||$(read.page):null
 }
 // Ouvrir la vue d’une lecture, sur l’onglet qui porte son résultat.
@@ -1483,7 +1487,7 @@ function sync(){
  });
  $('follow').disabled=!!local;
  $('useIP').disabled=!ip();$('startPing').disabled=!(pc()||check('useIP')&&ip());
- $('copyPing').disabled=!lines.length;$('copyInventory').disabled=!inventory;
+ $('copyPing').disabled=$('pgExport').disabled=!window.wxPing?.count();$('copyInventory').disabled=!inventory;
  $('copyLaps').disabled=lapsEnd<=Date.now();$('move').disabled=!canMove;
  $('rename').disabled=!canRename;
  for(const id of ['copyList','copyLines','saveList','toFleet','useList'])$(id).disabled=!converted?.count||isConvert;
@@ -1506,7 +1510,7 @@ const displayState=(()=>{
  let saved={},writing=null,queued=null;
  const render=detail=>window.dispatchEvent(new CustomEvent('wxPrefs',{detail}));
  function restore(style){
-  saved={theme:'system',density:'comfort',text:100,contrast:'normal',palette:'standard',pane:'none',charts:null,disabled:[],mask:0,...style};
+  saved={theme:'system',density:'comfort',text:100,contrast:'normal',palette:'standard',pane:'none',charts:null,disabled:[],enabled:[],mask:0,...style};
   render(saved)
  }
  function submit(style){
@@ -1560,7 +1564,7 @@ function send(action,params={},context={}){
   readsChanged()
  }else{
   deletingGroup=action==='Studio'&&params.module==='Annuaire'&&params.form?.op==='groupDelete';
-  typedDecision=deletingGroup||action==='SeriesRestart'||(action==='Studio'&&params.module==='Annuaire'&&typedDirectoryActions.has(params.form?.op));
+  typedDecision=deletingGroup||action==='SeriesRestart'||(action==='Studio'&&params.module==='Annuaire'&&typedDirectoryActions.has(params.form?.op))||(action==='Admin'&&params.op==='removeHost');
   pending=action;exclusive=request;sync()
  }
  window.wxMessages?.sent(action,{target:pc(),...params,rid});
@@ -2807,17 +2811,15 @@ function updateChip(){
 }
 function resetName(){canRename=false;set('proposed','En attente de vérification');$('rename').disabled=true;window.wxPesto?.invalidate('Rename')}
 function resetOU(){canMove=false;set('oldOU','À rechercher');set('newOU','À déterminer');set('ouInfo','');$('move').disabled=true;window.wxPesto?.invalidate('Move')}
-function resetLogs(){set('logsPath','');set('logsSummary','Fichiers récents');set('logsFiles','Aucune lecture lancée.')}
 function updateTarget(){
  window.wxSource?.targetChanged?.();
- resetName();resetOU();resetLogs();resetLaps(true);window.wxAccess?.pageChanged();
+ resetName();resetOU();resetLaps(true);window.wxAccess?.pageChanged();
  const info=updateChip();
  $('site').value=info?info[1].toUpperCase():'';$('service').value=info?info[2]:'';$('newName').value='';window.wxPesto?.target()
  set('dns','Non vérifiée');set('latency','Non mesurée');hide('netWarning',true);
  for(const id of ['serviceState','serviceMode'])set(id,'À vérifier');
- set('servicePath','–');set('cachePath','');set('cacheSummary','Jusqu’à 50 paquets récents');set('cacheFiles','Aucune analyse lancée.');
+ set('servicePath','–');
 
- lines=[];set('pingStats','Aucune mesure');set('pingLog','En attente du démarrage…');
  $('useIP').checked=!!ip();set('ipLabel',ip()?'Utiliser l’adresse WAPT · '+ip():'Aucune adresse IPv4 fournie par WAPT');
  const here=window.wxSource?.isLocal?.();
  set('shareLabel',here?'Chemin local':'Chemin réseau');
@@ -2947,18 +2949,11 @@ function setMode(value){
  manual=value;setChoice('autoMode','manualMode',value);hide('autoFields',value);hide('manualFields',!value);resetName();window.wxPesto?.mode()
 }
 function setLogs(value){
- wxq=value;setChoice('logsWapt','logsWxq',value);resetLogs()
-}
-function folderInfo(prefix,data){
- set(prefix+'Path',data.path);set(prefix+'Summary',data.summary);set(prefix+'Files',arr(data.files).join('\n')||'Aucun fichier trouvé.')
+ wxq=value;setChoice('logsWapt','logsWxq',value);window.wxMaintenance.draw()
 }
 // Avancement affiché par la page de la demande. La mesure d’un autre poste n’y entre pas.
 function advance(action,data){
- if(action==='Ping'){
-  lines=lines.concat(arr(data.lines)).slice(-80);
-  if(lines.length){set('pingLog',lines.join('\n'));$('pingLog').scrollTop=$('pingLog').scrollHeight}
-  if(data.stats)set('pingStats',data.stats)
- }else if(action==='Restart')set('rebootStatus',data.status);
+ if(action==='Restart')set('rebootStatus',data.status);
  else if(action==='Fleet')set('fleetStats',data.stats||data.status);
 }
 function progress(data,rid){
@@ -2969,7 +2964,7 @@ function progress(data,rid){
  if(read){
   read.progress={status:str(data.status),stats:str(data.stats),done:data.done,total:data.total,waiting:data.waiting===true};
   read.canStop=data.canStop!==false;
-  if(!read.bound||read.bound===pc()){advance(read.action,data);read.context.progress?.(data)}
+  if(!read.bound||read.bound===pc()){advance(read.action,data);read.context.progress?.(data,read)}
   // Le pied de page suit la dernière lecture lancée, sans recouvrir un résultat ni une erreur.
   if(!pending&&read===[...reads.values()].at(-1)&&$('footer').dataset.kind==='busy'&&!read.stopping&&data.status)notice(data.status,'busy');
   readsChanged();return
@@ -2979,7 +2974,7 @@ function progress(data,rid){
  if(pending==='Admin')window.dispatchEvent(new CustomEvent('wxAdminProgress',{detail:data}));
  notice(data.status||prompts[pending],'busy');
  hide('stop',!data.canStop);
- advance(pending,data);exclusive?.context.progress?.(data)
+ advance(pending,data);exclusive?.context.progress?.(data,exclusive)
 }
 
 function receive(event){
@@ -3058,6 +3053,7 @@ function deliver(action,response,data,asked){
  if(action==='SaveViews'){try{window.wxDashboard?.viewsResult(response)}finally{sync()}return}
  if(action==='SavePins'){try{window.wxPins?.saved?.(response)}finally{sync()}return}
  if(action==='Api'||action==='ApiLogout'){try{window.wxSource?.result(response,asked)}finally{sync()}return}
+ if(action==='Restart')window.wxMaintenance.restarted(response,asked.context.since);
  try{
   if(!response.ok){
    const reason=response.error||'Opération impossible.',said=window.wxMessages?.shape(reason,'error').text||reason;
@@ -3088,10 +3084,9 @@ function deliver(action,response,data,asked){
     set('dns',data.DNS);set('latency',data.Ping);hide('netWarning',!data.Warning);set('netWarning',data.Warning);
     if(data.Warning)notice(data.Warning,'warn');break;
 
-   case 'Service':set('serviceState',data.state);set('serviceMode',data.mode);set('servicePath',data.path);window.wxPoste?.agent.service(action,data);break;
+   case 'Service':set('serviceState',data.state);set('serviceMode',data.mode);set('servicePath',data.path);window.wxPoste?.agent.service(action,data);window.wxMaintenance.read(action);break;
    case 'StartService':case 'RestartService':set('serviceState','À actualiser');window.wxPoste?.agent.service(action,data);break;
-   case 'Cache':folderInfo('cache',data);break;
-   case 'Journaux':folderInfo('logs',data);break;
+   case 'Cache':case 'Journaux':window.wxMaintenance.read(action,data,asked.context.wxq);break;
    case 'Fleet':
     if(asked.context.text!==undefined&&asked.context.text!==val('fleetInput')){notice('La liste a changé pendant le bilan. Résultat écarté.','warn');break}
     if(data.warning)notice(data.warning,'warn');rows=arr(data.rows);drawFleet();set('fleetStats',rows.length+' postes · '+rows.filter(r=>r.status!=='OK').length+' à vérifier');break;
@@ -3117,14 +3112,13 @@ function deliver(action,response,data,asked){
  }finally{asked.context.reply?.(response,asked);sync()}
 }
 const handlers={
- startPing(){lines=[];set('pingLog','En attente des premières mesures…');set('pingStats','Mesures en cours…');send('Ping',{ip:check('useIP')})},
- copyPing:()=>send('Copy',{text:[check('useIP')?ip():pc(),$('pingStats').textContent,...lines].join('\r\n')}),
+ startPing:()=>window.wxPing.start(),copyPing:()=>window.wxPing.copy(),
  copyInventory:()=>send('Copy',{text:inventory}),
  copyShare:()=>send('Copy',{text:$('sharePath').textContent}),
- restart:()=>send('Restart',{follow:check('follow')}),
- checkBoot(){show('Inventaire')},
+ restart:()=>send('Restart',{follow:check('follow')},{since:Date.now()}),
+ checkBoot:()=>window.wxMaintenance.boot(),
  logsWapt:()=>setLogs(false),logsWxq:()=>setLogs(true),
- readLogs:()=>send('Journaux',{wxq}),openLogs:()=>send('OpenLogs',{wxq}),
+ readLogs:()=>send('Journaux',{wxq},{wxq}),openLogs:()=>send('OpenLogs',{wxq}),
  copyLaps:()=>send('CopyLaps'),move:()=>window.wxPesto?.commit('Move'),
  autoMode:()=>setMode(false),manualMode:()=>setMode(true),
  findName:()=>window.wxPesto?.prepare('FindName'),
@@ -3210,6 +3204,7 @@ $('fleetInput').oninput=resetFleet;$('fleetFilter').oninput=$('anomalies').oncha
   $('hrsCreate').disabled=!!invalid;
   set('hrsExplain',invalid||(always?'Démarrage automatique. La tâche locale relance le service si nécessaire.':'Démarrage manuel piloté chaque minute. Hors plage, l’arrêt est différé tant que l’agent travaille ou que son état ne peut pas être vérifié. Une plage de nuit se termine le lendemain.'));
   payload=invalid?null:{release:rev,policy:{schema:1,mode:always?'always':'windows',windows:slots}};
+  window.dispatchEvent(new Event('wxHours'))
  }
  function render(){
   host.replaceChildren();hide('hrsPresets',always);
