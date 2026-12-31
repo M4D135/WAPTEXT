@@ -455,8 +455,8 @@
    const interactive=!!onPick&&p.hosts?.length;
    const row=el(interactive?'button':'div','sv-entry');
    if(interactive)row.onclick=e=>{e.stopPropagation();onPick(p.hosts,p.label,p.rest)};
-   // Un site ou une unité garde ici les gestes de son clic droit.
-   if(interactive&&['site','rawSite','ou'].includes(w.metric))row.dataset.category=JSON.stringify([w.metric,p.label]);
+   // Un site ou une unité garde ici les gestes de son clic droit. « Autres » en réunit plusieurs.
+   if(interactive&&!p.rest&&['site','rawSite','ou'].includes(w.metric))row.dataset.category=JSON.stringify([w.metric,p.label]);
    row.title=p.label+' · '+num(p.value);
    row.style.setProperty('--bar',useRing||w.type==='column'?tone(i):main);
    row.style.setProperty('--amount',Math.min(100,100*Math.abs(p.value)/amount)+'%');

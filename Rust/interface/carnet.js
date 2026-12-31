@@ -74,7 +74,7 @@
  }
 
  // --- Morceaux communs à la fiche, à la liste et à l’annuaire
- const chip=(text,tone,title='')=>{const n=el('span','tag wx-state',text);n.dataset.tone=tone;if(title)n.title=title;return n};
+ const chip=(text,tone,title='')=>{const n=window.wxFormat.mark(text,tone);if(title)n.title=title;return n};
  const label=r=>LABELS[r.label]?chip(LABELS[r.label][0],LABELS[r.label][1]):null;
  const reminder=r=>isDue(r)?chip('Rappel échu · '+date(r.reminder),'bad'):r.reminder?dateNode(r.reminder):null;
  // Ce que la fiche montre en tête : où est la machine, et un rappel échu. Rien d’autre.
@@ -258,7 +258,7 @@
   const chosen=(book?.rows||[]).filter(r=>ticked.has(keyOf(r)));
   if(!chosen.length||document.querySelector('dialog[open]'))return;
   table2={columns:['Cible','Type','Étiquette','Note','Rappel','Notée le'],rows:chosen.map(r=>[nameOf(r),KINDS[r.kind],LABELS[r.label]?.[0]||'',r.text,r.reminder?date(r.reminder,{relative:false}):'',date(r.updated,{relative:false})])};
-  const t=el('table'),top=el('tr'),lines=el('tbody'),thead=el('thead');
+  const t=el('table'),top=el('tr'),lines=el('tbody'),thead=el('thead');t.setAttribute('aria-label','Notes à exporter');
   for(const c of table2.columns){const th=el('th','',c);th.scope='col';top.append(th)}
   for(const r of table2.rows){const tr=el('tr');tr.append(...r.map(v=>el('td','',v||'–')));lines.append(tr)}
   thead.append(top);t.append(thead,lines);sheet.replaceChildren(t);
