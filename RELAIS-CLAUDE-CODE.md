@@ -90,6 +90,8 @@ Commence par rechercher les identifiants d’opération dans le code et les test
 | Qui décide qu’une lecture avance pendant une autre ? | [Moteur des voies](Rust/src/controller/moteur.rs), [listes fermées](Rust/src/voies.rs), [relevé en deux temps](Rust/interface/source.js), [barre d’état](Rust/interface/barre.js) |
 | Qui refuse une écriture en lecture seule ? | [Garde native](Rust/src/garde.rs), [balayage de toutes les opérations](Rust/src/garde/tests.rs), [garde de la page](Rust/interface/garde.js) |
 | D’où viennent les textes d’une confirmation, le tableau avant et après et l’état réel d’un envoi ? | [Effets](Rust/src/effects.rs), [valeurs avant et après](Rust/src/domenia/changes.rs), [messages](Rust/interface/messages.js) |
+| Que devient un relevé après une coupure, et où est gardé celui qui se consulte sans serveur ? | [Relevé périmé](Rust/src/admin/perime.rs), [relevé gardé](Rust/src/releves.rs), [dernière vue](Rust/src/reprise.rs), pages [coupure](Rust/interface/coupure.js), [sélection](Rust/interface/retour.js), [reprise](Rust/interface/reprise.js), [relevé](Rust/interface/conserve.js) |
+| D’où viennent l’âge, la définition et la couleur d’un chiffre ? | [Âge et source](Rust/interface/fraicheur.js), [définitions](Rust/interface/definitions.js), [critères communs avec Postes](Rust/interface/criteres.js), [couleurs](Rust/interface/couleurs.js) |
 | Comment retrouver un envoi direct après une coupure ? | [Reçus](Rust/src/admin/direct.rs), [journal daté](Rust/src/studio/book/journal.rs), [vue](Rust/interface/recus.js) |
 | Où ajouter un geste au clic droit ou un panneau sur un poste ? | [Registre des gestes](Rust/interface/gestes.js), [menu](Rust/interface/actions.js), [panneau commun](Rust/interface/panneau.js) |
 | Où garder une donnée chiffrée dans le profil Windows ? | [Coffre local](Rust/src/coffre.rs) |
@@ -119,6 +121,7 @@ Le Rust natif doit détenir les décisions métier, les droits et les contrôles
 ### Lectures, coupures et envois
 
 - Une lecture en échec, arrêtée ou périmée ne vide aucun écran et ne ferme pas la session. Son résultat rejoint la vue qui l’a demandée et le poste demandé, jamais la vue affichée. Tester deux lectures croisées, un changement de cible en route et un arrêt pendant l’attente.
+- Un relevé périmé ou relu depuis ce PC se consulte. Il ne sert jamais à écrire. Une nouvelle action attend un relevé frais tant qu’elle n’est pas classée.
 - Une écriture reste seule. Elle ne part jamais d’une lecture en tâche de fond. Après une coupure, relire l’état et ne rien renvoyer.
 - Toute nouvelle opération se déclare dans les listes fermées des voies, de la garde, des effets, de la route et des fonctions. Les essais comparent ces listes entre Rust et la page. [Marche à suivre](docs/REPRISE.md#vérifier-la-35-25).
 

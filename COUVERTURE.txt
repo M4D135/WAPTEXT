@@ -16,6 +16,11 @@ Lectures en tâche de fond                                        | Disponible
   ou de l’annuaire. Chaque lecture a son bouton d’arrêt. Les écritures
   restent seules, une par une, et sont relues.
 
+Coupure, reprise et relevé gardé                                 | Disponible
+  Après une coupure, les postes restent affichés et marqués périmés.
+  Toute écriture attend une nouvelle lecture. Le relevé peut être gardé
+  sur ce PC, sur accord, chiffré par Windows et en consultation seule.
+
 Lecture seule et masquage                                        | Disponible
   Un bouton en haut coupe toutes les écritures, y compris par la console
   de commandes et les raccourcis. Le masquage cache l’écran à la main ou

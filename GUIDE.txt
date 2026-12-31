@@ -58,9 +58,16 @@ SE PROTÉGER D’UNE ERREUR
 • Avant chaque envoi direct, WAPTEXT écrit un reçu dans le profil Windows. Après une coupure, « Recharger et relire » dit quels postes restent à vérifier. Rien ne repart tout seul.
 • Avant de revenir à la 3.5-24, désactivez la lecture seule et le délai de masquage. Voir docs/CONSOLE.md.
 
+APRÈS UNE COUPURE OU UNE SESSION EXPIRÉE
+
+• Les postes affichés restent à l’écran, marqués périmés avec l’heure du relevé. Vous pouvez chercher, trier et ouvrir une fiche. Toute écriture attend une nouvelle lecture du parc.
+• Après une actualisation, WAPTEXT propose de recocher les postes retrouvés sans doute possible. Un poste absent, en double ou au nom changé reste à part. Rien n’est recoché sans votre accord.
+• Au lancement, il propose de rouvrir la dernière vue avec ses filtres. Aucune lecture ne part avant votre clic.
+• Pour consulter le parc sans serveur, choisissez une durée sous « Garder le dernier relevé complet du parc » dans Réglages et transferts. Rien n’est gardé au départ. Le fichier est chiffré par Windows. « Effacer tout ce qui est gardé sur ce PC » retire tout. Voir docs/CONSOLE.md.
+
 EXAMINER LES ALERTES
 
-1. Dans Parc → Tableau de bord, contrôlez la part des postes en erreur et le nombre de sites. Cliquez sur « Hors ligne » ou « À vérifier ». Un poste qui cumule plusieurs anomalies compte une seule fois dans « À vérifier ». Cliquez de nouveau sur le même filtre pour le retirer.
+1. Dans Parc → Tableau de bord, contrôlez la part des postes en erreur et le nombre de sites. Cliquez sur « Hors ligne » ou « À vérifier ». Un poste qui cumule plusieurs anomalies compte une seule fois dans « À vérifier ». Cliquez de nouveau sur le même filtre pour le retirer. Le bouton ⓘ d’un chiffre dit ce qui est compté et ce qui est exclu. Voir docs/TABLEAU-DE-BORD.md.
 2. En présence d’un résultat unique nommé, cliquez sur « Ouvrir la fiche ». Pour explorer plusieurs catégories, ouvrez Supervision. Le filtre reste commun aux deux vues.
 3. Cliquez sur le nombre de seuils atteints pour rejoindre le prochain widget en alerte. La loupe ouvre le détail du widget. Cherchez une catégorie, puis cliquez sur la flèche de sa ligne pour retrouver les postes associés. Échap ferme le détail. Voir docs/SUPERVISION.md.
 

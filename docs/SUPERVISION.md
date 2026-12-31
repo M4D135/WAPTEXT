@@ -9,7 +9,7 @@ Si un UUID manque ou se retrouve sur plusieurs fiches, le résumé affiche une s
 ## Préparer un bilan
 
 1. Ouvrez **Parc → Supervision** et cliquez sur **Charger le parc** si nécessaire. Vérifiez la date du relevé et le nombre de postes accessibles.
-2. Dépliez **Filtres**. Pour le bilan d’un seul site, sélectionnez-le dans **Site métier**. Les filtres sont communs avec **Tableau de bord**. Le compteur et les widgets tiennent compte de toutes les pages du résultat.
+2. Dépliez **Filtres**. Pour le bilan d’un seul site, sélectionnez-le dans **Site métier**. Les filtres sont communs avec le [Tableau de bord](TABLEAU-DE-BORD.md). Le compteur et les widgets tiennent compte de toutes les pages du résultat.
 3. Cliquez sur **Nouveau tableau**, donnez-lui un titre, choisissez le modèle **Maintenance** puis **Créer**. Comparez les indicateurs **En erreur**, **À mettre à jour** et **Audits en erreur**. Une même fiche peut relever de plusieurs indicateurs.
 4. Cliquez sur un chiffre clé, une catégorie active ou la flèche **Ouvrir dans Postes** pour vérifier les fiches concernées. L’ouverture du groupe ne coche aucun poste. Revenez dans **Supervision** et cliquez sur **Présenter** pour préparer les diapositives.
 
@@ -47,7 +47,7 @@ Les noms des rapports sont chargés après connexion. Dans **Ajouter un widget**
 
 | Source | Périmètre et mise à jour |
 | --- | --- |
-| Indicateurs du parc | Le calcul part des fiches retenues dans **Tableau de bord**. Chaque widget peut ensuite appliquer son propre filtre. **Contact ancien** reprend le nombre de jours réglé dans le tableau de bord. |
+| Indicateurs du parc | Le calcul part des fiches retenues dans **Tableau de bord**. Le [bouton ⓘ](TABLEAU-DE-BORD.md#doù-vient-ce-chiffre-) donne la définition de chaque mesure. Chaque widget peut ensuite appliquer son propre filtre. **Contact ancien** reprend le nombre de jours réglé dans le tableau de bord. |
 | Évolution de la session | Deux chargements du parc entier sont nécessaires. Retirez tous les filtres, même si toutes les fiches du dernier relevé correspondent. La déconnexion efface l’historique de la session. |
 | Épingle d’inventaire | Les lignes suivent le relevé WAPT et les filtres appliqués aux postes. |
 | Autre épingle | Dans **Tableau de bord → Mes widgets**, cliquez sur **Actualiser** sur le rapport concerné. Ces données portent sur le relevé entier. Si un filtre est actif, la supervision le signale et masque le résultat global. |

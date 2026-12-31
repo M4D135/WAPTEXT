@@ -6,11 +6,12 @@
 
 ## Vérifier la 3.5-25
 
-La console ne se fige plus pendant une lecture. Le [guide de la console](CONSOLE.md) décrit ce que voit le technicien. Avant toute modification, connaître ces quatre points d’entrée.
+La console ne se fige plus pendant une lecture et garde l’écran après une coupure. Le [guide de la console](CONSOLE.md) et celui du [tableau de bord](TABLEAU-DE-BORD.md) décrivent ce que voit le technicien. Avant toute modification, connaître ces cinq points d’entrée.
 
 - **Voies de lecture.** `Rust/src/controller/moteur.rs` range chaque demande numérotée. Trois lectures WAPT, quatre lectures de poste et une lecture d’annuaire avancent ensemble. Écritures, connexion, réglages et boîtes de fichiers restent exclusifs. Les listes fermées sont dans `Rust/src/voies.rs`, `Rust/interface/voies.json` et `const lanes` de `index.html`. Une nouvelle lecture s’ajoute aux trois endroits. Une nouvelle écriture d’annuaire entre dans `CONFIRMATIONS`, sinon elle est refusée.
 - **Lecture seule.** `Rust/src/garde.rs` tient la liste de ce qui reste permis. Toute action, opération ou commande absente est refusée, y compris en tâche de fond. `garde.js` porte les mêmes refus et `Rust/src/garde/tests.rs` compare les deux.
 - **Confirmation.** `Rust/src/effects.rs` écrit ce qui va se passer, ce qui ne se fera pas et l’état réel de l’envoi. Une nouvelle écriture y déclare son texte et appelle `effects::sending()` juste avant de partir. Sans texte, la confirmation est refusée. Une lecture ne l’appelle jamais.
+- **Relevé périmé.** `Rust/src/admin/perime.rs` garde les postes d’une session coupée et refuse d’agir dessus. `garde.rs` range chaque action selon son besoin d’un relevé frais. Une action inconnue attend une nouvelle lecture. `Rust/src/releves.rs` garde le relevé complet, sur accord seulement.
 - **Interrupteurs.** Chaque fonction a sa case dans `features.js` et son refus dans Rust avec `Controller::off`. Le nombre de cases se lit dans `wxFeatures.size`, il n’est écrit nulle part ailleurs.
 
 | Comportement à conserver | Test |
@@ -22,6 +23,13 @@ La console ne se fige plus pendant une lecture. Le [guide de la console](CONSOLE
 | La barre et la cloche ne montrent aucun secret et se vident à la déconnexion | `test-barre.js` |
 | Masquer la fenêtre passe devant tout, annule la question ouverte et efface les valeurs relues, même arrivées pendant le masquage | `test-masque.js`, `directory::banc::recette::garde` |
 | La confirmation expire à la même heure dans la page et dans Rust. « Rien n’a été envoyé » vient toujours de Rust. | `effects::tests`, `directory::banc::recette::pannes`, `test-confirmations.js` |
+| Aucune écriture ne part d’un relevé périmé. Une question ouverte avant la coupure n’envoie rien. | `controller::perime`, `admin::perime::tests`, `test-coupure.js` |
+| Un poste n’est recoché que s’il est retrouvé sans doute, et seulement sur demande | `test-retour.js` |
+| La reprise ne garde ni nom de poste ni compte, et ne lance aucune lecture | `reprise::tests`, `test-reprise.js` |
+| Aucun relevé n’est gardé sans accord. Un autre serveur ou un autre compte ne le voit pas. Effacer retire tout. | `releves::tests`, `controller::conserve`, `test-conserve.js` |
+| Un nombre et la liste qu’il ouvre donnent le même effectif | `test-criteres.js`, `test-dashboard.js` |
+| L’âge d’un relevé, d’un widget et d’un graphique se lit au même endroit, `fraicheur.js` | `test-fraicheur.js` |
+| La palette accessible sépare les teintes et garde les libellés, à l’écran comme dans les fichiers exportés | `test-couleurs.js`, `presentation_export::tests` |
 | Le reçu d’un envoi est écrit avant la première demande. Après une coupure, les mêmes postes attendent une relecture. | `admin::direct::tests`, `test-recus.js` |
 | Le journal garde un accord avant l’opération. Un arrêt brutal laisse « Fin inconnue ». Aucun nom n’est exporté. | `studio::book::journal`, `test-journal.js` |
 | Le test de lecture d’un serveur n’envoie ni compte, ni cookie, ni enregistrement | `http::cause_tests`, `admin::opening_tests`, `test-connexion-etapes.js` |
