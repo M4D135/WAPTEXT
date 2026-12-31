@@ -80,6 +80,7 @@ assert.deepEqual([f.total,f.days.length,f.sources===full.sources,all(f)[0]===all
 assert.deepEqual([filter(full,{levels:['bad']}).total,filter(full,{kinds:[]}).total,filter(full).total,filter(null).total],[1,0,4,0]);
 assert.equal(line({at:NOW,title:'Arrêt brutal',times:3,detail:'',source:'S'}),'30/12/2026 18:24 · Arrêt brutal ×3 · S');
 // Un jour sans heure ne devient pas minuit, et une source partielle le dit aussi dans le bilan.
+assert.equal(line(one({host:{contact:M(2026,12,3),contactDay:true}})),'03/12/2026 · Dernier contact · Relevé WAPT');
 assert.equal(line(one({packages:{rows:[{name:'a',version:'1',status:'OK',date:M(2026,12,3),dayOnly:true}]}})),'03/12/2026 · Paquet installé · a 1 · Paquets WAPT');
 {
  const said=text(run({events:{rows:[],note:'sept derniers jours seulement.'},updates:{note:'Serveur injoignable.'},packages:{state:'denied',note:'Droit manquant.'}})).split('\n');

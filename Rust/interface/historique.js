@@ -36,7 +36,8 @@
  const changes=h=>moved.get(id(h))||(prior?.known.has(id(h))?[{at:prior.at,row:h}]:[]);
 
  // --- Gestes faits depuis cette fenêtre. Le journal des interventions ne nomme aucun poste : rien ne
- // revient d’une ouverture précédente. Un résultat perdu reste « à vérifier ».
+ // revient d’une ouverture précédente. Un résultat perdu reste « à vérifier ». Sans fiche unique au moment
+ // du geste, la ligne garde le nom visé.
  const made=[];
  function keep(row){made.push({at:Date.now(),...row});if(made.length>2000)made.shift()}
  const outcome=d=>d.ok?d.effect==='uncertain'?'accepted':d.effect?'unknown':'verified':d.effect==='refused'?'refused':'unknown';
@@ -48,10 +49,10 @@
   }else if(d.key==='ImagingConfirm'){for(const uuid of list(d.uuids))keep({uuid:clean(uuid).toLowerCase(),action,state:data.confirmed===true?'verified':'unknown',detail})}
   else if(dns(d.target)){
    const found=hosts().filter(h=>[h.fqdn,h.name].some(n=>dns(n)===dns(d.target)));
-   keep({uuid:found.length===1?id(found[0]):'',name:dns(d.target),action,state,detail})
+   keep({...(found.length===1?{uuid:id(found[0])}:{target:dns(d.target)}),action,state,detail})
   }
  }
- const gestures=h=>made.filter(g=>g.uuid?g.uuid===id(h):[h.fqdn,h.name].some(n=>dns(n)&&dns(n)===g.name));
+ const gestures=h=>made.filter(g=>g.uuid?g.uuid===id(h):[h.fqdn,h.name].some(n=>dns(n)&&dns(n)===g.target));
 
  // --- Lectures à la demande, pour le poste affiché seulement.
  let place=null,host=null,got={},busy=new Set(),since=30,only=false,limit=PAGE,shown=null;
@@ -92,8 +93,8 @@
  // Un correctif proposé mais pas installé n’est pas un événement.
  const installed=u=>!!clean(u.date)||/^(ok|installed|installée)$/i.test(clean(u.status))||/^(error|failed)$/i.test(clean(u.status));
  function gather(sheet){
-  const live=sheet?.live||host,reach=F.state(live.reachable,'reach'),packages=noted(newest('packages',sheet)),updates=noted(newest('updates',sheet)),card=sheet?.card;
-  return C.build({host:{...live,uuid:host.uuid,contact:when(live.contact).date,inventory:when(live.inventory).date,reachable:reach.known?reach.text:''},
+  const live=sheet?.live||host,reach=F.state(live.reachable,'reach'),contact=when(live.contact),inventory=when(live.inventory),packages=noted(newest('packages',sheet)),updates=noted(newest('updates',sheet)),card=sheet?.card;
+  return C.build({host:{...live,uuid:host.uuid,contact:contact.date,contactDay:contact.dayOnly,inventory:inventory.date,inventoryDay:inventory.dayOnly,reachable:reach.known?reach.text:''},
    packages:dated(packages),updates:dated(updates?.rows?{...updates,rows:updates.rows.filter(installed)}:updates),events:noted(got.events),
    journal:{rows:gestures(host)},previous:changes(host),card:card&&{Created:when(card.Created).date,Changed:when(card.Changed).date},read:last?.at})
  }

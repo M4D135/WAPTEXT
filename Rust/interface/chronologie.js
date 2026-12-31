@@ -39,16 +39,16 @@
    rows.push({at,kind,title,detail,source:NAMES[source],level,go:GO[kind],from:source,...more})
   };
   // Un jour sans heure reste un jour.
-  const day=r=>r?.dayOnly===true?{dayOnly:true}:{};
+  const day=known=>known===true?{dayOnly:true}:{};
   if(host){
-   if(isNum(host.contact))push('host','host',host.contact,'Dernier contact',clean(host.reachable),'info');
-   if(isNum(host.inventory))push('host','host',host.inventory,'Dernier inventaire','','info')
+   if(isNum(host.contact))push('host','host',host.contact,'Dernier contact',clean(host.reachable),'info',day(host.contactDay));
+   if(isNum(host.inventory))push('host','host',host.inventory,'Dernier inventaire','','info',day(host.inventoryDay))
   }
   for(const p of list(packages?.rows)){
    const [title,level]=failed(p?.status)?['Installation en erreur','bad']:pending(p?.status)?['Installation en cours','info']:['Paquet installé','ok'];
-   push('packages','package',p?.date,title,join(clean(p?.name)+' '+clean(p?.version),p?.audit&&'audit '+clean(p.audit)),level,{...day(p),pkg:clean(p?.name)})
+   push('packages','package',p?.date,title,join(clean(p?.name)+' '+clean(p?.version),p?.audit&&'audit '+clean(p.audit)),level,{...day(p?.dayOnly),pkg:clean(p?.name)})
   }
-  for(const u of list(updates?.rows))push('updates','update',u?.date,failed(u?.status)?'Échec d’un correctif':'Correctif Windows',join(u?.name,u?.version,u?.status),failed(u?.status)?'warn':'ok',day(u));
+  for(const u of list(updates?.rows))push('updates','update',u?.date,failed(u?.status)?'Échec d’un correctif':'Correctif Windows',join(u?.name,u?.version,u?.status),failed(u?.status)?'warn':'ok',day(u?.dayOnly));
   for(const e of list(events?.rows)){
    const code=clean(e?.code),known=EVENTS.find(([id,rule])=>String(id)===code&&rule.test(clean(e.source)));
    push('events','event',e?.at,known?known[2]:'Événement '+(code||'sans numéro'),join(e?.label,known&&'événement '+code,e?.source),known?known[3]:'info',known&&[19,20].includes(known[0])?{go:GO.update}:{})

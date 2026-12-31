@@ -107,6 +107,9 @@ const fqdn=n=>'pc-lab-'+String(n).padStart(4,'0')+'.wxdemo.local',uuid=n=>'00000
  assert.deepEqual((await gestes()).sort(),['Fermeture de la session · refusé · Accès refusé.','Installer le paquet outil-z · accepté · Demande acceptée par WAPT.','Redémarrage du service · vérifié · Service relancé et relu.','Redémarrage · accepté · Demande de redémarrage acceptée.']);
  await open(1);await settle();assert.deepEqual((await gestes()).sort(),['Demande WADS · vérifié · Réinstallation planifiée.','Installer le paquet outil-z · résultat à vérifier · Réponse non concluante.']);
  await open(2);await settle();assert.deepEqual(await gestes(),[]);
+ // Deux fiches portent le même nom : la ligne garde le nom visé, faute de savoir laquelle a reçu le geste.
+ await page.evaluate(()=>{const h=wxSource.current().hosts;h[7].fqdn=h[6].fqdn});await open(6);await direct('RestartService',{},{message:'Relancé.'});
+ for(const n of [6,7]){await page.evaluate(n=>{const h=wxSource.current().hosts[n],place=document.createElement('section');wxHistorique.dessiner(place,h);window.essai=place.innerText||place.textContent},n);assert.match(await page.evaluate(()=>essai),/Redémarrage du service · pc-lab-0007\.wxdemo\.local · vérifié/)}
 
  // --- Filtres : période, lignes à vérifier, longue liste. Ce qui est caché se compte.
  await open(0);await settle();await chip('packages').click();
