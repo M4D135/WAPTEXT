@@ -551,7 +551,9 @@
    else if(e.key==='ArrowRight'&&o.onAside){e.preventDefault();o.onAside(row,true)}
    else if(e.key==='ArrowLeft'&&o.onAside){e.preventDefault();o.onAside(row,false)}
   });
-  if(window.ResizeObserver)new ResizeObserver(()=>{if(holder.offsetParent&&entries.length){fit();draw();settle()}}).observe(holder);
+  const resized=()=>{if(holder.offsetParent&&entries.length){fit();draw();settle()}};
+  // Des lignes qui passent à la ligne changent la hauteur en changeant de largeur : le faire à l’image suivante évite une boucle.
+  if(window.ResizeObserver)new ResizeObserver(()=>{if(o.wrap||o.line)requestAnimationFrame(resized);else resized()}).observe(holder);
   const pagers=[];let ready=false;
   const clean=s=>s.replace(/[\t\r\n]+/g,' ').trim();
   const api={
