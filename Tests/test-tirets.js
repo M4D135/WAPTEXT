@@ -16,9 +16,10 @@ for(const name of ['Tests/vues.json','Tests/arbre-ad.json']){
 }
 assert(views>20,'Vues fictives lues');
 
-// Les sources. Seules les règles qui lisent un tiret reçu d’ailleurs le gardent.
+// Les sources. Seules les règles qui lisent un tiret reçu d’ailleurs le gardent, et le fichier de Renommage, dont l’écriture ne change pas.
 const readers={'interface/atelier.js':1,'interface/collage.js':1,'interface/criteres.js':1,'interface/dashboard.js':1,'interface/fiche-resume.js':1,'interface/filtres.js':1,'interface/formats.js':1,'interface/impression.js':1,'interface/qualite.js':1,
- 'src/carnet.rs':1,'src/presentation_export.rs':1,'src/insights.rs':1,'src/sites.rs':1,'src/domenia/relations.rs':1,'src/domenia/desk/supervision.rs':1,'src/studio/analysis.rs':2,'src/effects/tests.rs':1};
+ 'src/carnet.rs':1,'src/presentation_export.rs':1,'src/insights.rs':1,'src/sites.rs':1,'src/domenia/relations.rs':1,'src/domenia/desk/supervision.rs':1,'src/studio/analysis.rs':2,'src/effects/tests.rs':1,
+ 'src/pesto_work/model.rs':2,'src/pesto_work/view.rs':4,'src/pesto_work/tests.rs':2};
 const found={};
 for(const f of [...files('Rust/interface','.js'),'Rust/interface/index.html',...files('Rust/src','.rs')]){
  const n=read(f).replace(choice,'').split('\n').filter(l=>l.includes(LONG)&&!/^\s*\/\//.test(l)).length;
