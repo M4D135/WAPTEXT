@@ -168,6 +168,8 @@ const suites={
   await page.keyboard.press('Alt+ArrowDown');assert.equal(await title(),'Copier l’UUID');await page.keyboard.press('Enter');assert.equal(await t.copied(),uuid(3));
   for(const [n,why] of [[4,/UUID partagé par plusieurs fiches/],[7,/UUID absent/],[8,/UUID invalide/]]){
    await t.open(n);assert.equal((await ids()).length,2,'Ni copie ni lecture pour le poste '+n);assert.match(await t.text('#hostIds'),why);
+   // La note pour ticket peut le donner, avec sa réserve.
+   await t.click('#fcTicket');await page.check('#tkWith-uuid');assert.match(await page.textContent('#tkNote'),n===7?/^UUID · –$/m:/^UUID · [0-9A-F-]{36} · à vérifier$/m);await t.click('#tkClose');
    await t.open(null,'Paquets');assert.equal((await t.calls('host')).length,0);assert(await page.isDisabled('#fcListRead'));assert.match(await t.text('#fcListState'),/UUID/)
   }
   // Un poste absent de WAPT : le nom court est le début du nom DNS. Une adresse n’est pas un nom.

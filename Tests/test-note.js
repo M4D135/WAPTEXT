@@ -58,6 +58,9 @@ assert.doesNotMatch(note({},{compare}).text,/OU=/);assert.doesNotMatch(note({},{
 
 // Une donnée exclue ne revient pas par le texte d’un contrôle, un modèle ou un chemin d’annuaire.
 assert.ok(note({detail:true}).text.includes('Audit · à vérifier · Vérifié sur [masqué] par [masqué] depuis [masqué]'));
+// Un UUID partagé ou invalide ne passe pas pour un identifiant sûr.
+assert.match(build({host:{...host,uuidIssue:true}},{include:{uuid:true}}).text,/^UUID · \{11111111-2222-3333-4444-555555555555\} · à vérifier$/m);
+assert.doesNotMatch(build({host},{include:{uuid:true}}).text,/555555555555\} · à vérifier/);assert.doesNotMatch(build({host:{...host,uuidIssue:true}},{include:{}}).text,/11111111/);
 for(const id of ['name','user','ip','uuid','ou']){
  const others={...ALL,[id]:false},text=note(others,{host:{...host,model:'Prêté pc-01.EXEMPLE.test PC-01 labo\\C.Martin a.durand 192.0.2.22 11111111-2222-3333-4444-555555555555 OU=Centre'}}).text;
  const secret={name:/pc-01/i,user:/martin|durand/i,ip:/192\.0\.2/,uuid:/11111111/,ou:/OU=/i}[id];

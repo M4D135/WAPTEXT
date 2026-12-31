@@ -60,7 +60,9 @@
   if(!host)return;
   const data=window.wxFiche.data(),chosen=Object.fromEntries([...include].map(([key,n])=>[key,n.checked]));
   const seen=window.wxFicheResume.read(data),check=can('findings')?{rows:seen.findings.map(f=>({title:f.title,state:f.state,text:f.value}))}:null;
-  const got=build({host:data.live,ad:data.card,service,check,compare:seen.compare,stamp:wxSource.current()?.stamp},{include:chosen});
+  // Un UUID partagé ou invalide sort avec sa réserve.
+  const live=data.live&&{...data.live,uuidIssue:wxUuid.audit(wxSource.current()).reasons.has(data.host)};
+  const got=build({host:live,ad:data.card,service,check,compare:seen.compare,stamp:wxSource.current()?.stamp},{include:chosen});
   preview.textContent=got.text;
   hidden.textContent=got.hidden.length?'Non inclus dans cette note · '+got.hidden.join(', ')+'.':'Toutes les données choisies sont incluses.';
   directory.hidden=!can('Annuaire');windows.hidden=!can('Service');

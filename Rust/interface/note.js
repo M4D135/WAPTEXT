@@ -24,12 +24,12 @@
   const day=v=>date(v,{relative:false}),code=(v,domain)=>{const s=state(v,domain);return s.known?s.text:safe(v)};
   const hidden=[],missing=[],parts=[],part=(...lines)=>parts.push(lines.filter(Boolean).map(([k,v])=>k+' · '+v).join('\n'));
   // Une donnée cochée sort telle quelle. Décochée, seul son libellé est signalé à part.
-  const chosen=(id,label,value)=>{if(include[id])return [label,safe(value)];if(clean(value))hidden.push(options.find(o=>o.id===id).label);return null};
+  const chosen=(id,label,value,doubt)=>{if(include[id])return [label,safe(value)+(doubt&&clean(value)?' · à vérifier':'')];if(clean(value))hidden.push(options.find(o=>o.id===id).label);return null};
   if(!host){missing.push('WAPT');part(['WAPT','non lu'])}
   // L’heure est celle du relevé, pas celle où la note s’ouvre : un état du matin ne passe pas pour récent.
   else part(['WAPT',stamp?'relevé du '+day(stamp):'relevé sans date'],chosen('name','Poste',clean(host.fqdn)||host.name),['État',code(host.status,'host')],['Audit',code(host.audit,'audit')],['Connexion',code(host.reachable,'reach')],
    ['Dernier contact',day(host.contact)],['Inventaire',day(host.inventory)],['Système',safe(host.os)],['Modèle',safe(host.model)],['Agent WAPT',safe(host.version)],
-   chosen('user','Utilisateur',host.user),chosen('ip','Adresse IP',host.ip),chosen('uuid','UUID',host.uuid),chosen('ou','Unité',host.ou));
+   chosen('user','Utilisateur',host.user),chosen('ip','Adresse IP',host.ip),chosen('uuid','UUID',host.uuid,host.uuidIssue),chosen('ou','Unité',host.ou));
   if(check){
    const rows=Array.isArray(check.rows)?check.rows:[];
    if(!include.detail&&rows.some(r=>clean(r?.text)))hidden.push('Détail du contrôle');
