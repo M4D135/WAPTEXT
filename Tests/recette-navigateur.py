@@ -164,7 +164,7 @@ window.addEventListener('load',async()=>{
   expect(document.querySelectorAll('#nav [data-go]:not([hidden])').length===1&&!get('#Reglages').hidden);
   const count=sent.length;expect(send('Admin',{op:'Deploy',operation:'install'})===false&&sent.length===count);
   all();await click('#wxFeatures .actions .gradient');
-  tag('enabled');expect(wxFeatures.can('deploy.install')&&document.querySelectorAll('#nav [data-go]:not([hidden])').length===31)
+  tag('enabled');expect(wxFeatures.can('deploy.install')&&document.querySelectorAll('#nav [data-go]:not([hidden])').length===32)
 
 """,
     )

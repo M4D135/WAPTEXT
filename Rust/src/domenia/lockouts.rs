@@ -208,6 +208,19 @@ pub(super) fn synthesis(index: &Index, login: &str, audit: &Value) -> Option<Val
     Some(out)
 }
 
+/// Date d’un relevé WAPT, écrite comme sur les autres écrans. Un texte inconnu reste tel quel.
+fn dated(raw: &str) -> String {
+    use time::format_description::well_known::Rfc3339;
+    if let Ok(at) = OffsetDateTime::parse(raw, &Rfc3339) {
+        return crate::ops::stamp(at);
+    }
+    let day = raw.get(..10).and_then(crate::effects::day);
+    match (day, raw.get(11..16)) {
+        (Some(day), Some(hour)) => format!("{day} {hour}"),
+        (Some(day), None) => day,
+        _ => raw.to_owned(),
+    }
+}
 /// Un nom du journal ouvre un poste seulement s’il en désigne un seul.
 fn caller(out: &mut String, index: &Index, name: &str) {
     match index.origin(name) {
@@ -250,7 +263,7 @@ fn summary(out: &mut String, index: &Index, seen: &Value, duration: &str) {
             e(field(seen, "session"))
         );
         if !field(seen, "sessionAt").is_empty() {
-            let _ = write!(out, " Relevé du {}.", e(field(seen, "sessionAt")));
+            let _ = write!(out, " Relevé du {}.", e(&dated(field(seen, "sessionAt"))));
         }
         if !others.is_empty() {
             out.push_str("<p>Relevée ailleurs · ");
@@ -505,6 +518,21 @@ mod tests {
             .collect::<Vec<_>>();
         let html = read(&many);
         assert!(html.contains("Relevée ailleurs · ") && html.contains(" · et 2 de plus"));
+    }
+    #[test]
+    fn la_date_d_un_releve_se_lit_en_francais() {
+        for (raw, shown) in [
+            ("2026-12-30", "30/12/2026"),
+            ("2026-12-30T08:15:00", "30/12/2026 08:15"),
+            ("2026-12-30 08:15:42.123456", "30/12/2026 08:15"),
+            ("hier", "hier"),
+            ("30/12/2026 08:15", "30/12/2026 08:15"),
+        ] {
+            assert_eq!(dated(raw), shown);
+        }
+        // Avec un fuseau, l’heure affichée est celle de ce PC.
+        let at = dated("2026-12-30T12:15:00Z");
+        assert!(at.len() == 16 && at.starts_with("30/12/2026 ") && at.ends_with(":15"), "{at}");
     }
     #[test]
     fn last_logons_use_a_checked_account_and_are_not_copied_to_comparisons() {
