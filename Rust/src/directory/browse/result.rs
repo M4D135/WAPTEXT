@@ -451,12 +451,17 @@ impl<'a> Rows<'a> {
                 r["dn"].as_str().unwrap_or_default().to_lowercase(),
             )
         });
-        let warning = if self.limited {
-            REDUCED
+        let warning = if self.limited && q.lookup {
+            format!(
+                "L’annuaire s’arrête à {} réponses, d’autres peuvent manquer.",
+                super::lookup::LIMIT
+            )
+        } else if self.limited {
+            REDUCED.into()
         } else if self.missing {
-            "Relations partielles ou non communiquées. Seuls les liens directs visibles dans le périmètre géré sont affichés."
+            "Relations partielles ou non communiquées. Seuls les liens directs visibles dans le périmètre géré sont affichés.".into()
         } else {
-            ""
+            String::new()
         };
         Ok(
             json!({"op":op,"base":q.base,"rows":self.rows,"partial":self.limited||self.missing,"warning":warning}),

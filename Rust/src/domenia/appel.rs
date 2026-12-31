@@ -121,14 +121,14 @@ fn find(v: &Value, read: &mut Read) -> Data {
     } else {
         typed.to_owned()
     };
-    let mut ask = |near: bool| {
+    let ask = |near: bool, read: &mut Read| {
         let raw = read(
             &json!({"action":"DirectoryBrowse","op":"lookup","kind":kind,
             "query":text,"near":near}),
         )?;
         rows(raw, "list", "")
     };
-    let (mut found, mut warning) = ask(false)?;
+    let (mut found, mut warning) = ask(false, read)?;
     if let Some(number) = digits(&text) {
         // Le serveur compare les chiffres dans l’ordre, avec n’importe quoi entre eux.
         let ends = |p: &&str| digits(p).is_some_and(|d| d.ends_with(&number));
@@ -138,15 +138,32 @@ fn find(v: &Value, read: &mut Read) -> Data {
                 || matches_terms(&named, row, &["name", "display", "account"])
         });
     }
+    // Un identifiant de trois lettres se trouve aussi dans des centaines de noms, et rien ne permet de
+    // le préciser. Il passe devant eux. Si l’annuaire a coupé sa liste avant lui, il se relit seul.
+    let typed = fold(text.trim());
+    let login = account(&text);
+    let rank = |row: &Value| {
+        let is = |k: &&str| fold(field(row, k)) == typed;
+        let named = login.as_ref().is_some_and(|l| field(row, "account").to_lowercase() == *l);
+        if named || ["upn", "mail"].iter().any(is) {
+            0
+        } else {
+            1 + u8::from(!["name", "display"].iter().any(is))
+        }
+    };
+    let word = kind == "user" && !typed.contains(char::is_whitespace);
+    if word && !warning.is_empty() && !found.iter().any(|row| rank(row) == 0) {
+        found.extend(one(&json!({"login":text}), read));
+    }
+    found.sort_by_key(rank);
     // Une liste coupée ne prouve pas une absence. Aucun nom voisin n’est alors proposé.
     let near = found.is_empty() && warning.is_empty();
-    let typed = fold(&text);
     let typed = name_parts(&typed)
         .into_iter()
         .map(str::to_owned)
         .collect::<Vec<_>>();
     if near && typed.iter().any(|w| w.chars().count() > 2) {
-        match ask(true) {
+        match ask(true, read) {
             Ok((others, _)) => {
                 let mut close = others
                     .into_iter()
@@ -385,11 +402,13 @@ mod tests {
         let ask = json!({"op":"find","kind":"user","text":"martin"});
         let got = run(&ask, &[], &mut |q| {
             asked += 1;
-            assert_eq!(q["near"], false);
-            Ok(json!({"op":"list","base":"","rows":[],"partial":true,"warning":""}))
+            // L’identifiant exact se relit seul. Aucun nom voisin ne se cherche.
+            assert_ne!(q["near"], true);
+            let cut = q["op"] == "lookup";
+            Ok(json!({"op":"list","base":"","rows":[],"partial":cut,"warning":""}))
         })
         .unwrap();
-        assert_eq!((asked, &got["near"]), (1, &json!(false)));
+        assert_eq!((asked, &got["near"]), (2, &json!(false)));
         assert!(field(&got, "warning").contains("Lecture partielle"));
         // Un refus reste un refus, y compris pour les noms voisins.
         assert!(run(&ask, &[], &mut |_| Err("Refus".into())).is_err());
@@ -401,6 +420,40 @@ mod tests {
         })
         .unwrap();
         assert_eq!(got["warning"], "Noms voisins non lus. Délai dépassé.");
+    }
+    #[test]
+    fn seule_une_liste_coupee_relit_l_identifiant_et_son_refus_ne_retire_rien() {
+        let crowd = (0..60)
+            .map(|n| {
+                let mut one = row(&format!("Zabel {n:02}"), &format!("zabel{n:02}"));
+                one["id"] = json!(format!("{n:08}-2222-3333-4444-555555555555"));
+                one
+            })
+            .collect::<Vec<_>>();
+        let find = |text: &str, cut: bool, alone: Data| {
+            let mut asked = 0;
+            let ask = json!({"op":"find","kind":"user","text":text});
+            let got = run(&ask, &[], &mut |q| {
+                asked += 1;
+                if q["op"] == "lookup" {
+                    return Ok(json!({"op":"list","base":"","rows":crowd,"partial":cut}));
+                }
+                assert_eq!(q["query"], text);
+                alone.clone()
+            });
+            let got = got.unwrap();
+            (got["rows"][0]["login"].clone(), got["total"].clone(), asked)
+        };
+        let answer = |rows: Vec<Value>| Ok(json!({"op":"list","base":"","rows":rows}));
+        let known = || answer(vec![row("Zoé Témoin", "ZAB")]);
+        assert_eq!(find("zab", false, known()), (json!("zabel00"), json!(60), 1));
+        assert_eq!(find("zab", true, known()), (json!("zab"), json!(61), 2));
+        for nothing in [answer(vec![]), Err("Refus".into())] {
+            assert_eq!(find("zab", true, nothing), (json!("zabel00"), json!(60), 2));
+        }
+        // Déjà dans la liste, il passe devant sans autre lecture. Un nom de plusieurs mots non plus.
+        assert_eq!(find("zabel42", true, known()), (json!("zabel42"), json!(60), 1));
+        assert_eq!(find("Zabel 07", true, known()), (json!("zabel07"), json!(60), 1));
     }
     #[test]
     fn un_compte_se_retrouve_par_son_identifiant_seul() {

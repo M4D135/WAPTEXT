@@ -58,7 +58,7 @@
  }
  // L’annuaire et le dépôt ne sont lus qu’à la demande. La palette reste ouverte pendant la lecture.
  function readDirectory(text,kinds){
-  const turn=lookup={text:fold(text),kinds,done:{}};
+  remember();const turn=lookup={text:fold(text),kinds,done:{}};
   const next=()=>{
    if(lookup!==turn)return;
    const kind=kinds.find(k=>!turn.done[k]);
@@ -73,7 +73,7 @@
  }
  let reading=false,trouble='';
  function readDepot(){
-  reading=true;trouble='';render(true);
+  remember();reading=true;trouble='';render(true);
   if(window.wxSource.catalog(got=>{
    const names=new Map();
    for(const p of got.packages||[]){const name=clean(p.name);if(!name)continue;const x=names.get(name)||{name,versions:0,text:''};x.versions++;x.text+=' '+fold([name,p.description].map(clean).join(' '));names.set(name,x)}

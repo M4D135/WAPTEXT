@@ -63,12 +63,13 @@ function pilote(bin){
  }
 }
 const pont=()=>{
- const suivis=[];window.recus=0;
+ const suivis=[];window.recus=0;window.partis=[];
  window.wxDire=texte=>{const data=JSON.parse(texte);suivis.forEach(run=>run({data}));recus++};
  window.chrome=window.chrome||{};
  window.chrome.webview={
   addEventListener(event,run){if(event==='message')suivis.push(run)},
   postMessage(message){
+   partis.push(message.action);
    // Aucun serveur WAPT ici. Le relevé fictif donné au pilote se lit aussi dans la page.
    if(message.action==='Api'&&window.parcFictif){
     const base={server:'https://wapt.exemple.invalid',user:'technicien',savedUser:'technicien'},vu='2026-12-31T06:00:00';
@@ -734,10 +735,11 @@ const scenarios={
   assert.match(await s.lire(bandeau),/Lecture seule activée.*Choix valable jusqu’à la fermeture de cette fenêtre/);
   await s.vue('lecture-seule');
   await s.deplier('Options de sécurité du compte');
-  const verifier=await s.montrer(s.op('prepareAccountHarden')),recus=()=>page.evaluate(()=>window.recus);
+  // Une réponse en retard, comme celle de la vue enregistrée, n’est pas une demande partie de ce clic.
+  const verifier=await s.montrer(s.op('prepareAccountHarden')),demandes=()=>page.evaluate(()=>partis.filter(a=>a==='Studio').length);
   assert.equal(await verifier.getAttribute('aria-disabled'),'true');
-  const nombre=await recus();await verifier.click({force:true});
-  assert.equal(await s.statut(),'Lecture seule activée. Rien n’a été envoyé.');assert.equal(await recus(),nombre);
+  const nombre=await demandes();assert(nombre>0);await verifier.click({force:true});
+  assert.equal(await s.statut(),'Lecture seule activée. Rien n’a été envoyé.');assert.equal(await demandes(),nombre);
   const annuaire=form=>({action:'Studio',module:'Annuaire',form,revision:0,selected:[]});
   for(const message of [annuaire({op:'accountHarden'}),annuaire({op:'prepareAccountHarden',hardenDelegate:'1'}),annuaire({op:'directoryEdit'}),annuaire({op:'accountDisable'}),
    annuaire({op:'ouCreate'}),annuaire({op:'groupMove'}),annuaire({op:'leafDelete'}),annuaire({op:'operation-inconnue'}),{action:'Studio',module:'Entreprise',form:{op:'confirm'}},
@@ -825,6 +827,14 @@ const scenarios={
   await s.vue('verrouillage-homonyme');
   assert.match(await s.question('Déverrouiller le compte utilisateur'),/camille\.exemple/);await s.accepter();
   assert.deepEqual(await s.constat(cible,'lockoutTime'),['0']);assert.equal((await s.ecritures()).length,1);
+  // Le lien de la fiche porte son identifiant unique. Ouvert depuis un autre écran, il la retrouve.
+  await page.evaluate(()=>{window.copie=''});await s.clic('Copier le lien');await page.waitForFunction(()=>window.copie);
+  const lien=await page.evaluate(()=>copie),libre=()=>page.waitForFunction(()=>!wxBusy());
+  assert.equal(lien,'waptext-cli.exe open fiche compte '+await s.banc({op:'guid',dn:cible}));
+  const ouvrir=async texte=>{await page.evaluate(()=>show('Postes'));await libre();await page.evaluate(t=>wxLiens.open(t),texte);await page.waitForFunction(()=>document.body.dataset.page==='Annuaire'&&!wxBusy())};
+  await s.fiche(['Utilisateurs','Accueil'],'Dominique Essai');await ouvrir(lien);
+  assert.match(await s.app.innerText(),/camille\.exemple/);assert.equal(await s.app.getByRole('button',{name:'Copier le lien'}).count(),1);
+  await ouvrir(lien.replace(/[^ ]+$/,'11111111-2222-3333-4444-555555555555'));assert.match(await s.statut(),/Identité absente/);
  },
 
  // Prise d’appel : une saisie, la personne et ses postes, puis le déverrouillage sans changer d’écran.
@@ -837,8 +847,15 @@ const scenarios={
   await page.evaluate(()=>show('Appel'));
   // Deux comptes portent ce mot, puis une faute de frappe : la liste, jamais un choix.
   await chercher('jetable');assert.match(await lire('#apSaid'),/^2 réponses/);assert(await vue.locator('#apFile').isHidden());
+  // Au clavier, un compte désactivé se réactive avec sa confirmation. Annuler rend le clavier au même bouton.
+  const clavier=()=>page.evaluate(()=>document.activeElement===document.body?'BODY':document.activeElement.textContent.trim());
+  await vue.locator('#apRows button',{hasText:'Désactivé'}).press('Enter');await libre();assert.equal(await clavier(),'Jetable Inactif');
+  const autres=vue.locator('#apUser').getByRole('button',{name:'Autres gestes'}),reactiver=page.locator('#wxMenu button',{hasText:'Réactiver le compte'});
+  await autres.press('Enter');assert.match(await s.question(reactiver),/jetable\.inactif/);await s.refuser();assert.deepEqual(await s.ecritures(),[]);assert.equal(await clavier(),'Autres gestes');
+  await autres.press('Enter');await s.question(reactiver);assert.match(await s.accepter(),/Compte réactivé/);await libre();
+  assert.match(await lire('#apUser'),/^Jetable Inactif Relire Actif /);assert.equal((await s.ecritures()).length,1);
   await chercher('camile exemple');assert.match(await lire('#apSaid'),/^Aucune réponse exacte/);assert.match(await lire('#apRows'),/^Noms proches Camille Exemple/i);
-  await chercher('introuvable zz');assert.match(await lire('#apSaid'),/^Aucune réponse dans l’annuaire ni dans le parc/);
+  await chercher('introuvable zz');assert.match(await lire('#apSaid'),/^Aucune réponse dans l’annuaire \(périmètre de la console\) ni dans le parc/);
   // Son identifiant ouvre sa fiche. Le journal désigne un autre poste que celui où elle travaille.
   await chercher('camille.exemple');
   assert.match(await lire('#apUser'),/Camille Exemple.*Verrouillé.*GG Accueil.*Verrouillages 1 .*Poste appelant P990001AA123002/i);

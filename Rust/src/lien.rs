@@ -96,7 +96,7 @@ pub(crate) fn button(row: &Value) -> String {
         return String::new();
     }
     format!(
-        r#"<button class="outline" data-command="link" data-link="{kind}:{id}">Copier le lien</button>"#
+        r#"<button class="outline ad-link" data-key="{kind}:{id}">Copier le lien</button>"#
     )
 }
 
@@ -449,7 +449,7 @@ mod tests {
     #[test]
     fn le_bouton_d_une_fiche_ne_porte_que_son_identifiant() {
         let html = button(&json!({"kind":"user","id":ID,"dn":"CN=Camille,DC=exemple,DC=invalid"}));
-        assert!(html.contains(&format!("data-link=\"user:{ID}\"")) && !html.contains("CN="));
+        assert!(html.contains(&format!("data-key=\"user:{ID}\"")) && !html.contains("CN="));
         for row in [
             json!({"kind":"ou","id":ID}),
             json!({"kind":"user","id":"\"><b>"}),
