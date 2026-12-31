@@ -219,7 +219,10 @@ const LOST={state:'unknown',text:'Accès WMI refusé',values:{}};
   await copy.click();await pause();await r.answer('HostCopy',{message:'Copie enregistrée et relue.'});await pause();assert(await gap.isHidden(),'Une copie complète efface l’avertissement');
   await confirm(true,'PC-LAB-0001');await r.answer('removeHost',{verified:true,message:'Fiche de PC-LAB-0001 retirée, relecture faite.'});await pause();assert.equal(await r.kind(),'ok');
   assert.match(await trace(),/Vérifié .*relecture faite/);assert(await remove.isDisabled());assert.match(await remove.getAttribute('data-why'),/déjà retirée/);
-  await r.shot('retrait-3');await r.end();
+  await r.shot('retrait-3');
+  // Un nouveau relevé tranche : si la fiche est revenue, l’écran ne la dit plus retirée.
+  await r.page.evaluate(()=>{natif.revision=2});await r.page.locator('#pn-removeHost').getByRole('button',{name:'Actualiser le parc'}).click();await pause();
+  await r.answer('hosts',await r.page.evaluate(()=>natif.park()));await pause();assert.match(await remove.getAttribute('data-why'),/Enregistrez d’abord la copie/);await r.end();
 
   // Fonctions coupées : ni bouton, ni registre, ni ouverture indirecte.
   const keys=['quickCheck','protection','oldProfiles','crashes','remoteAssist','remoteDesktop','wakeInfo','wake','wuaScan'];

@@ -158,7 +158,7 @@
  // Une demande part une fois. Refus, doute et envoi se lisent différemment, sans nouvel essai automatique.
  // La trace suit le poste : revenir sur sa fiche la montre encore.
  function trace(label){
-  const marks=new Map(),put=(mark)=>marks.set(pc().toLowerCase(),{at:Date.now(),...mark});
+  const marks=new Map(),put=mark=>marks.set(pc().toLowerCase(),{at:Date.now(),revision:window.wxSource.current()?.revision,...mark});
   window.addEventListener('wxLogout',()=>marks.clear());
   return {
    get:()=>marks.get(pc().toLowerCase()),
@@ -223,7 +223,8 @@
    two.append(part('Ce qui est effacé',['La fiche du poste sur le serveur WAPT.','Son inventaire, ses logiciels et son historique.','Son certificat peut être révoqué par le serveur.']),
     part('Ce qui ne change pas',['Le compte du poste dans l’annuaire.','Le paquet propre au poste dans le dépôt.','Le poste lui-même. Il reviendra s’il recontacte le serveur.']));
    body.append(P.facts([...identity(h).slice(0,3),['Identifiant',h?.uuid]]),two);
-   const gone=removed.get()?.tone==='ok'?'Fiche déjà retirée. Actualisez le parc.':'';
+   // Un nouveau relevé tranche : un poste revenu a de nouveau une fiche.
+   const last=removed.get(),gone=last?.tone==='ok'&&last.revision===window.wxSource.current()?.revision?'Fiche déjà retirée. Actualisez le parc.':'';
    const actions=bar(P.write('1. Enregistrer la copie…','download',()=>p.act('Admin',order({op:'HostCopy'}),{prompt:'Lecture de la fiche avant copie…',after(){saved={uuid:h.uuid,at:Date.now()};p.redraw()},failed(){saved=null;p.redraw()}}),{reason:blocked()||gone}),
     P.write('2. Retirer la fiche…','trash',()=>p.act('Admin',order({op:'removeHost'}),{prompt:'Préparation du retrait…',after(d){saved=null;removed.done(d);p.redraw()},failed(r){if(r.effect!=='none')saved=null;removed.failed(r);p.redraw()}}),
      {reason:blocked()||gone||(ready?'':'Enregistrez d’abord la copie de cette fiche.'),cls:'danger'}));

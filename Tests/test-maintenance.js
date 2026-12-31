@@ -104,7 +104,7 @@ const cache=(more={})=>({path:DIR,rows:PACKS.slice(0,3),count:3,bytes:6*GIO,olde
   await known('2026-10-11T07:00:00',/11\/10\/2026 07:00 · hier Avant votre demande Relevé WAPT du 12\/10\/2026 08:20/);
   await known('',/^– Date absente du relevé WAPT\.$/);
   // Deux minutes avant la demande : l’écart d’horloge suffit à l’expliquer.
-  await known(new Date(back-5*MIN).toISOString(),/Trop proche de votre demande pour conclure/);
+  await known(new Date(back-5*MIN).toISOString(),/Trop proche de votre demande pour conclure/);await t.shot('redemarrage-proche');
   await known(new Date(back-30000).toISOString(),/Après votre demande/);assert.match(said[0],/Observé pendant le suivi/);await t.shot('redemarrage');
   await t.click('#rebootNet');await t.answer('Network',{DNS:'192.0.2.1',Ping:'3 ms',Warning:''});await settle();assert.match((await proof())[0],/^3 ms Lu à 08:\d\d$/);
   await to(B,'Reboot');await settle();assert.deepEqual(await proof(),['– Non observé dans cette fenêtre.','– Non lu dans cette fenêtre.']);
