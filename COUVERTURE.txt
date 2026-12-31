@@ -251,7 +251,8 @@ Compléments de la série 3.5
   La stratégie horaire est générée en tant que paquet de recette distinct.
   Le fonctionnement du planificateur et du contrôle des tâches de l’agent
   doit être vérifié sur un poste Windows isolé avant toute généralisation.
-  La version distribuée permet déjà le redémarrage du service avec confirmation.
+  La version distribuée permet déjà le redémarrage du service avec confirmation,
+  après lecture de la file connue de WAPT.
   L’assistant de réparation des dépendances reste à intégrer et à valider.
 
 ADMINISTRATION WAPT
@@ -371,8 +372,13 @@ Diagnostic, inventaire et assistance                             | Partiel
   La fiche poste lit les relevés matériels et logiciels disponibles dans
   WAPT, dont les données WMI et DMI reconnues. Les outils de service,
   de partage, de cache et de journaux proposent des contrôles complémentaires
-  selon les droits Windows. Le bilan Windows à distance est une action
-  explicite. Les sondes personnalisées utilisent les relevés chargés.
+  selon les droits Windows. « Agir sur le poste » réunit le contrôle rapide,
+  la protection, les services, les sessions, les profils, les plantages, les
+  administrateurs locaux, l’approbation du domaine et les stratégies appliquées.
+  Le redémarrage annoncé, le réveil, la recherche Windows Update, le retrait
+  d’une fiche et le vidage du cache passent par une confirmation et une
+  relecture. Les deux derniers sont éteints au départ. Les profils se lisent
+  sans suppression. Le bilan Windows à distance est une action explicite. Les sondes personnalisées utilisent les relevés chargés.
   Les procédures guidées conservent les étapes et les constats avant
   et après intervention. Les anciens scripts restent externes.
 

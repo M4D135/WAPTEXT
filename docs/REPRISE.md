@@ -4,6 +4,37 @@
 
 [Reprendre dans Claude Code](../RELAIS-CLAUDE-CODE.md) avec le contexte, les limites et les commandes de recette.
 
+## Vérifier la 3.5-28
+
+La **Boîte à outils** gagne un onglet **Agir sur le poste**. Le [guide](AGIR-SUR-LE-POSTE.md) décrit ce que voit le technicien. Avant toute modification, connaître ces points d’entrée.
+
+- **Un seul panneau.** `Rust/interface/panneau.js` tient la lecture, son heure, l’avertissement, le bouton d’écriture et la place du clavier. Un nouvel outil s’y déclare par `wxPanneau.add`, avec sa fonction désactivable. Il arrive alors dans le clic droit, Ctrl + K et **Intervenir**.
+- **Lire ou écrire sur un poste.** `Rust/src/ops.rs` reçoit toutes les actions. `ops/orders.rs` valide une demande d’écriture et rédige sa question. Aucun nom de service, de classe ou de commande ne vient de la page.
+- **Demander à WAPT.** `Rust/src/gestures.rs` porte le réveil, la recherche Windows Update et le retrait. `Rust/src/admin/fiche.rs` écrit la copie exigée avant un retrait.
+- **Éteint au départ.** `OPTIONAL` dans `Rust/src/prefs.rs` et la même liste dans `features.js`. Une fonction de cette liste ne s’allume que par sa case.
+- **Série et annonce.** `serie.js` et `ops/series.rs` font passer dix postes un par un. `depart.js` tient le bandeau des redémarrages annoncés.
+
+| Comportement à conserver | Test |
+| --- | --- |
+| Une lecture refusée ou partielle vaut « – » ou « Inconnu » et se dit. Elle n’est jamais verte. | `ops::`, `test-poste.js`, `test-outils.js` |
+| Changer de poste efface l’écran et écarte la réponse de l’ancien. Une session fermée garde le relevé, marqué périmé. | `test-panneau.js`, `test-coupure.js` |
+| Un service n’est touché que si son état n’a pas changé depuis la lecture. Hors de la liste fixe, tout est refusé avant la question. | `ops::services::`, `ops::orders::` |
+| Une session se reconnaît par son numéro, sa personne et son heure d’ouverture. Sans heure, aucun bouton. | `ops::sessions::`, `test-poste.js` |
+| Seul **Relire le poste** prouve un redémarrage. Un code inattendu garde le doute et **Annuler**. | `ops::shutdown::`, `test-depart.js` |
+| La série s’arrête au premier échec et nomme les postes non touchés. Rien ne repart seul. | `ops::series::`, `test-serie.js` |
+| Une demande à WAPT part une seule fois. Un doute reste « À vérifier ». | `gestures::`, `test-outils.js` |
+| Un retrait demande 90 jours sans contact, une copie récente et le nom recopié. Le serveur est relu. | `admin::fiche::`, `gestures::`, `test-outils.js` |
+| Le vidage du cache part de l’inventaire affiché et s’arrête au premier écart. | `ops::cache::`, `test-maintenance.js` |
+| Le ping garde ses pertes dans la courbe et dans l’export. Un nom sans fiche unique ne reçoit rien. | `test-ping.js` |
+| L’historique ne place pas une ligne sans date et ne dit « vérifié » que pour un geste relu. | `test-historique.js`, `test-chronologie.js` |
+
+À qualifier avec deux postes Windows de recette et un serveur WAPT de recette. La liste détaillée est à la fin du [guide](AGIR-SUR-LE-POSTE.md#essais-à-faire-sur-une-machine-de-recette).
+
+- Sessions, services et extinction à distance, avec un compte administrateur du poste puis sans.
+- Approbation du domaine et stratégies appliquées sur un poste joint à un domaine de test.
+- Réveil d’un poste éteint, recherche Windows Update et retrait d’une fiche fictive.
+- `mstsc.exe` ouvert avec le seul nom du poste.
+
 ## Vérifier la 3.5-27
 
 La fiche du poste est refaite, Ctrl + K ouvre un geste sur la bonne cible et un lien rouvre la même fiche chez un collègue. Les guides de la [fiche](FICHE-DU-POSTE.md) et de [Ctrl + K et des liens](RECHERCHE-ET-LIENS.md) décrivent ce que voit le technicien. Avant toute modification, connaître ces points d’entrée.

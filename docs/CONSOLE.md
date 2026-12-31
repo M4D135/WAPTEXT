@@ -203,7 +203,9 @@ La règle : rien ne part vers le parc, l’annuaire, un poste ou le serveur, et 
 | Créer, signer ou envoyer un paquet, y compris celui des horaires | Contrôler un paquet et un certificat |
 | Modifier le menu WAPT, les comptes enregistrés, le serveur et son certificat | Se connecter, se déconnecter, changer de compte pour lire |
 | Enregistrer les règles de l’organisation, les lieux et les rattachements dans WAPTEXT-Master.json | Voir les aperçus, exporter un fichier |
-| Ouvrir le partage d’un poste, son cache ou son dossier de journaux dans l’Explorateur | Lire l’état du cache et les journaux dans WAPTEXT |
+| Ouvrir le partage d’un poste, son cache ou son dossier de journaux dans l’Explorateur, ouvrir le Bureau à distance | Lire l’état du cache et les journaux dans WAPTEXT |
+| Annoncer ou annuler un redémarrage, écrire à une session ou la fermer, agir sur un service, demander un traitement des stratégies, vider le cache | Lire les services, les sessions, la protection, les stratégies et l’historique d’un poste |
+| Réveiller un poste, demander une recherche Windows Update, retirer une fiche | Lire les adresses de réveil et les correctifs connus |
 
 Trois cas à connaître :
 

@@ -127,6 +127,17 @@ ALLER VITE AVEC CTRL + K
 • Dans la fiche d’un compte verrouillé, « Lire les verrouillages récents » nomme le poste d’où viennent les erreurs et l’ouvre dans WAPT.
 • « Copier le lien » donne une commande à coller dans Ctrl + K chez un collègue. Le lien ne porte ni serveur, ni compte, ni action.
 
+AGIR SUR UN POSTE
+
+• Boîte à outils → Agir sur le poste. Les mêmes gestes s’ouvrent par clic droit, par « Intervenir » et par Ctrl + K.
+• « Contrôle rapide » lit en une fois le ping, le service WAPT, les disques, la mémoire, l’horloge et le dernier démarrage.
+• « Prévenir puis redémarrer » affiche un message sur le poste et laisse un délai. Un bandeau garde « Annuler » jusqu’à la fin. Seul « Relire le poste » prouve le redémarrage.
+• « Sessions ouvertes » et « Services Windows » agissent sur une session ou un service à la fois, puis relisent.
+• « Réveiller le poste », « Recherche Windows Update » et « Retirer la fiche » passent par WAPT, une seule fois chacun. Un résultat incertain reste à vérifier.
+• Le retrait d’une fiche et le vidage du cache sont éteints au départ. Allumez leur case dans Fonctionnalités.
+• Postes : cochez jusqu’à dix postes pour relancer un service, jusqu’à cent pour tester la connexion.
+• L’onglet Historique de la fiche réunit contacts, paquets, correctifs, arrêts et gestes. Une date proche n’est pas une cause prouvée.
+
 IMPORTER DES NOMS DANS POSTES
 
 Dans Parc → Postes, cliquez sur « Importer des noms ». Le panneau remplace l’ancienne entrée « Liste WAPT » du menu. Collez une colonne de noms, importez un fichier TXT, TSV ou CSV ou choisissez « Reprendre la sélection ». Vérifiez la colonne détectée, les doublons, les rejets et les noms ambigus ou absents. « Copier le filtre » produit une liste de la forme PC01|PC02. « Copier en colonne » reprend un nom par ligne. La conversion et la copie fonctionnent hors connexion.
@@ -347,7 +358,7 @@ AUTRES OUTILS DE LA VERSION 3.5-26
 • Priorités regroupe les incidents joignables, les incidents à recontacter, les mises à jour, les contacts anciens, les inventaires incomplets, les audits en erreur et les sites à vérifier. Ces groupes peuvent se recouper. Le seuil en jours du tableau s’applique aux contacts anciens.
 • Évolutions compare les deux derniers chargements par identifiant de poste. La vue indique les apparitions, les sorties du périmètre et les modifications de version, état, joignabilité, audit, nom, système, site, OU et modèle. Une sortie peut correspondre à un changement de droits ou de périmètre. Recherchez un nom ou une ancienne valeur avant de conclure à une anomalie.
 • Postes → Recherche guidée. Combinez des champs et excluez un terme avec le signe moins. Essayez site:AA -os:"Windows 10" ou une adresse IP. Cochez de deux à quatre postes puis choisissez Comparer et, si nécessaire, limitez la vue aux différences.
-• Clic droit ou Maj + F10 sur une ligne de Postes. Le nom affiché en haut du menu indique la cible individuelle. Les commandes de groupe ne sont proposées que si la ligne fait partie d’une sélection multiple visible. Le menu ne déclenche ni redémarrage, ni écriture de droits, ni réinstallation.
+• Clic droit ou Maj + F10 sur une ligne de Postes. Le nom affiché en haut du menu indique la cible individuelle. Les commandes de groupe ne sont proposées que si la ligne fait partie d’une sélection multiple visible. Le menu ouvre un écran ou une confirmation. Il ne déclenche ni redémarrage, ni écriture de droits, ni réinstallation.
 
 MATÉRIEL ET LOGICIELS DÉJÀ INVENTORIÉS
 
@@ -407,7 +418,7 @@ Une sélection multiple ou masquée par un filtre efface la cible automatique. L
 
 Dans Agent WAPT → Maintenance, sous « Service », « Cache » et « Journaux », le premier volet utilise les informations de WAPT. Les compteurs dépendent des remontées de l’agent. La joignabilité ne prouve pas l’état du service. Le nombre de mises à jour n’indique pas le contenu du cache.
 
-• « Lire le service Windows » utilise les API de gestion des services et vérifie l’identité du poste distant. Une configuration inaccessible peut laisser l’état lisible. Le démarrage et le redémarrage du service restent des actions Windows séparées avec confirmation.
+• « Lire le service Windows » utilise les API de gestion des services et vérifie l’identité du poste distant. Une configuration inaccessible peut laisser l’état lisible. Le démarrage et le redémarrage du service restent des actions Windows séparées avec confirmation. « Vérifier la file » lit d’abord les tâches connues de WAPT.
 • Cache et journaux utilisent le disque local ou un accès SMB au partage C$ sous le profil choisi. Dossiers WAPT reconnus sur C: sous WXDEMOAPP\wapt, Program Files (x86)\wapt et Program Files\wapt. Sous-dossiers private\cache ou cache pour les paquets, log ou logs pour les journaux. Rapports WXQ sous C:\WXQ\WXLOGS. Seules les métadonnées des fichiers distants sont analysées.
 • L’ouverture dans l’Explorateur respecte les connexions SMB déjà établies. En cas de conflit 1219, contrôlez la session existante. WAPTEXT n’interrompt pas automatiquement les connexions en cours.
 
@@ -452,7 +463,7 @@ ASSISTANCE WINDOWS ET ANNUAIRE
 • Vérifiez le nom affiché avant toute opération. Utilisez un nom Windows ou son nom DNS complet dans le domaine Windows détecté. Une adresse IP seule ne suffit pas. En cas de noms incohérents ou de correspondances multiples, corrigez la cible avant de continuer.
 • Le poste local est admis pour les lectures avec la session Windows courante, notamment réseau, diagnostics, état du service, cache et journaux. Les actions sensibles d’assistance locale sont bloquées, notamment le démarrage ou redémarrage du service, le redémarrage Windows, LAPS, le déplacement d’OU et le renommage.
 • Le « Bilan Windows » interroge explicitement WMI, avec quatre lectures simultanées au maximum. Un profil de poste explicite est validé avant la première lecture distante du lot. En cas de rejet d’identité reconnu, les nouvelles lectures cessent. Un simple refus d’accès sur un poste ne suffit pas à interrompre le lot. Si le poste du technicien figure dans le lot sous son nom, il est contrôlé localement avec la session Windows courante. Les alias de bouclage restent exclus. L’export CSV porte sur tous les résultats obtenus, même si la vue est filtrée. Conservez les exports dans un emplacement autorisé.
-• À distance, les contrôles dépendent du DNS, du pare-feu, de WMI/DCOM, d’ICMP, de SMB et des droits du compte selon l’outil. Vérifiez les tâches en cours avant d’agir sur waptservice. Prévenez l’utilisateur avant tout redémarrage forcé, qui peut faire perdre les travaux en cours.
+• À distance, les contrôles dépendent du DNS, du pare-feu, de WMI/DCOM, d’ICMP, de SMB et des droits du compte selon l’outil. Vérifiez les tâches en cours avant d’agir sur waptservice. Un redémarrage forcé peut faire perdre les travaux en cours. « Prévenir puis redémarrer » affiche un message et laisse un délai, annulable.
 • En mode automatique, choisissez le type P, S ou V, un site de deux lettres et un service de trois caractères alphanumériques. Le premier numéro disponible est recherché de 001 à 999. Le nom manuel reste possible. L’option de déplacement lors d’un changement de site dépend de la sélection automatique. Après vérification, relisez le nom et l’unité avant confirmation.
 • Un renommage accepté peut rester en attente de réplication ou de redémarrage. Si le déplacement n’est pas confirmé, relisez l’objet AD avant de reprendre uniquement l’étape manquante. WAPTEXT n’effectue aucune jonction de domaine ni opération Entra dans ce parcours. Le redémarrage se lance séparément.
 • « Windows LAPS » concerne un seul poste à la fois et exige les droits délégués dans Active Directory. L’ancien Microsoft LAPS n’est pas pris en charge. « Consulter LAPS » affiche le compte et l’expiration disponibles. Le mot de passe n’est ni affiché ni journalisé. Sur un poste de confiance, « Copier le mot de passe » est utilisable une fois dans les 60 secondes. WAPTEXT tente de vider le presse-papier après 30 secondes si son contenu n’a pas changé. Évitez les gestionnaires et la synchronisation du presse-papier.
