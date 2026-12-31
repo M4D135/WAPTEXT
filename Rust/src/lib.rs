@@ -37,6 +37,7 @@ mod selection;
 mod settings;
 mod sites;
 mod studio;
+mod taskbar;
 mod transport;
 mod wads;
 mod waves;

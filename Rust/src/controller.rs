@@ -461,6 +461,7 @@ impl<'a> Controller<'a> {
         let watch = self.studio.book.journal.watch(&v);
         let reply = self.process(v, gui, active);
         self.studio.book.journal.settle(watch, &reply, error_status);
+        crate::taskbar::allow(|key| self.off(key));
         reply
     }
     fn process(&mut self, mut v: Value, gui: &Sender<String>, active: &AtomicU8) -> String {
@@ -1124,6 +1125,20 @@ mod tests {
         assert_eq!(rows(&mut host), [0, 0, 0]);
     }
     #[test]
+    fn les_reglages_de_l_icone_suivent_chaque_demande() {
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        let mut seen = |disabled: Value| {
+            host.disabled = disabled;
+            host.handle(json!({"action":"Inconnue"}), &tx, &AtomicU8::new(0));
+            crate::taskbar::allowed()
+        };
+        assert_eq!(crate::taskbar::allowed(), 0);
+        assert_eq!(seen(Value::Null), 15);
+        assert_eq!(seen(json!(["taskReads", "taskThresholds"])), 5);
+        assert_eq!(seen(json!(["taskProgress"])), 14);
+    }
+    #[test]
     fn obsolete_inventory_command_never_reaches_windows() {
         let mut host = Controller::new(Path::new("."), Launch::default());
         host.started = true;
@@ -1584,6 +1599,32 @@ mod tests {
             droits(0o600);
         }
         assert_eq!(demande(&mut host, json!({"action":"Admin","op":"Acl"}))["ok"], true);
+    }
+
+    /// La case coupée vaut aussi pour une demande qui ne vient pas de l’écran.
+    #[cfg(not(windows))]
+    #[test]
+    fn la_case_des_recus_d_envoi_vaut_aussi_dans_la_session() {
+        if crate::master::dossier_portable(
+            "controller::tests::la_case_des_recus_d_envoi_vaut_aussi_dans_la_session",
+            r#"{"format":"WAPTEXT-Master-2"}"#,
+        )
+        .is_none()
+        {
+            return;
+        }
+        crate::profile::save("https://alpha.exemple.invalid", "").unwrap();
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        demande(&mut host, json!({"action":"Init"}));
+        host.session = admin::Session::opened("https://alpha.exemple.invalid", "pilote");
+        for op in ["SendsRead", "SendsPurge", "SendsPurgeConfirm"] {
+            for (disabled, refused) in [(json!(["sendReceipts"]), true), (json!([]), false)] {
+                host.disabled = disabled;
+                let r = demande(&mut host, json!({"action":"Admin","op":op}));
+                let off = r["error"] == "Fonction désactivée dans la configuration.";
+                assert_eq!((&r["ok"], off), (&json!(false), refused), "{op} {r}");
+            }
+        }
     }
 
     #[test]

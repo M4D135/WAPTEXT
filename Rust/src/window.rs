@@ -404,6 +404,7 @@ pub fn run(
     let mut initialized = false;
     let mut closing = false;
     let mut msg = MSG::default();
+    let mut taskbar = crate::taskbar::Taskbar::default();
 
     // La même boucle pompe Win32 pendant le démarrage asynchrone et après Init.
     // Les appels au contrôleur restent en dehors des callbacks COM.
@@ -465,11 +466,15 @@ pub fn run(
                 }
                 initialized = true;
             }
-            handler(request);
+            // L’icône appartient à la fenêtre. Le contrôleur ne voit pas ces messages.
+            if !taskbar.receive(&request) {
+                handler(request);
+            }
         }
         if verif {
             continue;
         }
+        taskbar.tick(hwnd);
         for _ in 0..32 {
             let reply = match replies.try_recv() {
                 Ok(line) if line == crate::END => return Ok(()),
