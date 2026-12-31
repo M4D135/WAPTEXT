@@ -757,7 +757,7 @@ impl Session {
         hosts
     }
     /// Écarter des postes des lots, ou les rendre avec une raison vide. Rien ne part au serveur.
-    fn set_aside(&mut self, v: &Value) -> Result<Value, String> {
+    pub(crate) fn set_aside(&mut self, v: &Value) -> Result<Value, String> {
         let why = string(&v["reason"]).trim();
         if why.chars().count() > 120 || why.chars().any(char::is_control) {
             return Err("Écrivez une raison de 120 caractères au plus, sur une ligne.".into());
