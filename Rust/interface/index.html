@@ -1296,7 +1296,14 @@ function requestFor(action,rid){
 // bonne. Le menu, l’en-tête, les autres vues et la barre d’état restent utilisables.
 function filled(read){
  if(read.lane==='annuaire')return $('Annuaire').querySelector('[data-studio]');
+ // Le bilan Windows est un onglet du tableau de bord. Le parc se consulte à côté.
+ if(read.action==='Fleet')return $('desktopChecks');
  return read.lane==='poste'&&(!read.bound||read.bound===pc())?$(read.page):null
+}
+// Ouvrir la vue d’une lecture, sur l’onglet qui porte son résultat.
+function reopen(read){
+ show(read.page);
+ if(read.action==='Fleet'&&page==='Parc')$('viewWindows').click()
 }
 // Une lecture se termine pendant que le technicien travaille ailleurs. Le focus ne
 // rejoint le résultat que s’il n’a pas bougé depuis la demande.
@@ -1310,7 +1317,7 @@ function holdViews(){
  for(const n of all('[data-held]'))if(!held.has(n)){
   n.inert=false;n.removeAttribute('aria-busy');n.removeAttribute('data-held');
   const back=heldFocus.get(n);heldFocus.delete(n);
-  if(back?.isConnected&&!back.disabled&&n.id===page&&document.activeElement===document.body&&!document.querySelector('dialog[open]'))back.focus({preventScroll:true})
+  if(back?.isConnected&&!back.disabled&&$(page)?.contains(n)&&document.activeElement===document.body&&!document.querySelector('dialog[open]'))back.focus({preventScroll:true})
  }
  for(const n of held)if(!n.hasAttribute('data-held')){
   if(n.contains(document.activeElement))heldFocus.set(n,document.activeElement);
@@ -1377,9 +1384,9 @@ function notice(message='Prêt.',kind='info',action){
  if(action===undefined&&said?.action)action=said.action;
  // Un résultat livré à une vue masquée dit d’où il vient et comment le retrouver.
  if(delivering?.away&&kind!=='busy'){
-  const {label,page:from}=delivering;
+  const {label,page:from,action:asked}=delivering;
   message=label+' · '+(message==='Prêt.'?'Résultat prêt.':message);
-  if(action===undefined)action={label:'Ouvrir',run:()=>show(from)}
+  if(action===undefined)action={label:'Ouvrir',run:()=>reopen({page:from,action:asked})}
  }
  // Sans barre d’état, une lecture en cours n’apparaît qu’ici.
  if(message==='Prêt.'&&reads.size&&window.wxBar?.shown?.()!==true){message=[...reads.values()].at(-1).label+' · Lecture en cours…';kind='busy'}
@@ -2856,7 +2863,8 @@ function receive(event){
  if(!asked)return;
  if(asked===exclusive){pending='';exclusive=null;hide('stop',true);$('stop').disabled=false}
  else reads.delete(asked.rid);
- delivering=delivered=Object.assign(asked,{away:!!asked.lane&&asked.page!==page});
+ const here=asked.page===page&&!(action==='Fleet'&&$('desktopChecks').hidden);
+ delivering=delivered=Object.assign(asked,{away:!!asked.lane&&!here});
  if(asked.away&&response.ok&&!data.error&&lasting.has(action==='Api'?asked.op:action))unread.set(asked.page,asked);
  try{deliver(action,response,data,asked)}
  finally{
@@ -2872,7 +2880,7 @@ function deliver(action,response,data,asked){
   notice([asked.label,response.error||data.error||'Lecture abandonnée.'].filter(Boolean).join(' · '));return
  }
  // La ligne d’accès appartient à la page affichée, pas à celle de la demande.
- if(!asked.away)window.wxAccess?.result(action,response);
+ if(!asked.lane||asked.page===page)window.wxAccess?.result(action,response);
  // Un profil modifié ailleurs ferme la session depuis n’importe quelle action.
  // Les lectures WAPT et l’administration traitent déjà ce signal.
  if(response.closed===true&&!['Api','Admin','ApiLogout'].includes(action))

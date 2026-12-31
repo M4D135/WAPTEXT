@@ -124,6 +124,14 @@ const suites={
   await page.evaluate(()=>{const b=document.activeElement;b.blur();show('Depot')});
   await page.locator('#barRunning .bar-name').filter({hasText:'Bilan Windows'}).click();
   assert.equal(await t.on(),'Parc');assert(await page.isHidden('#barPanel'));
+  // Une opération exclusive grise les raccourcis. L’arrêt et les messages restent à portée.
+  await page.evaluate(()=>{show('Depot');send('Names')});
+  const free=q=>page.locator(q).first().evaluate(n=>getComputedStyle(n).pointerEvents!=='none');
+  assert.deepEqual([await free('.bar-read .bar-name'),await free('#barServer'),await free('#barChecked')],[false,false,false]);
+  await page.locator('.bar-read .bar-name').first().evaluate(n=>n.click());assert.equal(await t.on(),'Depot');
+  assert(await free('.bar-read .bar-stop'));await t.click('#barBell');assert(await page.isVisible('#barPanel'));await page.keyboard.press('Escape');
+  await page.evaluate(()=>natif.reply(natif.take('Names'),{names:[]}));
+  assert(await free('#barServer'));
   for(const name of ['Fleet','catalog','server'])await page.evaluate(name=>natif.reply(natif.take(name),{rows:[],packages:[],health:{},checks:[]}),name);
   await page.clock.runFor(200);
   assert.equal(await page.locator('.bar-read').count(),0);assert(await page.isHidden('#barMore'));

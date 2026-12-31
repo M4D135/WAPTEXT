@@ -201,6 +201,13 @@ const suites={
   assert.equal(await t.on(),'Parc');assert.equal(await t.kind(),'error');
   assert.equal(await t.status(),'Annuaire · Contrôleur fictif injoignable.');
   assert.equal(await page.textContent('#Annuaire .resultat'),'Trois comptes fictifs');
+  // Vue affichée, le clavier retrouve le bouton utilisé.
+  await go(page,'Annuaire');await t.answer('open',studio('Annuaire',directory('Trois comptes fictifs'),1));
+  await page.focus('#Annuaire [data-op=search]');await page.keyboard.press('Enter');
+  await page.waitForFunction(()=>document.activeElement===document.body);
+  await t.answer('search',{},{ok:false,error:'Contrôleur fictif injoignable.'});
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.op),'search');
+  await go(page,'Parc');
 
   // Un transfert vers Postes remplacerait la sélection en cours. Il attend un clic.
   await go(page,'Annuaire');await t.answer('open',studio('Annuaire',directory('Retour'),1));
@@ -569,6 +576,42 @@ const suites={
   assert.equal(await t.on(),'Postes');
   await go(page,'Inventaire');
   assert.match(await t.text('#ivLiveFacts'),/Windows fictif direct/);
+  await t.end()
+ },
+
+ // Le bilan Windows dure des minutes. Il ne retient que son onglet du tableau de bord.
+ async bilan(browser){
+  const t=await start(browser),{page}=t,rows=()=>page.locator('#fleetRows tr').count();
+  const run=async()=>{await t.click('#viewWindows');await page.fill('#fleetInput',fqdn(1)+'\n'+fqdn(2));await t.click('#fleetStart');await t.waiting('Fleet')};
+  const answer={message:'Bilan terminé.',rows:[{name:fqdn(1),status:'OK',os:'Windows 11'},{name:fqdn(2),status:'Alerte',os:'Windows 11'}]};
+  await run();
+  assert.deepEqual(await page.evaluate(()=>[locked(),$('Parc').inert,$('desktopChecks').inert]),[false,false,true]);
+  await t.click('#viewServer');
+  await page.locator('#dashboard input[type=search]').first().fill('PC-LAB-0004');
+  await page.waitForFunction(()=>document.querySelectorAll('#dashboard tbody tr').length===1);
+  await t.progress('Fleet',{status:'Inventaire Windows en lecture seule',stats:'1 / 2 · 50 %',canStop:true});
+  // L’onglet est masqué. Le résultat s’annonce et s’ouvre au bon endroit.
+  await t.answer('Fleet',answer);
+  assert(await page.isVisible('#dashboard'));assert(await page.isHidden('#desktopChecks'));
+  assert.equal(await t.status(),'Bilan Windows · Bilan terminé.');
+  await t.click('#footerAction');
+  assert(await page.isVisible('#desktopChecks'));assert.equal(await rows(),2);
+  // Depuis la barre d’état, la lecture s’ouvre aussi sur son onglet.
+  await run();await go(page,'Postes');
+  await page.locator('.bar-read .bar-name').click();
+  assert.equal(await t.on(),'Parc');assert(await page.isVisible('#desktopChecks'));
+  // Affiché, il ne propose rien à ouvrir. Un échec rend le clavier au bouton utilisé.
+  await t.answer('Fleet',{},{ok:false,error:'Accès refusé par le poste fictif.'});
+  assert.equal(await t.status(),'Accès refusé par le poste fictif.');assert(await page.isHidden('#footerAction'));
+  await page.focus('#fleetStart');await page.keyboard.press('Enter');
+  await page.waitForFunction(()=>document.activeElement===document.body);
+  await t.answer('Fleet',{},{ok:false,error:'Accès refusé par le poste fictif.'});
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'fleetStart');
+  // La liste a changé pendant le bilan. Son résultat parlerait d’autres postes.
+  await t.click('#fleetStart');await t.waiting('Fleet');
+  await page.evaluate(()=>wxSource.prepare([wxSource.current().hosts[4].name]));
+  await t.answer('Fleet',answer);
+  assert.equal(await rows(),0);assert.match(await t.status(),/La liste a changé pendant le bilan\. Résultat écarté\.$/);
   await t.end()
  },
 
