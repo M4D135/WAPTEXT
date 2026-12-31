@@ -264,7 +264,8 @@ const PROTECTION={at:'08:01',unread:2,lines:[{key:'defender',title:'Antivirus Wi
    'services','sessions','printJobs','trust','localAdmins','appliedPolicies','series','history'];
   const off=await start(browser,{style:{disabled:keys}});
   await off.page.evaluate(()=>show('Toolbox'));assert(await off.page.locator('#at-poste-tab').isHidden());
-  assert(panels.length>=keys.length-1);assert.deepEqual(await off.page.evaluate(()=>wxPanneau.panels()),[]);
+  // « wakeInfo » partage le panneau du réveil, « history » est un onglet de la fiche. Tous les autres ont le leur.
+  assert.equal(panels.length,keys.length-2);assert.deepEqual(await off.page.evaluate(()=>wxPanneau.panels()),[]);
   assert.deepEqual(await off.page.evaluate(ids=>ids.filter(id=>wxPanneau.open(id)||wxGestes.of('host',wxSource.current().hosts[0]).some(g=>g.id===id)),panels),[]);
   for(const [action,params] of [['QuickCheck',{}],['Protection',{}],['Profiles',{}],['Crashes',{}],['RemoteAssist',{}],['RemoteDesktop',{}],['Admin',{op:'wake'}],['Admin',{op:'wuaScan'}],['Admin',{op:'removeHost'}],['Admin',{op:'HostCopy'}],['PurgeCache',{}],['Api',{op:'wakeInfo'}]])
    assert.equal(await off.page.evaluate(([a,p])=>send(a,p),[action,params]),false,action+' '+(params.op||''));

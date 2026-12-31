@@ -199,7 +199,7 @@
    const host=found[0],name=pc();
    return wapt('inventory',host,(data,why)=>{
     if(pc()!==name){notice('La cible a changé pendant la lecture. Résultat écarté.','warn');return}
-    known={data,why,at:Date.now()};draw();
+    known={data,why,at:Date.now()};draw();P.raise(card);
     notice(why?'Réponse WAPT inconnue. '+why:'Réponse du serveur WAPT reçue. Le poste n’a pas été contacté.',why?'warn':'ok')
    },'Lecture de l’agent dans WAPT · '+name+'…')
   }
