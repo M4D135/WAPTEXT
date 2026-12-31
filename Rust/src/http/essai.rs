@@ -8,6 +8,8 @@ pub(crate) struct Reponse {
     pub(crate) code: u16,
     pub(crate) corps: Value,
     pub(crate) cookie: Option<String>,
+    /// Délai demandé avant un nouvel essai, tel que le serveur l’écrit.
+    pub(crate) attente: Option<&'static str>,
 }
 impl Reponse {
     pub(crate) fn ok(resultat: Value) -> Self {
@@ -18,6 +20,7 @@ impl Reponse {
             code,
             corps: json!({"success":code==200,"result":resultat}),
             cookie: None,
+            attente: None,
         }
     }
 }
@@ -28,11 +31,20 @@ pub(crate) fn client(
     let agent = Agent::config_builder()
         .https_only(true)
         .http_status_as_error(false)
+        // Le même témoin que le client livré, pour que chaque refus ait sa cause.
+        .middleware(cause::watch)
         .middleware(move |demande: Request<SendBody>, _: MiddlewareNext| {
             let chemin = demande.uri().path_and_query().map_or("", |p| p.as_str());
             let cookie = demande.headers()["cookie"].to_str().unwrap();
             let r = serveur(chemin, cookie);
+            // Un code nul joue un serveur injoignable.
+            if r.code == 0 {
+                return Err(ureq::Error::ConnectionFailed);
+            }
             let mut reponse = Response::builder().status(r.code);
+            if let Some(delai) = r.attente {
+                reponse = reponse.header("retry-after", delai);
+            }
             if let Some(c) = r.cookie {
                 reponse = reponse.header("set-cookie", format!("session={c}; HttpOnly"));
             }

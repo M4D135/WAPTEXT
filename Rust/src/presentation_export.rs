@@ -11,6 +11,12 @@ const LARGE: &str = "Présentation trop volumineuse. Réduisez le nombre de widg
 const LIMIT: usize = 48 * 1024 * 1024;
 const XML: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#;
 
+// Teinte et contour d’une catégorie, choisis par la page. Les points vont de 0 à 100.
+#[derive(Clone)]
+struct Mark<'a> {
+    color: &'a str,
+    points: Vec<(f64, f64)>,
+}
 struct Widget<'a> {
     title: &'a str,
     section: &'a str,
@@ -20,6 +26,7 @@ struct Widget<'a> {
     caption: &'a str,
     rows: Vec<(&'a str, f64)>,
     visible: Vec<(String, f64)>,
+    marks: Vec<Mark<'a>>, // Une par ligne visible, ou aucune en palette standard.
     hidden: usize, // Lignes absentes de l’extrait, hors ligne « Autres ».
     pages: Vec<usize>,
 }
@@ -64,6 +71,30 @@ fn id(v: &Value) -> Result<String> {
     }
     Ok(title(v, 128)?.to_owned())
 }
+fn hue(v: &Value) -> Result<&str> {
+    text(v, 7)?
+        .strip_prefix('#')
+        .filter(|c| c.len() == 6 && c.bytes().all(|b| b.is_ascii_hexdigit()))
+        .ok_or_else(|| BAD.into())
+}
+fn mark(v: &Value) -> Result<Mark<'_>> {
+    let mut points = Vec::new();
+    for p in v["points"]
+        .as_array()
+        .filter(|a| (3..=64).contains(&a.len()))
+        .ok_or(BAD)?
+    {
+        let p = (number(&p[0])?, number(&p[1])?);
+        if !(0.0..=100.0).contains(&p.0) || !(0.0..=100.0).contains(&p.1) {
+            return Err(BAD.into());
+        }
+        points.push(p);
+    }
+    Ok(Mark {
+        color: hue(&v["color"])?,
+        points,
+    })
+}
 // Limite de lecture du graphique uniquement. Les données détaillées restent complètes.
 fn visible(rows: &[(&str, f64)], kind: &str, limit: usize, raw: bool) -> Vec<(String, f64)> {
     let count = limit.min(rows.len());
@@ -84,16 +115,13 @@ fn visible(rows: &[(&str, f64)], kind: &str, limit: usize, raw: bool) -> Vec<(St
     }
     result
 }
-fn widget(v: &Value) -> Result<Widget<'_>> {
+fn widget<'a>(v: &'a Value, palette: &[Mark<'a>]) -> Result<Widget<'a>> {
     let kind = text(&v["type"], 10)?;
-    let color = text(&v["color"], 7)?.strip_prefix('#').ok_or(BAD)?;
-    if color.len() != 6
-        || !color.bytes().all(|c| c.is_ascii_hexdigit())
-        || !matches!(
-            kind,
-            "number" | "bar" | "column" | "ring" | "line" | "table"
-        )
-    {
+    let color = hue(&v["color"])?;
+    if !matches!(
+        kind,
+        "number" | "bar" | "column" | "ring" | "line" | "table"
+    ) {
         return Err(BAD.into());
     }
     let mut rows = Vec::new();
@@ -115,8 +143,20 @@ fn widget(v: &Value) -> Result<Widget<'_>> {
     } else {
         rows.len() - shown.len()
     };
+    let mut marks = Vec::new();
+    if let Some(list) = v.get("marks") {
+        for n in list.as_array().ok_or(BAD)? {
+            let n = n.as_u64().and_then(|n| palette.get(n as usize));
+            marks.push(n.ok_or(BAD)?.clone());
+        }
+        // Une marque de moins donnerait à une catégorie la forme d’une autre.
+        if marks.len() != shown.len() {
+            return Err(BAD.into());
+        }
+    }
     Ok(Widget {
         visible: shown,
+        marks,
         hidden,
         title: title(&v["title"], 256)?,
         section: text(&v["section"], 256)?,
@@ -141,6 +181,12 @@ fn validate(data: &Value) -> Result<Deck<'_>> {
         slides: Vec::new(),
         widgets: Vec::new(),
     };
+    let mut palette = Vec::new();
+    if let Some(list) = data.get("palette") {
+        for v in list.as_array().filter(|a| a.len() <= 32).ok_or(BAD)? {
+            palette.push(mark(v)?);
+        }
+    }
     let mut all = BTreeMap::new();
     for v in data["widgets"]
         .as_array()
@@ -177,7 +223,7 @@ fn validate(data: &Value) -> Result<Deck<'_>> {
             let index = match selected.get(&key) {
                 Some(&i) => i,
                 None => {
-                    let w = widget(all.get(&key).ok_or(BAD)?)?;
+                    let w = widget(all.get(&key).ok_or(BAD)?, &palette)?;
                     nrows += w.rows.len();
                     if nrows > 100_000 {
                         return Err(LARGE.into());
@@ -404,6 +450,11 @@ impl<'a> Scene<'a> {
     fn polygon(&mut self, c: &'a str, p: Vec<(f64, f64)>) {
         self.0.push((c, Shape::Polygon(p)))
     }
+    fn mark(&mut self, c: &'a str, m: &Mark<'a>, x: f64, y: f64, size: f64) {
+        let at = |middle: f64, v: f64| middle + (v - 50.) * size / 100.;
+        let points = m.points.iter().map(|p| (at(x, p.0), at(y, p.1)));
+        self.polygon(c, points.collect());
+    }
     fn segment(&mut self, c: &'a str, a: (f64, f64), b: (f64, f64)) {
         let (x, y) = (b.0 - a.0, b.1 - a.1);
         let length = x.hypot(y).max(0.01);
@@ -546,7 +597,12 @@ impl<'a> Scene<'a> {
         let mut angle = -std::f64::consts::FRAC_PI_2;
         for i in 0..n {
             let (label, value) = (w.visible[i].0.as_str(), w.visible[i].1);
-            let color = if i == 0 { w.color } else { PALETTE[i - 1] };
+            let mark = w.marks.get(i);
+            let color = match mark {
+                Some(m) => m.color,
+                None if i == 0 => w.color,
+                None => PALETTE[i - 1],
+            };
             let delta = value / total * std::f64::consts::TAU;
             if delta > 0. {
                 let steps = (delta * 16.).ceil() as usize;
@@ -561,10 +617,18 @@ impl<'a> Scene<'a> {
                         .chain((0..=steps).rev().map(|k| point(k, 0.68)))
                         .collect(),
                 );
+                // Un secteur trop mince ne porte pas de forme. Sa légende la garde.
+                if let Some(m) = mark.filter(|_| value / total >= 0.05) {
+                    let (a, r) = (angle + delta / 2., radius * 0.84);
+                    self.mark(WHITE, m, cx + r * a.cos(), cy + r * a.sin(), radius * 0.17);
+                }
                 angle += delta;
             }
             let ly = cy + (i as f64 - n as f64 / 2.) * step;
-            self.fill(color, Rect(start, ly + 7., 10., 10.));
+            match mark {
+                Some(m) => self.mark(color, m, start + 5., ly + 12., 11.),
+                None => self.fill(color, Rect(start, ly + 7., 10., 10.)),
+            }
             let sz = (free / 14.).clamp(9., 15.);
             self.text(
                 INK,
@@ -1454,6 +1518,70 @@ mod tests {
             scene.0.last(),
             Some((_, Shape::Text { content, .. })) if content == "765"
         ));
+    }
+
+    #[test]
+    fn accessible_ring_gives_each_category_its_color_and_its_shape() {
+        let source = |marks: Option<Value>| {
+            let mut d = sample();
+            let w = &mut d["widgets"][0];
+            w["type"] = json!("ring");
+            w["limit"] = json!(2);
+            if let Some(marks) = marks {
+                w["marks"] = marks;
+                d["palette"] = json!([
+                    {"color":"#112233","points":[[0,0],[100,0],[50,100]]},
+                    {"color":"#445566","points":[[0,0],[100,0],[100,100],[0,100]]},
+                    {"color":"#778899","points":[[50,0],[100,40],[80,100],[20,100],[0,40]]},
+                ]);
+            }
+            d
+        };
+        // Contour d’une légende : ni un secteur, long de dizaines de points, ni la forme blanche posée dessus.
+        let read = |d: &Value| {
+            let deck = validate(d).unwrap();
+            let mut scene = Scene::default();
+            scene.ring(&deck.widgets[0], Rect(0., 0., 400., 160.));
+            let (mut arcs, mut keys, mut inside, mut texts) = (vec![], vec![], 0, vec![]);
+            for (c, shape) in &scene.0 {
+                match shape {
+                    Shape::Polygon(p) if p.len() > 12 => arcs.push(c.to_string()),
+                    Shape::Polygon(p) if *c != WHITE => keys.push((c.to_string(), p.len())),
+                    Shape::Polygon(_) => inside += 1,
+                    Shape::Box(_) => keys.push((c.to_string(), 4)),
+                    Shape::Text { content, .. } => texts.push(content.clone()),
+                }
+            }
+            (arcs, keys, inside, texts)
+        };
+        let accessible = read(&source(Some(json!([2, 0, 1]))));
+        assert_eq!(accessible.0, ["778899", "112233", "445566"]);
+        let keys = [("778899", 5), ("112233", 3), ("445566", 4)].map(|(c, n)| (c.to_owned(), n));
+        assert_eq!(accessible.1, keys);
+        assert_eq!(accessible.2, 3);
+        let standard = read(&source(None));
+        assert_eq!(standard.0, ["007f87", PALETTE[0], PALETTE[1]]);
+        assert_eq!(standard.2, 0);
+        // Les mêmes libellés et les mêmes valeurs, quelle que soit la palette.
+        assert_eq!(accessible.3, standard.3);
+        assert!(standard.3.iter().any(|t| t == "Autres (1)"));
+        for format in ["html", "pdf", "pptx", "xlsx", "csv"] {
+            build(format, &source(Some(json!([2, 0, 1])))).unwrap();
+        }
+        for marks in [json!([2, 0]), json!([2, 0, 1, 1]), json!([2, 0, 3]), json!("2")] {
+            assert!(validate(&source(Some(marks))).is_err());
+        }
+        for (path, value) in [
+            ("/palette/0/color", json!("red")),
+            ("/palette/0/points/0/0", json!(100.1)),
+            ("/palette/0/points/0/1", json!(-1)),
+            ("/palette/0/points", json!([[0, 0], [1, 1]])),
+            ("/palette", json!("distinct")),
+        ] {
+            let mut d = source(Some(json!([2, 0, 1])));
+            *d.pointer_mut(path).unwrap() = value;
+            assert!(validate(&d).is_err(), "{path}");
+        }
     }
 
     #[test]

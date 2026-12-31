@@ -143,6 +143,7 @@
  #pins .pw-table summary{cursor:pointer;color:var(--wx-accent);font-size:12px;font-weight:650}
  #pins .pw-table .ws-scroll{max-height:300px;overflow:auto;max-width:100%;margin-block:8px}
  #pins .pw-table :is(td,th){max-width:280px;overflow-wrap:anywhere;white-space:normal;padding:6px 8px}
+ #pins .pw-trouble:empty{display:none}#pins .pw-trouble{color:var(--wx-warn);background:var(--wx-soft);border-radius:10px;padding:10px 13px}
  #pins .pw-empty{min-height:68px;padding:12px 15px;border-radius:10px;background:var(--wx-soft);line-height:1.5;color:var(--secondary);font-size:13px}
  #pins .pw-tools button[aria-pressed=true].outline{background:var(--wx-hover);color:var(--wx-accent)}
  @container(max-width:1210px){.pw-section>.card[data-size=compact]{grid-column:span 6}}
@@ -151,7 +152,7 @@
  `));
  let allPins=[],portablePins=[],active=null,nextData=null,hostIndex=null,editing=false,dragId='',mode='union';
  // Plusieurs widgets peuvent lire leurs données en même temps. Chaque rapport garde la
- // session de sa demande, et waiting ceux qui filtreront le tableau à leur arrivée.
+ // session de sa demande, et waiting ceux qui filtreront les postes à leur arrivée.
  const waiting=new Set(),reportReads=new Map();
  const outdated=title=>queueMicrotask(()=>notice(title+' · Le relevé a changé pendant la lecture. Actualisez ce widget.','warn'));
  const cache=new Map(),matches=new Map(),checked=new Set(),categories=new Map();
@@ -172,9 +173,8 @@
  }
  const total=el('span','pw-total');total.setAttribute('aria-live','polite');
  const remove=btn('Décocher','close','link',()=>{checked.clear();categories.clear();update()});remove.id='pinClear';
- const jump=btn('Voir le tableau ↓','','outline',()=>$('dash-groups').scrollIntoView({block:'start'}));
  const open=btn('Afficher dans Postes','monitor','gradient',()=>$('dash-postes').click());open.id='pinPostes';
- const options=box('pw-strip',box('pw-tools',modeNav,total),box('pw-tools',remove,jump,open));
+ const options=box('pw-strip',box('pw-tools',modeNav,total),box('pw-tools',remove,open));
  const undo=[],redo=[];
  let pendingLayout=null;
  const back=btn('Annuler','','outline',()=>store(undo.at(-1),null,'back'));back.id='pinUndo';
@@ -188,7 +188,7 @@
  pins.append(heading,instructions,options,categoriesBar,grid);
  const delta=el('small');delta.id='delta';delta.hidden=true;
  const tools=dashboard.querySelector('.db-tools');
- tools.after(delta,pins);
+ dashboard.querySelector('.db-explorer').after(delta,pins);
  function setPins(list,portable){
   // En mode portable, la disposition validée reste commune aux reconnexions.
   // Les résultats et l’historique restent propres à la session.
@@ -276,8 +276,8 @@
   for(const b of modeNav.children)b.setAttribute('aria-pressed',String(mode===b.dataset.combine));
   if(sync)window.wxDashboard.setGroups(groups,mode);
   const n=groups.length,found=Number(dashboard.querySelector('.db-count')?.dataset.count)||0;
-  total.textContent=n?n+' filtre'+(n>1?'s':'')+' · '+format(found)+' poste'+(found>1?'s':'')+' dans le tableau':'Cochez des widgets pour filtrer les postes du tableau.';
-  open.hidden=jump.hidden=remove.hidden=!n;open.disabled=!found
+  total.textContent=n?n+' filtre'+(n>1?'s':'')+' · '+format(found)+' poste'+(found>1?'s':'')+' retenu'+(found>1?'s':''):'Cochez des widgets pour filtrer les postes.';
+  open.hidden=remove.hidden=!n;open.disabled=!found
  }
  // Les critères de site, d’état ou de recherche peuvent ensuite réduire la combinaison.
  new MutationObserver(()=>{if(checked.size||categories.size)update(false)}).observe(dashboard.querySelector('.db-count'),{attributes:true,attributeFilter:['data-count']});
@@ -428,7 +428,7 @@
      }else matches.set(p.id,window.wxMatch.report(hostIndex,data.columns,data.values))
     }
     const m=matches.get(p.id);
-    const area=box('pw-body'),meta=el('small','',(kind==='report'?'Rapport '+p.id:window.wxProjection.label(kind))+(data?' · '+data.stamp:' · À charger'));
+    const area=box('pw-body'),source=kind==='report'?'Rapport '+p.id:window.wxProjection.label(kind),meta=el('small','',source+(data?'':' · À charger'));
     const card=box('card',box('between pw-headrow',el('h3','',pinHeading(p)),meta));
     card.dataset.pinId=p.id;card.dataset.size=p.size||'normal';
     if(editing)card.append(arrange(card,p,views));
@@ -451,9 +451,10 @@
       if(drawn&&select)area.append(el('small','','Cliquez sur une catégorie pour ajouter ou retirer son filtre.'))
      }
     }else area.append(el('div','pw-empty','Actualisez ce widget pour charger ses données avec votre compte WAPT.'));
+    card.append(el('div','pw-trouble'));
     const check=el('input');check.type='checkbox';check.id='pinCheck-'+p.id;
-    check.setAttribute('aria-label','Filtrer le tableau · '+p.title);
-    const label=el('label','pw-check');label.append(check,'Filtrer le tableau');
+    check.setAttribute('aria-label','Filtrer les postes · '+p.title);
+    const label=el('label','pw-check');label.append(check,'Filtrer les postes');
     check.disabled=!!data&&!m.supported;
     const desc=el('small');
     if(m){
@@ -469,7 +470,8 @@
      if(check.checked)checked.add(p.id);else checked.delete(p.id);
      update()
     };
-    if(data)card.append(tableFor(data,p.title));
+    if(data)card.append(tableFor(data,p.title),window.wxFraicheur.note({source,time:window.wxFormat.instant(data.stamp)?.time??NaN,
+     scope:m.supported?window.wxFormat.plural(m.hosts.length,'poste'):window.wxFormat.plural(data.values.length,'ligne')}));
     card.append(box('pw-match',label,desc),box('actions pw-actions',
      btn('Actualiser','rotate','outline',()=>loadWidget(p,false)),
      btn(kind==='report'?'Ouvrir le rapport':'Ouvrir la requête','logs','link',()=>launch(kind,kind==='report'?p.id:p.param||'',true)),
@@ -483,6 +485,10 @@
   if(q.op!=='report')return;
   if(q.status==='running')reportReads.set(q.arg,active);
   else{waiting.delete(q.arg);reportReads.delete(q.arg)}
+  // Les données précédentes restent. L’échec s’écrit sur le widget jusqu’à la lecture suivante.
+  const place=[...grid.querySelectorAll('[data-pin-id]')].find(n=>n.dataset.pinId===q.arg)?.querySelector('.pw-trouble');
+  if(!place)return;
+  if(q.status==='error')window.wxCoupure.failure(place,q.error,()=>loadWidget({id:q.arg},false));else place.replaceChildren()
  });
 
  const modal=el('dialog'),title=el('input');title.id='pinTitle';title.maxLength=110;

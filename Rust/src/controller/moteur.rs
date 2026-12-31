@@ -5,7 +5,7 @@
 use super::*;
 use crate::{
     admin::{Etape, Lue, Session},
-    domenia,
+    domenia, releves,
     voies::{voie, Voie},
     Route, END,
 };
@@ -43,12 +43,15 @@ const RELEVE: &str =
 const RELEVE_MESURES: &str =
     "Le relevé WAPT a changé pendant cette lecture. Rechargez la supervision.";
 const CONFIRMATION: &str = "Terminez d’abord la confirmation affichée.";
+const GARDE: &str = "Le relevé n’a pas pu être gardé sur ce PC à cause d’une erreur interne.";
 
 pub(crate) enum Evenement {
     /// Message de la page, ou signal de fermeture de la fenêtre.
     Message(String),
     /// Fin d’une lecture, envoyée par son propre fil.
     Fini(Box<Fin>),
+    /// Le relevé affiché est gardé sur ce PC, ou n’a pas pu l’être.
+    Garde(Result<releves::Suite, String>),
     /// Un arrêt vient d’être noté dans le registre.
     Reveil,
 }
@@ -181,12 +184,21 @@ impl Ecran for Numerote {
 fn arretee(drapeau: &AtomicU8) -> bool {
     drapeau.load(SeqCst) == 2
 }
+/// Postes déjà reçus. Le nombre vient de la réponse, sans estimation du total.
+fn recus(ecran: Numerote) -> impl FnMut(usize) + 'static {
+    move |n| {
+        let s = if n > 1 { "s" } else { "" };
+        let texte = format!("Lecture des postes · {} ligne{s} reçue{s}", crate::queries::grouped(n));
+        let p = json!({"status":texte,"canStop":true,"lines":n});
+        let _ = ecran.send(response("Progress", Ok(p)));
+    }
+}
 
 /// Demande qui ouvre, ferme ou change la session ou le compte.
 fn rupture(v: &Value) -> bool {
     match string(&v["action"]) {
         "ApiLogout" | "UseAccount" | "SaveAccount" | "SessionAccount" | "DeleteAccount" => true,
-        "Api" => matches!(string(&v["op"]), "probe" | "connect"),
+        "Api" => matches!(string(&v["op"]), "probe" | "connect" | "kept"),
         "Admin" => string(&v["op"]) == "SetupTLS",
         _ => false,
     }
@@ -196,6 +208,16 @@ fn annuaire(v: &Value) -> bool {
     match string(&v["action"]) {
         "Studio" => v["module"] == "Annuaire",
         "RefreshAdMetrics" | "Move" | "Rename" => true,
+        _ => false,
+    }
+}
+
+/// Demande qui lit ou efface les données gardées sur ce PC. L’enregistrement en cours
+/// finit d’abord : rien ne se repose après un effacement.
+fn conservees(v: &Value) -> bool {
+    match string(&v["action"]) {
+        "KeptFleet" => true,
+        "Admin" => matches!(string(&v["op"]), "LocalState" | "LocalKeep" | "LocalErase"),
         _ => false,
     }
 }
@@ -309,6 +331,10 @@ pub(crate) struct Moteur<'a> {
     confirmation: Option<u64>,
     /// Une protection demandée pendant une lecture d’annuaire attend le retour de l’écran.
     desarmer: bool,
+    /// Dernier relevé confié au coffre, enregistrements en cours et dernier échec.
+    confiee: u64,
+    gardes: usize,
+    garde_ratee: bool,
     fermee: bool,
     patience: Duration,
     lancer: Lanceur,
@@ -333,6 +359,9 @@ impl<'a> Moteur<'a> {
             generation: 0,
             confirmation: None,
             desarmer: false,
+            confiee: 0,
+            gardes: 0,
+            garde_ratee: false,
             fermee: false,
             patience: PATIENCE,
             lancer: dans_un_fil,
@@ -363,6 +392,7 @@ impl<'a> Moteur<'a> {
         match e {
             Evenement::Message(raw) => return self.recevoir(raw),
             Evenement::Fini(fin) => self.finir(*fin),
+            Evenement::Garde(suite) => self.garde(suite),
             Evenement::Reveil => (),
         }
         self.avancer();
@@ -377,10 +407,11 @@ impl<'a> Moteur<'a> {
             c.noter("stopped");
         }
         let limite = std::time::Instant::now() + self.patience;
-        while !self.cours.is_empty() {
+        while !self.cours.is_empty() || self.gardes > 0 {
             let reste = limite.saturating_duration_since(std::time::Instant::now());
             match demandes.recv_timeout(reste) {
                 Ok(Evenement::Fini(fin)) => self.cours.retain(|c| c.rid != fin.rid),
+                Ok(Evenement::Garde(_)) => self.gardes -= 1,
                 Ok(_) => (),
                 Err(_) => break,
             }
@@ -515,12 +546,14 @@ impl<'a> Moteur<'a> {
         let (mut exclusive, mut session) = (false, false);
         let mut rang = 0;
         while rang < self.file.len() {
-            let (voie, rompt, ad) = {
+            let (voie, rompt, ad, local) = {
                 let d = &self.file[rang];
-                (d.voie, rupture(&d.v), annuaire(&d.v))
+                (d.voie, rupture(&d.v), annuaire(&d.v), conservees(&d.v))
             };
             let attente = if session {
                 "En attente du changement de session ou de compte."
+            } else if local && self.gardes > 0 {
+                "En attente de l’enregistrement du relevé sur ce PC."
             } else if voie == Voie::Exclusive {
                 if self.console.pending.is_some() {
                     // Seule la décision passe. Le reste est refusé sans rien arrêter.
@@ -604,9 +637,13 @@ impl<'a> Moteur<'a> {
             // Un arrêt vaut refus de la question. Elle se ferme, rien ne part.
             d.v["approved"] = json!(false);
         }
-        let ecran = Numerote { vue: self.vue.clone(), rid, drapeau: None };
+        let numerote = || Numerote { vue: self.vue.clone(), rid, drapeau: None };
+        let (ecran, suivi) = (numerote(), numerote());
+        // Seule la connexion lit le parc pour l’afficher. Un contrôle le relit sans le dire.
+        let parc = d.action == "Api" && d.v["op"] == "connect";
         EXCLUSIVE.store(true, SeqCst);
-        let texte = self.console.handle(d.v, &ecran, &self.arrets.exclusif);
+        let traiter = || self.console.handle(d.v, &ecran, &self.arrets.exclusif);
+        let texte = if parc { crate::http::suivre(recus(suivi), traiter) } else { traiter() };
         EXCLUSIVE.store(false, SeqCst);
         self.arrets.fin();
         self.confirmation = rid.filter(|_| self.console.pending.is_some());
@@ -615,6 +652,38 @@ impl<'a> Moteur<'a> {
             self.oublier();
         }
         self.surveiller();
+        self.confier();
+    }
+    /// Garder sur ce PC le relevé qui vient de s’afficher. La page n’attend pas.
+    fn confier(&mut self) {
+        let revision = self.console.session.revision;
+        if std::mem::replace(&mut self.confiee, revision) == revision {
+            return;
+        }
+        let Some(releve) = self.console.a_garder() else {
+            return;
+        };
+        let retour = self.retour.clone();
+        self.gardes += 1;
+        let parti = (self.lancer)(Box::new(move || {
+            let suite = catch_unwind(AssertUnwindSafe(|| releves::garder(&releve)));
+            let _ = retour.send(Evenement::Garde(suite.unwrap_or_else(|_| Err(GARDE.into()))));
+        }));
+        if parti.is_err() {
+            self.garde(Err(GARDE.into()));
+        }
+    }
+    /// La page apprend la question à poser, ou un échec, une seule fois de suite.
+    fn garde(&mut self, suite: Result<releves::Suite, String>) {
+        self.gardes = self.gardes.saturating_sub(1);
+        let deja = std::mem::replace(&mut self.garde_ratee, suite.is_err());
+        match suite {
+            Ok(releves::Suite::Demander) => {
+                self.repondre(None, response("Kept", Ok(json!({"ask":true}))));
+            }
+            Err(e) if !deja => self.repondre(None, response("Kept", Err(e))),
+            _ => (),
+        }
     }
 
     /// Lecture en tâche de fond, après les mêmes contrôles qu’une demande immédiate.
@@ -662,8 +731,14 @@ impl<'a> Moteur<'a> {
             Err(e) => return self.livrer_wapt(rid, Err(e)),
         };
         let (retour, generation) = (self.retour.clone(), self.generation);
+        let suivi = Numerote {
+            vue: self.vue.clone(),
+            rid: Some(rid),
+            drapeau: Some(drapeau.clone()),
+        };
         let parti = (self.lancer)(Box::new(move || {
-            let lue = catch_unwind(AssertUnwindSafe(|| lecture.lire(|| arretee(&drapeau))));
+            let lire = || lecture.lire(|| arretee(&drapeau));
+            let lue = catch_unwind(AssertUnwindSafe(|| crate::http::suivre(recus(suivi), lire)));
             let retour_wapt = Retour::Wapt(lue.ok().map(Box::new));
             let fin = Fin { rid, generation, retour: retour_wapt };
             let _ = retour.send(Evenement::Fini(Box::new(fin)));
@@ -770,9 +845,16 @@ impl<'a> Moteur<'a> {
                     // Aucune session ouverte. La page peut proposer la connexion.
                     self.repondre(Some(rid), response("Api", Err(e)));
                 }
+                Err(e) if c.phase == "hosts" => {
+                    // Le parc n’a pas été relu. Ses fiches restent, marquées périmées.
+                    let data = self.console.session.interrompre(&e);
+                    let r = json!({"action":"Api","ok":true,"closed":false,"data":data});
+                    self.repondre(Some(rid), r.to_string());
+                }
                 Err(e) => self.refuser(Some(rid), "Api", &e, ""),
             }
         }
+        self.console.suivre_releve();
         self.surveiller();
     }
     fn livrer_local(&mut self, rid: u64, local: Option<Local>) {
@@ -865,9 +947,35 @@ impl<'a> Moteur<'a> {
     /// Un refus 401 ou un profil modifié ferme la session en dehors de toute
     /// demande de connexion. Les autres lectures ne valent plus rien.
     fn surveiller(&mut self) {
-        if self.repere != self.console.session.repere() {
-            self.abandonner(self.file.len());
-            self.oublier();
+        let repere = self.console.session.repere();
+        if self.repere == repere {
+            return;
+        }
+        if self.console.session.suspendue() && !self.repere.1 {
+            // Le relevé et le compte restent. Seules les lectures du serveur sont perdues.
+            self.repere = repere;
+            return self.ecarter_wapt();
+        }
+        self.abandonner(self.file.len());
+        self.oublier();
+    }
+    /// Répondre aux lectures WAPT d’une session expirée. L’annuaire et les postes
+    /// ne passent pas par elle et continuent.
+    fn ecarter_wapt(&mut self) {
+        let mut perdues = vec![];
+        for c in self.cours.iter_mut().filter(|c| c.voie == Voie::Wapt) {
+            c.drapeau.store(2, SeqCst);
+            if !std::mem::replace(&mut c.repondu, true) {
+                perdues.push((Some(c.rid), c.action.clone()));
+            }
+        }
+        let (wapt, reste) = std::mem::take(&mut self.file)
+            .into_iter()
+            .partition::<VecDeque<_>, _>(|d| d.voie == Voie::Wapt);
+        self.file = reste;
+        perdues.extend(wapt.into_iter().map(|d| (d.rid, d.action)));
+        for (rid, action) in perdues {
+            self.refuser(rid, &action, ABANDON, "dropped");
         }
     }
 }

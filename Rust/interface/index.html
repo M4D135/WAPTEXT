@@ -235,8 +235,6 @@ main{padding-top:14px;scrollbar-color:#b9c9de transparent;scrollbar-width:thin}
 .content{max-width:1800px}
 @media screen{
  #main>.content:has(> :is(#Parc,#Supervision,#Terrain,#Postes):not([hidden])){max-width:none}
- #main>.content:has(>#Parc:not([hidden]) #dashboard:not([hidden]) .db-explorer:not([hidden]) .db-table:not([hidden])){display:flex;flex-direction:column;height:100%}
- #Parc,#dashboard,#dashboard .db-explorer{flex:1 0 auto}
 }
 .page-head{margin-bottom:13px;gap:6px;flex-direction:column;align-items:stretch}
 .headline,.head-tools,#sectionWrap{display:flex;align-items:center}
@@ -284,7 +282,6 @@ body #dashboard .db-metric{border-radius:14px;min-height:99px;background:linear-
 body #dashboard .db-metric strong{font-size:clamp(21px,2vw,30px)}
 body #dashboard .db-metric .icon-box{width:30px;height:30px;border-radius:9px}
 body #dashboard .db-metric .db-caption{color:#435978;font-weight:550}
-body #dashboard .db-metric[aria-pressed=true]{background:linear-gradient(150deg,#fff,var(--tint) 95%);box-shadow:0 2px 9px #1a5dca15}
 body #dashboard .db-meter{background:#dde7f4}
 body #dashboard .db-versions{padding-block:11px}
 body #dashboard .db-bands{height:7px}
@@ -394,7 +391,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 #homeLinks .icon-box{margin-bottom:5px}
 @media(min-height:910px){nav button{min-height:32px}nav h2{margin-block:10px 4px}}
 @media(max-height:820px){nav button{min-height:28px;padding-block:4px}nav h2{margin-block:9px 3px}header,.brand{height:57px}main{padding-top:13px}.page-head p{margin-top:3px}}
-@media(max-width:1120px){#accountBtn>:not(.avatar){display:none}header{gap:9px}#targetInfo{display:none}body #dashboard .db-grid{gap:7px}body #dashboard .db-metric{padding-inline:10px}}
+@media(max-width:1120px){#accountBtn>:not(.avatar){display:none}header{gap:9px}#targetInfo{display:none}body #dashboard .db-metric{padding-inline:10px}}
 @media(max-width:1010px){
  :root{--side:69px;--pad:18px}.brand{justify-content:center;padding:0}.brand div,nav button span,#native span{display:none}
  nav{padding-inline:10px}nav h2{height:1px;margin:9px 0;font-size:0;background:#cdd8e9}nav h2:first-child{display:none}
@@ -1260,7 +1257,7 @@ const adChanges=new Set([...typedDirectoryActions,'accountEnable','accountUnlock
 // page tient la même liste pour savoir ce qui peut rester utilisable.
 const lanes={
  wapt:'hosts catalog package host inventory tracking tasks reports report equipment agentUsers server software updates'.split(' '),
- poste:'Network Ping Fleet Service Cache Journaux Diagnostic LiveHardware DirectoryCard'.split(' '),
+ poste:'Network Ping Fleet Service Cache Journaux Diagnostic LiveHardware DirectoryCard KeptFleet'.split(' '),
  annuaire:{
   actions:['RefreshAdMetrics'],confirmations:[...adChanges],
   // Ces commandes ouvrent une boîte de fichiers ou l’Explorateur devant la fenêtre.
@@ -1279,7 +1276,8 @@ const readNames={
  tasks:'File de l’agent',reports:'Liste des rapports',report:'Rapport',equipment:'Matériel WMI et DMI',agentUsers:'Comptes vus par l’agent',
  server:'Serveur WAPT',software:'Logiciels',updates:'Windows Update',Studio:'Annuaire',RefreshAdMetrics:'Indicateurs de l’annuaire',
  Network:'Réseau',Ping:'Ping',Fleet:'Bilan Windows',Service:'Service WAPT',Cache:'Cache des paquets',Journaux:'Journaux',
- Diagnostic:'Diagnostic',LiveHardware:'Inventaire en direct',DirectoryCard:'Fiche Active Directory'
+ Diagnostic:'Diagnostic',LiveHardware:'Inventaire en direct',DirectoryCard:'Fiche Active Directory',
+ KeptFleet:'Relevé gardé la veille'
 };
 // Un UUID ou un numéro de rapport ne dit rien au technicien. Montrer le nom connu.
 function readLabel(action,params,lane){
@@ -1370,7 +1368,7 @@ for(const event of ['wxData','wxClear'])window.addEventListener(event,()=>unread
 window.addEventListener('wxAutoRefresh',e=>{
  const last=[...unread.values()].at(-1);
  if(!e.detail.ready||!last)return;
- e.preventDefault();e.detail.reason='Un résultat attend votre lecture · '+last.label+'.';e.detail.mark=last.rid
+ e.preventDefault();e.detail.reason='Un résultat attend votre lecture · '+last.label+'.';e.detail.mark=last.rid;e.detail.montrer=()=>reopen(last)
 });
 const check=id=>$(id).checked;
 const setChoice=(first,second,secondOn)=>{$(first).setAttribute('aria-pressed',String(!secondOn));$(second).setAttribute('aria-pressed',String(secondOn))};
@@ -1480,7 +1478,7 @@ const displayState=(()=>{
  let saved={},writing=null,queued=null;
  const render=detail=>window.dispatchEvent(new CustomEvent('wxPrefs',{detail}));
  function restore(style){
-  saved={theme:'system',pane:'none',charts:null,disabled:[],mask:0,...style};
+  saved={theme:'system',palette:'standard',pane:'none',charts:null,disabled:[],mask:0,...style};
   render(saved)
  }
  function submit(style){
@@ -2183,7 +2181,8 @@ const studioView=(()=>{
    e.preventDefault();e.detail.reason=preview?'Un aperçu attend votre décision.':'Une saisie n’est pas envoyée.';
    // L’empreinte distingue un travail repris après la demande d’un travail resté tel quel.
    e.detail.mark=[page,preview?.closest('.ws-alert,.ad-edit-plan,.ad-group-plan,form')?.textContent,
-    ...fields.map(f=>[f.name,/^(checkbox|radio)$/.test(f.type)?f.checked:f.value].join('='))].join('\n')
+    ...fields.map(f=>[f.name,/^(checkbox|radio)$/.test(f.type)?f.checked:f.value].join('='))].join('\n');
+   e.detail.montrer=()=>window.wxFraicheur.point(preview?.closest('.ws-alert,.ad-edit-plan,.ad-group-plan,form')||preview||fields[0])
   }
   // Ces résultats ne se retrouvent pas en rouvrant la vue. Un relevé prêt attend qu’ils soient lus.
   if(!e.detail.ready)return;
@@ -2191,7 +2190,7 @@ const studioView=(()=>{
   if(fleeting&&(page==='Annuaire'||unseen())){
    e.preventDefault();
    e.detail.reason=unseen()?'Un résultat de l’annuaire attend votre lecture.':'Un résultat ponctuel de l’annuaire est affiché.';
-   e.detail.mark=fleeting
+   e.detail.mark=fleeting;e.detail.montrer=()=>show('Annuaire')
   }
  });
  function current(n){
@@ -2981,7 +2980,7 @@ function deliver(action,response,data,asked){
  // Un profil modifié ailleurs ferme la session depuis n’importe quelle action.
  // Les lectures WAPT et l’administration traitent déjà ce signal.
  if(response.closed===true&&!['Api','Admin','ApiLogout'].includes(action))
-  queueMicrotask(()=>{window.wxSource?.expire?.();notice(response.error,'error')});
+  queueMicrotask(()=>{window.wxSource?.expire?.(response);notice(response.error,'error')});
  if(asked.bound&&asked.bound!==pc()){
   asked.away=false;asked.context.drop?.(asked);
   notice(asked.label+' · La cible a changé pendant la lecture. Résultat écarté.','warn');return

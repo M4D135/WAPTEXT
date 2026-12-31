@@ -6,6 +6,7 @@ mod tables;
 use serde_json::{json, Value};
 pub(crate) use supervision::{
     check_supervision, export_supervision, save_supervision, supervision,
+    STALE as SUPERVISION_STALE,
 };
 
 const REG_ERROR: &str = "Préférences WAPTEXT inaccessibles dans ce profil Windows.";
@@ -26,6 +27,8 @@ enum Entry {
     Directory,
     #[cfg(any(windows, test))]
     Generator,
+    #[cfg(any(windows, test))]
+    Keep,
     Supervision,
     Sends,
     Interventions,
@@ -59,6 +62,43 @@ pub(crate) fn generator_profile(update: Option<(usize, bool)>) -> Result<(usize,
         return Err(REG_ERROR.into());
     }
     Ok(rules.unwrap_or((24, true)))
+}
+
+/// Un seul programme à la fois touche aux relevés gardés et à leur durée.
+#[cfg(any(windows, test))]
+pub(crate) fn keeping<T>(work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    let _guard = storage::lock(Entry::Keep)?;
+    work()
+}
+/// Durées proposées pour garder un relevé du parc. Zéro : ne rien garder.
+#[cfg(any(windows, test))]
+pub(crate) const KEEP_DAYS: [u8; 4] = [0, 1, 7, 30];
+#[cfg(any(windows, test))]
+fn keep_choice(text: &str) -> Result<u8, String> {
+    let days = text.parse().ok().filter(|n| KEEP_DAYS.contains(n));
+    days.filter(|n| n.to_string() == text)
+        .ok_or_else(|| REG_ERROR.into())
+}
+/// Jours de conservation d’un relevé sur ce PC. `None` : le technicien n’a pas encore
+/// répondu. Ce choix reste dans ce profil Windows. Il ne part ni dans le fichier maître,
+/// ni dans un export, car il autorise à garder des noms sur ce PC-là.
+#[cfg(any(windows, test))]
+pub(crate) fn keep_days(update: Option<u8>) -> Result<Option<u8>, String> {
+    let entry = Entry::Keep;
+    let _guard = storage::lock(entry)?;
+    if let Some(days) = update {
+        let text = days.to_string();
+        keep_choice(&text)?;
+        storage::write(entry, &text)?;
+    }
+    let days = storage::read(entry)?
+        .as_deref()
+        .map(keep_choice)
+        .transpose()?;
+    if update.is_some() && update != days {
+        return Err(REG_ERROR.into());
+    }
+    Ok(days)
 }
 
 // Le journal n'est pas une préférence portable. Le verrou couvre la lecture,
@@ -531,7 +571,7 @@ fn decode(entry: Entry, text: Option<String>) -> Result<Vec<Value>, String> {
         Entry::Pins => pin_list(&value["pins"], None).map_err(|_| CORRUPT.into()),
         Entry::Views => view_list(&value["views"]),
         #[cfg(any(windows, test))]
-        Entry::Generator => Err(CORRUPT.into()),
+        Entry::Generator | Entry::Keep => Err(CORRUPT.into()),
         Entry::Style
         | Entry::Sites
         | Entry::Company
@@ -1087,6 +1127,7 @@ mod storage {
             Entry::Campaign => w!("CampaignReceipts"),
             Entry::Directory => w!("DirectoryHistory"),
             Entry::Generator => w!("GeneratorProfile"),
+            Entry::Keep => w!("KeptFleet"),
             Entry::Supervision => w!("Supervision"),
             Entry::Sends => w!("DirectSends"),
             Entry::Interventions => w!("OperationJournal"),
@@ -1120,6 +1161,7 @@ mod storage {
             Entry::Campaign => w!("Global\\DEMO00-WAPTEXT-Campaign"),
             Entry::Directory => w!("Global\\DEMO00-WAPTEXT-Directory"),
             Entry::Generator => w!("Local\\DEMO00-WAPTEXT-Generator"),
+            Entry::Keep => w!("Local\\DEMO00-WAPTEXT-KeptFleet"),
             Entry::Supervision => w!("Local\\DEMO00-WAPTEXT-Supervision"),
             Entry::Sends => w!("Global\\DEMO00-WAPTEXT-DirectSends"),
             Entry::Interventions => w!("Global\\DEMO00-WAPTEXT-OperationJournal"),
@@ -1227,12 +1269,19 @@ mod storage {
         /// Lieux en mémoire, pour les essais qui en demandent.
         pub(super) static SITES: std::cell::RefCell<Option<Option<String>>> =
             const { std::cell::RefCell::new(None) };
+        /// Durée de conservation du relevé, absente au départ de chaque essai.
+        pub(super) static KEEP: std::cell::RefCell<Option<String>> =
+            const { std::cell::RefCell::new(None) };
     }
     #[cfg(test)]
     fn memory(e: &Entry) -> bool {
-        matches!(e, Entry::Sites) && SITES.with_borrow(Option::is_some)
+        matches!(e, Entry::Keep) || matches!(e, Entry::Sites) && SITES.with_borrow(Option::is_some)
     }
     pub(super) fn read(_e: Entry) -> Result<Option<String>, String> {
+        #[cfg(test)]
+        if matches!(_e, Entry::Keep) {
+            return Ok(KEEP.with_borrow(Clone::clone));
+        }
         #[cfg(test)]
         if memory(&_e) {
             return Ok(SITES.with_borrow(Clone::clone).flatten());
@@ -1247,6 +1296,11 @@ mod storage {
         Err(REG_ERROR.into())
     }
     pub(super) fn write(_e: Entry, _data: &str) -> Result<(), String> {
+        #[cfg(test)]
+        if matches!(_e, Entry::Keep) {
+            KEEP.set(Some(_data.to_owned()));
+            return Ok(());
+        }
         #[cfg(test)]
         if memory(&_e) {
             SITES.set(Some(Some(_data.to_owned())));
@@ -1283,6 +1337,23 @@ mod tests {
         assert_eq!(generation_rules("[16,false]").unwrap(), (16, false));
         assert_eq!(generation_rules("[64,true]").unwrap(), (64, true));
         assert!(decode(Entry::Generator, Some("[24,true]".into())).is_err());
+    }
+
+    #[test]
+    fn la_duree_de_conservation_vient_d_une_liste_fermee() {
+        assert_eq!(keep_days(None).unwrap(), None);
+        for days in KEEP_DAYS {
+            assert_eq!(keep_days(Some(days)).unwrap(), Some(days));
+            assert_eq!(keep_days(None).unwrap(), Some(days));
+        }
+        assert!(keep_days(Some(8)).is_err());
+        assert_eq!(keep_days(None).unwrap(), Some(30));
+        // Un texte inconnu n’autorise rien.
+        for raw in ["", "07", "+7", "365", "-1", "7 ", "toujours"] {
+            storage::KEEP.set(Some(raw.into()));
+            assert!(keep_days(None).is_err(), "{raw}");
+        }
+        assert!(decode(Entry::Keep, Some("7".into())).is_err());
     }
 
     #[test]

@@ -309,8 +309,8 @@ const suites={
   assert(await page.isHidden('#hostApps'),'La liste affichée avant le clic a été remplacée');
   // La même liste, ouverte après le clic, retient le relevé.
   await t.click('#hostLoad');await list(1);const first=await ready(42);
-  await page.locator('#barStaged button').waitFor();
-  assert.equal(await t.text('#barStaged'),'Nouveau relevé prêt La liste d’un poste est affichée. Afficher');
+  await page.locator('#barWork').waitFor();
+  assert.equal(await t.text('#barStaged'),'Nouveau relevé prêt La liste d’un poste est affichée. Voir le travail Afficher');
   assert.equal(await page.evaluate(()=>wxSource.current().hosts.length),41);
   assert(await page.isVisible('#hostApps'));
   await t.shot('lectures-releve-pret');
@@ -322,16 +322,16 @@ const suites={
   await page.evaluate(()=>wxSource.hosts(()=>{},true,true));const second=await ready(43);
   await page.waitForTimeout(500);
   assert.equal((await t.calls('apply')).length,1);
-  await t.click('#barStaged button');await t.apply(43);
+  await t.click('#barStaged button:last-child');await t.apply(43);
   assert.deepEqual((await t.calls('apply')).map(q=>q.staged).slice(1),[second]);assert.notEqual(first,second);
   assert.equal(await page.locator('#barStaged').innerText(),'');
   // Sans travail en cours, il s’affiche seul dès que la liste se ferme.
   await list(2);await page.evaluate(()=>wxSource.hosts(()=>{},true,true));await ready(44);
-  await page.locator('#barStaged button').waitFor();
+  await page.locator('#barWork').waitFor();
   await go(page,'Parc');await t.apply(44);
   // Une session fermée emporte le relevé préparé.
   await list(3);await page.evaluate(()=>wxSource.hosts(()=>{},true,true));await ready(45);
-  await page.locator('#barStaged button').waitFor();
+  await page.locator('#barWork').waitFor();
   const applied=(await t.calls('apply')).length;
   await page.evaluate(()=>wxSource.expire());
   assert.equal(await page.evaluate(()=>wxSource.staged()),null);
@@ -348,7 +348,7 @@ const suites={
   await page.evaluate(()=>wxSource.hosts(()=>{},true));
   await page.locator('#Annuaire [name=query]').fill('compte en cours de saisie');
   await t.answer('hosts',{ready:true,count:42,stamp:'31/12/2026 08:00:00'});
-  await page.locator('#barStaged button').waitFor();
+  await page.locator('#barWork').waitFor();
   assert.equal(await t.text('#barStaged > span'),'Une saisie n’est pas envoyée.');
   assert.equal(await page.inputValue('#Annuaire [name=query]'),'compte en cours de saisie');
   await page.locator('#Annuaire [name=query]').fill('');
@@ -391,7 +391,7 @@ const suites={
   assert.equal((await t.calls('hosts')).length,1);assert.doesNotMatch(await t.status(),/reportée/);
   await page.evaluate(()=>natif.reply(natif.take('hosts'),{ready:true,count:41,stamp:natif.stamp()}));
   await page.clock.runFor(2000);
-  assert.equal(await t.text('#barStaged'),'Nouveau relevé prêt Des postes sont cochés. Afficher');
+  assert.equal(await t.text('#barStaged'),'Nouveau relevé prêt Des postes sont cochés. Voir le travail Afficher');
   assert.equal(await box.isChecked(),true);assert.equal((await t.calls('apply')).length,0);
   await box.uncheck();await page.clock.runFor(1500);
   assert.equal((await t.calls('apply')).length,1);
@@ -515,7 +515,7 @@ const suites={
   await page.fill('#q-search','introuvable');await page.waitForFunction(()=>!$('q-rows').textContent.includes('demo-premier'));
   await page.fill('#q-search','');await page.waitForFunction(()=>$('q-rows').textContent.includes('demo-premier'));
   await t.answer('catalog',{error:'Dépôt fictif injoignable.',closed:false});
-  assert.equal(await t.text('#q-error'),'Dépôt fictif injoignable. Le résultat précédent reste affiché.');
+  assert.match(await t.text('#q-error'),/^Dépôt fictif injoignable\. Le résultat précédent reste affiché\. Échec à /);
   assert.match(await rows(),/demo-premier/);assert(await page.isHidden('#q-later'));
   // Deux requêtes à la suite. Seule la dernière remplit le tableau.
   await t.click('#q-run');await t.click('[data-query-op=package]');
@@ -589,7 +589,7 @@ const suites={
   assert.deepEqual(await page.evaluate(()=>[locked(),$('Parc').inert,$('desktopChecks').inert]),[false,false,true]);
   await t.click('#viewServer');
   await page.locator('#dashboard input[type=search]').first().fill('PC-LAB-0004');
-  await page.waitForFunction(()=>document.querySelectorAll('#dashboard tbody tr').length===1);
+  await page.waitForFunction(()=>document.querySelector('#dashboard .db-count').dataset.count==='1');
   await t.progress('Fleet',{status:'Inventaire Windows en lecture seule',stats:'1 / 2 · 50 %',canStop:true});
   // L’onglet est masqué. Le résultat s’annonce et s’ouvre au bon endroit.
   await t.answer('Fleet',answer);

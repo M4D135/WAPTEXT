@@ -39,10 +39,11 @@
   Capabilities:'Contrôle du client WAPT non terminé',Deploy:'Contrôle avant envoi non terminé',CampaignPrepare:'Contrôle avant envoi non terminé',
   CampaignPreview:'Simulation de la campagne non terminée',PermissionsList:'Lecture des droits non terminée',
   PermissionsPreview:'Contrôle avant modification non terminé',ImagingList:'Lecture de WADS non terminée',ImagingPrepare:'Contrôle avant envoi non terminé',
+  KeptFleet:'Lecture du relevé gardé non terminée',LocalState:'Lecture des données gardées non terminée',
   CheckPersonal:'Contrôle du certificat non terminé',DiscoverTLS:'Recherche du serveur non terminée',LogsRead:'Lecture du journal non terminée'
  };
  const api={
-  hosts:'Relevé du parc non terminé',connect:'Connexion à WAPT non terminée',probe:'Recherche du serveur non terminée',
+  hosts:'Relevé du parc non terminé',kept:'Ouverture du relevé gardé non terminée',connect:'Connexion à WAPT non terminée',probe:'Recherche du serveur non terminée',
   catalog:'Lecture du dépôt non terminée',package:'Lecture du paquet non terminée',host:'Lecture des paquets du poste non terminée',
   inventory:'Lecture de l’inventaire non terminée',tracking:'Lecture du suivi non terminée',tasks:'Lecture de la file non terminée',
   reports:'Lecture des rapports non terminée',report:'Lecture du rapport non terminée',equipment:'Lecture du matériel non terminée',
@@ -53,14 +54,14 @@
   SaveAccount:'Enregistrement du profil non terminé',SaveViews:'Enregistrement des vues non terminé',SavePins:'Enregistrement des widgets non terminé',
   ConsoleHistory:'Historique de la console non enregistré',
   SaveSupervision:'Enregistrement du tableau non terminé',SetupTLS:'Enregistrement de la connexion non terminé',
-  ExportPresentation:'Export de la présentation non terminé',ExportFleet:'Export du bilan non terminé',CreateHours:'Création du paquet non terminée'
+  ExportPresentation:'Export de la présentation non terminé',ExportFleet:'Export du bilan non terminé',LocalKeep:'Réglage de la conservation non terminé',CreateHours:'Création du paquet non terminée'
  };
  // Actes locaux ou outils externes. Ni lecture ni écriture suivie.
  const others={
   UseAccount:'Changement de compte non terminé',SessionAccount:'Ouverture de la session non terminée',DeleteAccount:'Suppression du profil non terminée',
   ApplyMenu:'Remplacement du menu non terminé',RestoreMenu:'Restauration du menu non terminée',
   Share:'Ouverture du partage non terminée',OpenCache:'Ouverture du dossier non terminée',OpenLogs:'Ouverture du dossier non terminée',
-  Copy:'Copie non terminée',CopyLaps:'Copie non terminée',Waves:'Préparation des vagues non terminée'
+  LocalErase:'Effacement des données gardées non terminé',Copy:'Copie non terminée',CopyLaps:'Copie non terminée',Waves:'Préparation des vagues non terminée'
  };
  const own=(table,key)=>Object.hasOwn(table,key)?table[key]:'';
  function describe(action,params={}){
@@ -116,13 +117,14 @@
   read:()=>{
    const again=()=>page==='Annuaire'&&document.querySelector('#Annuaire [data-studio] button[data-op=refresh]:not(:disabled)');
    return again()?.checkVisibility()?{label:'Relire la fiche',run:()=>again()?.click()}:null
-  }
+  },
+  work:(request,text)=>can('showWork')&&window.wxFraicheur?.blocked(text)?{label:'Voir le travail',run:()=>window.wxFraicheur.reveal(text)}:null
  };
  // Les messages écrits par la page suivent les mêmes familles.
- const families=[['feature',/^Fonction désactivée|désactivée dans la configuration/],['connect',/(?:^|\s)(?:Rec|C)onnectez-vous/],
-  ['reload',/Actualisez (?:le parc|le relevé|Postes)/]];
+ const families=[['work',/^Actualisation automatique reportée\./],['feature',/^Fonction désactivée|désactivée dans la configuration/],['connect',/(?:^|\s)(?:Rec|C)onnectez-vous/],
+  ['reload',/Actualisez (?:le parc|le relevé|Postes)|Relisez le parc/]];
  const family=text=>families.find(([,pattern])=>pattern.test(text))?.[0];
- const step=(name,request)=>name&&Object.hasOwn(steps,name)?steps[name](request):null;
+ const step=(name,request,text)=>name&&Object.hasOwn(steps,name)?steps[name](request,text):null;
 
  const asked=new Map();
  let last=null,shown=null,expired=false,job=null,clock=0;
@@ -155,7 +157,7 @@
   const text=clean(message)||'Prêt.';
   if(kind==='busy')return {text,kind,action:null};
   // Une lecture automatique remet la phrase précédente. Elle retrouve son bouton.
-  if(!last||text!==last.reason)return shown=shown?.text===text?{...shown,kind}:{text,kind,action:step(family(text))};
+  if(!last||text!==last.reason)return shown=shown?.text===text?{...shown,kind}:{text,kind,action:step(family(text),null,text)};
   const {ok,request,effect,decision,next}=last,doubt=effect==='partial'||effect==='uncertain';
   // Annuler est un choix. Laisser passer le délai n’est pas une panne.
   if(decision)return shown={text,kind:decision==='cancelled'?'info':'warn',action:null};
@@ -331,8 +333,8 @@
   ['#perm-preview','Aucun changement à vérifier.'],
   ['#perm-load,#perm-search,#perm-filter,.per-person','Vérifiez ou annulez d’abord les changements en cours.'],
   // Tableau de bord, requêtes et Supervision.
-  ['#dash-postes','Aucun poste dans ce tableau.'],
-  ['#dashboard button',named({'Préparer le bilan Windows':'Aucun poste dans ce tableau.','Effacer les filtres':'Aucun filtre actif.'})],
+  ['#dash-postes','Aucun poste ne correspond aux filtres.'],
+  ['#dashboard button',named({'Préparer le bilan Windows':'Aucun poste ne correspond aux filtres.','Effacer les filtres':'Aucun filtre actif.'})],
   ['#pinPostes,.pa-task','Aucun poste concerné.'],
   ['[id^=pinCheck-]','Ce widget ne donne pas la liste de ses postes.'],
   ['[id^=qualityShow-]','Aucune fiche concernée.'],
@@ -497,7 +499,8 @@
   absent(text,...actions){
    const card=window.wxVide({title:'Aucun relevé chargé pour l’instant',text,actions,note:'La démonstration utilise des postes fictifs et ne modifie rien.'});
    card.lastElementChild.dataset.view='Supervision';
-   return card
+   // Sans serveur, un relevé gardé sur ce PC se propose ici.
+   card.dataset.absent='';return card
   },
   // Relevé lu, sans poste. La cause n’est pas connue : proposer une vérification.
   none:()=>({title:'Relevé chargé, aucun poste visible',image:'fleet',
@@ -539,5 +542,5 @@
  .wx-vide p{max-width:54ch;font-size:13px}
  .wx-vide .actions{justify-content:center}
  `));
- window.wxMessages={sent,heard,shape,verdict,approved,ask,late,facts,limit,reason}
+ window.wxMessages={sent,heard,shape,verdict,approved,ask,late,facts,limit,reason,span}
 })();

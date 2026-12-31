@@ -31,7 +31,9 @@
   if(run)n.onclick=()=>{if(!locked())run()};
   return {n,write(text,title){value.textContent=text;n.title=title;if(run)n.setAttribute('aria-label',label+' · '+title)}}
  }
- const server=field('barServer','Serveur','network',()=>$('apiOpen').click()),taken=field('barAge','Relevé','history');
+ const server=field('barServer','Serveur','network',()=>$('apiOpen').click()),taken=field('barAge','Relevé','history',()=>window.wxFraicheur.open(taken.n));
+ // Un signe et un mot, pas seulement une couleur.
+ const old=el('b','bar-old','▲ à relire');old.hidden=true;old.title='Relevé de plus de trente minutes.';taken.n.append(old);
  const picked=field('barChecked','Cochés','monitor',()=>show('Postes'));
  const running=el('div'),more=button('','','bar-more',()=>open(more)),waiting=el('div');
  const bell=button('Messages','bell','bar-item',()=>toggle(bell)),badge=el('b','bar-badge');
@@ -92,15 +94,19 @@
  function facts(){
   const data=window.wxSource?.current?.(),checked=window.wxPostes?.checked?.();
   const who=[clean(data?.server).replace(/^https?:\/\//i,'').replace(/\/+$/,''),clean(data?.user)].filter(Boolean).join(' · ');
-  server.write(stale?'Session fermée':who||DASH,[stale?.reason,who||'Aucune session WAPT','Gérer la connexion'].filter(Boolean).join(' · '));
+  const lost=!!stale&&!stale.open;
+  server.write(lost?'Session fermée':who||DASH,[stale?.reason,who||'Aucune session WAPT','Gérer la connexion'].filter(Boolean).join(' · '));
   const at=data?moment(data.stamp):NaN;
-  taken.write((Number.isNaN(at)?DASH:age(Date.now()-at))+(stale&&data?' · hors session':''),
+  old.hidden=!(Date.now()-at>=window.wxFraicheur.limits.parc);
+  taken.write((Number.isNaN(at)?DASH:age(Date.now()-at))+(!stale||!data?'':lost?' · hors session':' · périmé'),
    data?'Relevé du parc · '+(clean(data.stamp)||'heure inconnue'):'Aucun relevé du parc');
   const known=Number.isInteger(checked);
   picked.write(known?num(checked):DASH,(known?checked===1?'1 poste coché':num(checked)+' postes cochés':'Aucun relevé du parc')+' · Ouvrir Postes');
-  for(const f of [server,taken])f.n.toggleAttribute('data-stale',!!stale)
+  server.n.toggleAttribute('data-stale',lost);taken.n.toggleAttribute('data-stale',!!stale)
  }
  const ready=el('strong','','Nouveau relevé prêt'),why=el('span'),reveal=button('Afficher','','link',()=>window.wxSource.reveal());
+ const see=button('Voir le travail','','link',()=>window.wxFraicheur.reveal(why.textContent));
+ see.id='barWork';see.title='Aller au travail en cours, sans le fermer ni l’envoyer';
  reveal.setAttribute('aria-label','Afficher le nouveau relevé');
  function staged(){
   const state=window.wxSource?.staged?.();
@@ -111,8 +117,12 @@
    return
   }
   ready.title=[Number.isInteger(state.count)?num(state.count)+' postes':'',state.stamp].filter(Boolean).join(' · ');
+  const fresh=!waiting.childElementCount;
+  if(fresh)waiting.append(ready,why,reveal);
+  if(!fresh&&why.textContent===state.reason)return;
   why.textContent=state.reason;
-  if(!waiting.childElementCount)waiting.append(ready,why,reveal)
+  // Une fenêtre ou une lecture se voit déjà. Seul un travail posé sur une page a une adresse.
+  if(window.wxFraicheur.blocked(state.reason))reveal.before(see);else see.remove()
  }
  function reading(){
   const list=window.wxReads.list();
@@ -246,7 +256,7 @@
   if(event!=='wxSelection')stale=null;
   queueMicrotask(facts)
  });
- window.addEventListener('wxStale',e=>{stale={reason:clean(e.detail?.reason)};facts()});
+ window.addEventListener('wxStale',e=>{stale={reason:clean(e.detail?.reason),open:e.detail?.open===true};facts()});
  // Une session fermée emporte ses résultats. Leurs messages restent, sans action.
  window.addEventListener('wxLogout',()=>{for(const m of log)m.action=null;follow.hidden=true;if(!panel.hidden)draw()});
  // Une action devenue impossible ne garde pas l’ancien relevé en mémoire.

@@ -167,6 +167,8 @@ pub struct Controller<'a> {
     prete: bool,
     // État de cette fenêtre. Il vaut même si son enregistrement a échoué.
     read_only: bool,
+    /// Dernier état connu du relevé, pour ne réagir qu’à son changement.
+    perime: bool,
 }
 impl<'a> Controller<'a> {
     pub fn new(root: &'a Path, args: Launch) -> Self {
@@ -186,6 +188,7 @@ impl<'a> Controller<'a> {
             disabled: Value::Null,
             prete: false,
             read_only: false,
+            perime: false,
         }
     }
     pub fn expire(&mut self) {
@@ -319,6 +322,14 @@ impl<'a> Controller<'a> {
             // Le réglage décide des serveurs à lister, jamais la demande reçue.
             if matches!(string(&v["op"]), "probe" | "DiscoverTLS") {
                 v["servers"] = json!(!self.off("serverList"));
+            }
+            // Coupée, la fonction ne garde, ne propose et n’ouvre plus rien. L’état et
+            // l’effacement de ce qui existe restent possibles.
+            let coupee = self.off("keepFleet");
+            if v["op"] == "connect" {
+                v["kept"] = json!(!coupee);
+            } else if coupee && (v["op"] == "kept" || v["op"] == "LocalKeep" && v["days"] != 0) {
+                return Err("Fonction désactivée dans la configuration.".into());
             }
         }
         if action == "Studio"
@@ -567,14 +578,24 @@ impl<'a> Controller<'a> {
         self.pending = Some(p);
         Ok(Some(result))
     }
-    /// Refus central de la lecture seule, avec la réponse complète pour la page.
+    /// Refus centraux de la lecture seule et du relevé périmé, avec la réponse
+    /// complète pour la page.
     fn guarded(&self, action: &str, v: &Value) -> Result<(), String> {
         let unsent = effects::writes(v).then_some(effects::Effect::None);
-        self.guard(v).map_err(|e| effects::stamp(response(action, Err(e)), unsent))
+        self.guard(v)
+            .map_err(|e| effects::stamp(response(action, Err(e)), unsent))?;
+        if !self.session.perime() || crate::garde::sans_releve(v) {
+            return Ok(());
+        }
+        // Sans session, relire commence par une connexion.
+        let next = if self.session.suspendue() { "connect" } else { "reload" };
+        let refusal = json!({"action":action,"ok":false,"error":admin::PERIME,"next":next});
+        Err(effects::stamp(refusal.to_string(), unsent))
     }
     /// Contrôles communs aux demandes immédiates et aux lectures en tâche de fond.
     /// Une erreur porte la réponse complète, refus ou confirmation à afficher.
     fn admettre(&mut self, action: &str, v: &mut Value) -> Result<(), String> {
+        self.session.ecran_off = self.off("keepScreen");
         self.guarded(action, v)?;
         // Une écriture refusée ici n’a rien envoyé, et la page peut le dire.
         let unsent = effects::writes(v).then_some(effects::Effect::None);
@@ -648,7 +669,7 @@ impl<'a> Controller<'a> {
         if matches!(action.as_str(), "Api" | "Admin" | "ApiLogout") {
             let receipt = self.studio.book.begin(&v);
             let reset = action == "ApiLogout"
-                || matches!(string(&v["op"]), "probe" | "connect" | "SetupTLS");
+                || matches!(string(&v["op"]), "probe" | "connect" | "kept" | "SetupTLS");
             let previous = self.session.revision;
             self.session.sends_off = self.off("sendReceipts");
             let response = self
@@ -663,6 +684,7 @@ impl<'a> Controller<'a> {
             if reset || closed {
                 self.directory.clear_plans();
             }
+            self.suivre_releve();
             // Une connexion refusée sans session ouverte ne change ni compte ni
             // relevé. L’import affiché dans Configuration portable reste donc valable.
             if action == "ApiLogout" {
@@ -734,13 +756,37 @@ impl<'a> Controller<'a> {
         }
         self.rompre(action, reason)
     }
-    /// Fermer la session et rendre la réponse qui le dit à la page.
+    /// Fermer la session et rendre la réponse qui le dit à la page. Une session
+    /// expirée laisse son relevé, un profil modifié ne laisse rien.
     fn rompre(&mut self, action: &str, reason: String) -> String {
-        self.session = Default::default();
+        if reason == admin::PROFILE_CHANGED {
+            self.session = Default::default();
+        } else {
+            self.session
+                .suspendre(crate::http::cause::Cause::of("session"), &reason);
+        }
+        if !self.session.perime() {
+            self.studio.change_context();
+        }
         self.simulation = Default::default();
-        self.studio.change_context();
         self.directory.clear_plans();
-        json!({"action":action,"ok":false,"error":reason,"closed":true,"next":"connect"}).to_string()
+        let mut reply =
+            json!({"action":action,"ok":false,"error":reason,"closed":true,"next":"connect"});
+        self.session.marquer(&mut reply);
+        reply.to_string()
+    }
+    /// Un relevé qui devient périmé retire les demandes préparées d’après lui, une
+    /// seule fois : l’annuaire peut en préparer d’autres ensuite.
+    fn suivre_releve(&mut self) {
+        let avant = std::mem::replace(&mut self.perime, self.session.perime());
+        if self.perime && !avant {
+            self.simulation = Default::default();
+            self.directory.clear_plans();
+        }
+    }
+    /// Relevé affiché que le technicien peut vouloir garder sur ce PC.
+    fn a_garder(&self) -> Option<crate::releves::Releve> {
+        self.session.a_garder().filter(|_| !self.off("keepFleet"))
     }
     fn off(&self, id: &str) -> bool {
         self.disabled
@@ -762,6 +808,10 @@ impl<'a> Controller<'a> {
                 self.simulation
                     .run(v, &self.session.hosts, self.session.revision)
             }
+            "KeptFleet" if self.off("keepFleet") => {
+                Err("Fonction désactivée dans la configuration.".into())
+            }
+            "KeptFleet" => self.session.veille(),
             "LiveHardware" => {
                 self.session.identity()?;
                 let request = ops::hardware_request(v, &self.session.hosts, self.session.revision)?;
@@ -1108,6 +1158,10 @@ impl<'a> Controller<'a> {
 }
 #[cfg(test)]
 mod garde;
+#[cfg(all(test, not(windows)))]
+mod conserve;
+#[cfg(all(test, not(windows)))]
+mod perime;
 #[cfg(test)]
 mod tests {
     use super::*;

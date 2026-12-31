@@ -37,6 +37,8 @@ use std::time::{Duration, Instant};
 
 mod campaign;
 #[cfg(any(windows, test))]
+mod conserve;
+#[cfg(any(windows, test))]
 mod direct;
 #[cfg(any(windows, test))]
 mod lecture;
@@ -44,12 +46,16 @@ mod lecture;
 mod opening_tests;
 #[allow(dead_code)] // Branché avec « Agir sur le poste » et « Connaître le parc ».
 mod gestures;
+#[cfg(any(windows, test))]
+mod perime;
 mod receipts;
 mod task_signature;
 use crate::controller::Ecran;
 use campaign::Campaign;
 #[cfg(any(windows, test))]
 pub(crate) use lecture::{Etape, Fiches, Lecture, Lue};
+#[cfg(any(windows, test))]
+pub(crate) use perime::PERIME;
 
 // Réutiliser uniquement la projection de l'audit de connexion. Le relevé
 // n’embarque ni les ACL brutes, ni les empreintes des certificats.
@@ -151,6 +157,14 @@ pub struct Session {
     windows_user: String,
     pub(crate) hosts: Fiches,
     pub(crate) revision: u64,
+    /// Heure de lecture des fiches affichées.
+    stamp: String,
+    /// Ces fiches ne sont plus sûres. Rien ne s’écrit d’après elles.
+    perime: Option<perime::Perime>,
+    /// Le serveur a rendu tout le parc visible, sans limite apparente.
+    complet: bool,
+    /// Fin du délai demandé par le serveur WAPT.
+    attente: Option<crate::clock::Instant>,
     rights: Value,
     inventory: Inventory,
     pending: Option<Pending>,
@@ -163,6 +177,8 @@ pub struct Session {
     /// Reçus des envois directs coupés dans les réglages. Le contrôleur le
     /// réécrit avant chaque demande.
     pub(crate) sends_off: bool,
+    /// Écran gardé après une coupure, coupé dans les réglages.
+    pub(crate) ecran_off: bool,
 }
 #[cfg(any(windows, test))]
 fn user() -> String {
@@ -203,6 +219,24 @@ fn explain(reply: &mut Value, error: &str, sso: bool) {
             local => cause::Cause::of(local),
         },
     };
+    decrire(reply, why);
+}
+/// Sites et rattachements d’après les réglages actuels. Un relevé gardé a pu être
+/// écrit avec d’autres : ses anciennes corrections ne servent pas de départ.
+#[cfg(any(windows, test))]
+fn annoter(hosts: &mut [Value]) {
+    for host in hosts.iter_mut() {
+        if let Some(fields) = host.as_object_mut() {
+            for key in ["siteBeforeLink", "originBeforeLink", "issueBeforeLink"] {
+                fields.remove(key);
+            }
+        }
+        crate::sites::annotate(host);
+    }
+    crate::studio::locations::enrich(hosts);
+}
+#[cfg(any(windows, test))]
+fn decrire(reply: &mut Value, why: crate::http::cause::Cause) {
     if !why.code.is_empty() {
         reply["cause"] = json!(why.code);
     }
@@ -222,6 +256,7 @@ impl Session {
             server: server.into(),
             user: user.into(),
             revision: 3,
+            stamp: "30/12/2026 18:24:00".into(),
             ..Default::default()
         }
     }
@@ -328,15 +363,11 @@ impl Session {
     ) -> Result<Etape, String> {
         let op = string(&input["op"]).to_owned();
         let mut config = json!({});
+        if op == "kept" {
+            return self.ouvrir_conserve(&input).map(Etape::Faite);
+        }
         if op == "probe" || (op == "connect" && self.server.is_empty()) {
-            *self = Self { sends_off: self.sends_off, ..Self::default() };
-            config = profile::init()?;
-            self.server = string(&config["server"]).trim_end_matches('/').to_owned();
-            if self.server.is_empty() {
-                return Err(NO_SERVER.into());
-            }
-            self.windows_user = user();
-            self.seal = profile::snapshot()?;
+            config = self.decouvrir()?;
         }
         if op == "probe" {
             // La fiche relue remplace l’origine et le certificat affichés au lancement.
@@ -348,7 +379,7 @@ impl Session {
         }
         self.check()?;
         if op == "connect" {
-            if !self.user.is_empty() {
+            if self.transport.is_some() {
                 return Err("Déconnectez-vous avant de changer de compte.".into());
             }
             if input["saved"] == true {
@@ -360,6 +391,9 @@ impl Session {
             }
         } else if op != "probe" {
             self.identity()?;
+            if let Some(attente) = self.patienter() {
+                return Ok(Etape::Faite(attente));
+            }
         }
         if matches!(op.as_str(), "tracking" | "tasks")
             && input["revision"].as_u64() != Some(self.revision)
@@ -385,7 +419,7 @@ impl Session {
                 json!({"status":if task["sso"]==true{"Authentification Kerberos…"}else{"Ouverture de la session WAPT…"},"canStop":true}),
             );
             let client = crate::http::Client::login(&task, &self.seal)?;
-            self.user = client.user.clone();
+            self.changer_de_compte(&client.user);
             self.rights = client.rights.clone();
             self.transport = Some(crate::http::Liaison::new(client));
             self.check()?;
@@ -418,6 +452,12 @@ impl Lecture {
     pub(crate) fn lire(mut self, stop: impl Fn() -> bool) -> Lue {
         let Self { op, input, task, seal, queries, client, .. } = &mut self;
         let mut problem = None;
+        // Une ancienne réponse de ce fil n’explique pas cette lecture. La cause d’une
+        // ouverture se lit plus tard, avec le mode de connexion.
+        let opening = op == "connect";
+        if !opening {
+            crate::http::cause::forget();
+        }
         let reply = queries.run(task, |path| {
             if stop() {
                 return Err("Opération arrêtée.".into());
@@ -454,14 +494,19 @@ impl Lecture {
             time.minute(),
             time.second()
         );
-        Lue { lecture: self, reply, problem, stamp }
+        let cause = if opening || reply.is_ok() {
+            Default::default()
+        } else {
+            crate::http::cause::reading()
+        };
+        Lue { lecture: self, reply, problem, cause, stamp }
     }
 }
 #[cfg(any(windows, test))]
 impl Session {
     /// Prendre en compte la réponse. Seule cette étape modifie la session.
     fn valider(&mut self, lue: Lue, arret: bool) -> Result<Value, String> {
-        let Lue { lecture, reply, problem, stamp } = lue;
+        let Lue { lecture, reply, problem, cause, stamp } = lue;
         let Lecture { op, input, task, agent: agent_target, mut queries, client, .. } = lecture;
         if queries.expired() {
             self.queries = std::mem::take(&mut queries);
@@ -475,7 +520,7 @@ impl Session {
             }
             Ok(d) => d,
             Err(e) if op != "connect" && !self.queries.expired() => {
-                return Ok(json!({"error":problem.unwrap_or(e),"closed":false}))
+                return Ok(self.refuser(&op, lecture.ordre, problem.unwrap_or(e), cause))
             }
             Err(e) => return Err(problem.unwrap_or(e)),
         };
@@ -486,7 +531,7 @@ impl Session {
                 json!({"error":"Le parc a changé pendant cette lecture. Relancez-la.","closed":false}),
             );
         }
-        data["stamp"] = json!(stamp);
+        data["stamp"] = json!(&stamp);
         data["server"] = json!(self.server);
         data["user"] = json!(self.user);
         data["method"] = json!(client.method);
@@ -528,35 +573,45 @@ impl Session {
             }
         }
         if op == "connect" || op == "hosts" {
-            self.invalidate_deployment();
-            self.imaging = Default::default();
-            self.permissions = Default::default();
-            if let Some(hosts) = data["hosts"].as_array_mut() {
-                for host in hosts.iter_mut() {
-                    crate::sites::annotate(host);
-                }
-                crate::studio::locations::enrich(hosts);
-            }
-            self.hosts = data["hosts"]
-                .as_array()
-                .ok_or("Inventaire WAPT incomplet.")?
-                .clone()
-                .into();
-            // Ce relevé remplace celui qui attendait peut-être d’être affiché.
+            self.installer(&mut data)?;
             self.queries = queries;
-            self.prepare = None;
             self.recent = self.recent.max(lecture.ordre);
-            // Deux sessions ayant les mêmes postes ne partagent jamais leurs références.
-            static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-            self.revision = NEXT.fetch_add(1, Ordering::Relaxed);
-            data["revision"] = json!(self.revision);
-            self.inventory.process(&mut data);
-            data["sessionAcl"] = session_acl(&self.rights);
-            data["supervision"] =
-                crate::prefs::supervision(&json!({"server": self.server, "user": self.user}));
-            data["sends"] = self.sends();
+            self.complet = data["partial"] != true;
+            self.rajeunir(lecture.ordre);
+            self.completer(&mut data);
         }
         Ok(data)
+    }
+    /// Poser un relevé, lu sur le serveur ou gardé sur ce PC, à la place de l’ancien.
+    fn installer(&mut self, data: &mut Value) -> Result<(), String> {
+        self.invalidate_deployment();
+        self.imaging = Default::default();
+        self.permissions = Default::default();
+        if let Some(hosts) = data["hosts"].as_array_mut() {
+            annoter(hosts);
+        }
+        self.hosts = data["hosts"]
+            .as_array()
+            .ok_or("Inventaire WAPT incomplet.")?
+            .clone()
+            .into();
+        // Ce relevé remplace celui qui attendait peut-être d’être affiché.
+        self.prepare = None;
+        // Deux sessions ayant les mêmes postes ne partagent jamais leurs références.
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        self.revision = NEXT.fetch_add(1, Ordering::Relaxed);
+        data["revision"] = json!(self.revision);
+        self.stamp = string(&data["stamp"]).to_owned();
+        Ok(())
+    }
+    /// Ce que la page affiche avec le relevé, une fois son état connu.
+    fn completer(&mut self, data: &mut Value) {
+        self.marquer(data);
+        self.inventory.process(data);
+        data["sessionAcl"] = session_acl(&self.rights);
+        data["supervision"] =
+            crate::prefs::supervision(&json!({"server": self.server, "user": self.user}));
+        data["sends"] = self.sends();
     }
     /// Envois directs sans résultat confirmé, pour ce compte et ce serveur.
     fn sends(&self) -> Value {
@@ -737,6 +792,15 @@ impl Session {
             "LogsRead" => return crate::diagnostics::read(),
             "LogsExport" => return crate::diagnostics::export(),
             "LogsFolder" => return crate::diagnostics::reveal(),
+            // Ce que ce PC garde se consulte et s’efface sans session.
+            "LocalState" => return crate::releves::etat(),
+            "LocalKeep" => return self.regler_conservation(v),
+            "LocalErase" => {
+                let effaces = crate::releves::effacer()?;
+                let mut etat = crate::releves::etat()?;
+                etat["erased"] = json!(effaces);
+                return Ok(etat);
+            }
             "CheckPersonal" => return profile::check_personal(string(&v["personal"])),
             // Lecture publique d’une adresse. La session et le profil restent intacts.
             "TestServer" => {
@@ -745,7 +809,7 @@ impl Session {
                 return crate::http::reach(&server, &pem);
             }
             "Certificate" | "PersonalCertificate" | "SetupTLS" | "DiscoverTLS" => {
-                if !self.user.is_empty() {
+                if self.transport.is_some() {
                     return Err("Déconnectez-vous avant de modifier le profil.".into());
                 }
                 if op == "PersonalCertificate" {
@@ -951,12 +1015,16 @@ impl Session {
         flag: &AtomicU8,
         metrics: impl FnOnce() -> Option<Value>,
     ) -> String {
-        let inventory =
-            v["action"] == "Api" && matches!(string(&v["op"]), "connect" | "hosts" | "apply");
+        let inventory = v["action"] == "Api"
+            && matches!(string(&v["op"]), "connect" | "hosts" | "apply" | "kept");
         let opening = v["action"] == "Api" && matches!(string(&v["op"]), "connect" | "probe");
         let sso = v["sso"] == true;
         let op = string(&v["op"]).to_owned();
         let listing = v["servers"] == true && matches!(op.as_str(), "probe" | "DiscoverTLS");
+        // Même partage : le réglage décide si un relevé gardé peut être proposé.
+        let offre = (v["kept"] == true && op == "connect")
+            .then(|| (string(&v["server"]).to_owned(), string(&v["user"]).to_owned()));
+        let (avait, ouverte) = (self.releve(), self.transport.is_some());
         crate::http::cause::forget();
         let action = string(&v["action"]).to_owned();
         // Un arrêt déjà demandé pour cette opération reste acquis.
@@ -1000,11 +1068,22 @@ impl Session {
         }
         // Un profil modifié par une autre fenêtre ferme aussi la session. Sans cela,
         // chaque action échoue alors que la console s’affiche connectée.
-        let closed = self.transport.as_ref().is_some_and(|c| c.closed())
-            || result.as_ref().is_err_and(|e| e == PROFILE_CHANGED);
-        if closed {
-            *self = Default::default()
+        let change = result.as_ref().is_err_and(|e| e == PROFILE_CHANGED);
+        let perdue = !change && self.rompue("");
+        let motif = match &result {
+            Ok(d) => string(&d["error"]),
+            Err(e) => e,
+        };
+        if change {
+            *self = Self::default();
+        } else if perdue {
+            let motif = if motif.is_empty() { crate::queries::EXPIRED } else { motif };
+            self.suspendre(crate::http::cause::Cause::of("session"), motif);
+        } else if action == "Api" && result.is_err() {
+            self.retomber(ouverte, &op, motif, interrupted);
         }
+        // Un relevé qui n’existe plus dans Rust ne reste pas affiché.
+        let closed = change || perdue || avait && !self.releve() && action != "ApiLogout";
         let mut reply = match result {
             Ok(mut data) => {
                 if inventory && !closed && data["hosts"].is_array() && data["error"].is_null() {
@@ -1015,9 +1094,6 @@ impl Session {
                 json!({"ok":true,"action":action,"data":data,"closed":closed})
             }
             Err(e) => {
-                if action == "Api" {
-                    *self = Self::default()
-                }
                 let mut reply = json!({"ok":false,"action":action,"error":e,"closed":closed});
                 if let Some(next) = crate::effects::next(&e) {
                     reply["next"] = json!(next);
@@ -1027,6 +1103,11 @@ impl Session {
                 }
                 if opening && !interrupted {
                     explain(&mut reply, &e, sso);
+                    let garde = offre
+                        .and_then(|(server, user)| conserve::offrir(&server, &user, string(&reply["cause"])));
+                    if let Some(garde) = garde {
+                        reply["kept"] = garde;
+                    }
                 }
                 reply
             }
@@ -1034,6 +1115,9 @@ impl Session {
         // La page distingue ainsi une ouverture de toute autre lecture WAPT.
         if opening {
             reply["op"] = json!(op);
+        }
+        if opening || closed {
+            self.marquer(&mut reply);
         }
         // Les réglages trouvés aident autant après un échec qu’après une réussite.
         if listing {

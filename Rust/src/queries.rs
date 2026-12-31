@@ -67,6 +67,8 @@ pub struct Queries {
 struct Reader<'a> {
     get: &'a mut dyn FnMut(&str) -> Data,
     warnings: Vec<String>,
+    /// Effectif annoncé par le serveur avec sa dernière liste. Zéro s’il ne le donne pas.
+    declared: usize,
 }
 
 fn text(v: &Value) -> String {
@@ -430,7 +432,7 @@ fn update_row(r: &Value) -> Value {
     json!({"name":if title.is_empty(){&kb}else{&title},"version":kb,"status":status})
 }
 
-fn grouped(n: usize) -> String {
+pub(crate) fn grouped(n: usize) -> String {
     let mut s = n.to_string();
     let mut i = s.len();
     while i > 3 {
@@ -578,7 +580,10 @@ fn decode(status: u16, content: Value) -> Result<Reply, String> {
     })
 }
 
-impl Reader<'_> {
+impl<'a> Reader<'a> {
+    fn new(get: &'a mut dyn FnMut(&str) -> Data) -> Self {
+        Self { get, warnings: Vec::new(), declared: 0 }
+    }
     fn fetch(&mut self, uri: &str) -> Result<(u16, Value), String> {
         // Une exception SDK peut inclure des en-têtes, des jetons ou le corps de la requête.
         let mut raw = (self.get)(uri).map_err(|_| NETWORK)?;
@@ -600,6 +605,14 @@ impl Reader<'_> {
     }
 
     fn batch(&mut self, path: &str, package: Option<&str>) -> Result<Vec<Value>, String> {
+        self.entire(path, package).map(|(rows, _)| rows)
+    }
+    /// Lignes reçues, et vrai si rien n’indique que le serveur en a retenu.
+    fn entire(
+        &mut self,
+        path: &str,
+        package: Option<&str>,
+    ) -> Result<(Vec<Value>, bool), String> {
         let mut limit = 10_000usize;
         let mut previous = None;
         let mut explicit = path == HOSTS;
@@ -621,15 +634,19 @@ impl Reader<'_> {
                 continue;
             }
             let Reply { data, total, more } = decode(status, content)?;
+            self.declared = total;
             let records = table(data, None)?.rows;
             let n = records.len();
             if n < limit {
+                let mut entire = false;
                 if n < total || more {
                     self.warnings.push(format!("Réponse partielle du serveur WAPT ({n} lignes reçues). Vérifiez le périmètre et les limites du serveur."));
                 } else if total == 0 && (n == 1000 || previous == Some(n)) {
                     self.warnings.push(format!("Exactement {} lignes renvoyées. Vérifiez qu’aucune limite du serveur ne restreint la réponse.",grouped(n)));
+                } else {
+                    entire = true;
                 }
-                return Ok(records);
+                return Ok((records, entire));
             }
             // WAPT documente limit. Un offset ignoré redonnerait les mêmes lignes.
             // Chaque nouvelle lecture remplace la précédente, sans concaténation.
@@ -907,10 +924,7 @@ impl Queries {
         package: Option<&str>,
         mut get: impl FnMut(&str) -> Data,
     ) -> Result<Vec<Value>, String> {
-        let mut reader = Reader {
-            get: &mut get,
-            warnings: Vec::new(),
-        };
+        let mut reader = Reader::new(&mut get);
         let rows = reader.batch(path, package);
         if rows.as_ref().is_err_and(|e| e == EXPIRED) {
             self.expired = true;
@@ -936,10 +950,7 @@ impl Queries {
         if self.expired {
             return Err(EXPIRED.into());
         }
-        let mut reader = Reader {
-            get: &mut get,
-            warnings: Vec::new(),
-        };
+        let mut reader = Reader::new(&mut get);
         let result = match op {
             "connect" | "hosts" => self.hosts(&mut reader),
             "package" => self.package(&mut reader, task["package"].as_str().unwrap_or("").trim()),
@@ -963,9 +974,12 @@ impl Queries {
     }
 
     fn hosts(&mut self, reader: &mut Reader<'_>) -> Data {
-        let rows = reader.batch(HOSTS, None)?;
+        let (rows, entire) = reader.entire(HOSTS, None)?;
         let inventory = identity::Inventory::read(rows);
         let mut out = json!({});
+        if !entire {
+            out["partial"] = json!(true);
+        }
         if !inventory.hosts.is_empty() && !inventory.hosts.iter().any(|r| r["name"] != "") {
             return Err("La réponse WAPT ne contient aucun nom de poste exploitable.".into());
         }
@@ -979,6 +993,10 @@ impl Queries {
             reader.warnings.push(warning);
         }
         self.by_id = inventory.by_id;
+        // Un effectif non communiqué reste absent. Zéro serait faux.
+        if reader.declared > 0 {
+            out["declared"] = json!(reader.declared);
+        }
         out["hosts"] = Value::Array(inventory.hosts);
         Ok(out)
     }
@@ -1458,6 +1476,22 @@ mod tests {
                 .unwrap();
             assert!(text(&partial["warning"]).contains("partielle"));
             assert!(!partial.to_string().contains(SECRET));
+        }
+    }
+
+    #[test]
+    fn effectif_declare_seulement_si_le_serveur_le_donne() {
+        let lire = |corps: Value| {
+            Queries::default().run(&json!({"op":"hosts"}), |_| response(200, corps.clone())).unwrap()
+        };
+        let postes = json!([{"uuid":"A1","computer_name":"PC-A"},{"uuid":"B2","computer_name":"PC-B"}]);
+        let partiel = lire(json!({"success":true,"result":postes,"total":"5"}));
+        assert_eq!(partiel["declared"], 5);
+        assert_eq!(partiel["hosts"].as_array().unwrap().len(), 2);
+        assert!(text(&partiel["warning"]).contains("partielle"));
+        assert_eq!(lire(json!({"success":true,"result":postes,"total":2}))["declared"], 2);
+        for corps in [json!({"success":true,"result":postes}), json!({"success":true,"result":postes,"total":0})] {
+            assert!(lire(corps).get("declared").is_none());
         }
     }
 

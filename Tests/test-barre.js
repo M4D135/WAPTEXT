@@ -347,7 +347,7 @@ const suites={
    await say(page,'Compte refusé par le contrôleur de domaine. Vérifiez le profil avant de recommencer.','error','Ouvrir la vue');
    await page.evaluate(()=>{dispatchEvent(new CustomEvent('wxReadOnly',{detail:true}))});
    await t.answer('hosts',{ready:true,count:40,stamp:'31/12/2026 08:00:00'});
-   await page.locator('#barStaged button').waitFor();await page.waitForTimeout(450);
+   await page.locator('#barWork').waitFor();await page.waitForTimeout(450);
    const problems=await page.evaluate(()=>{
     const found=[],box=n=>n.getBoundingClientRect(),seen=n=>n.offsetParent&&getComputedStyle(n).visibility==='visible';
     const light=c=>{const v=c.match(/[\d.]+/g).slice(0,3).map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return .2126*v[0]+.7152*v[1]+.0722*v[2]};

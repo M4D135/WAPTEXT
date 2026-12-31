@@ -480,6 +480,7 @@ mod tests {
         }});
         let mut reader = Reader {
             warnings: vec![],
+            declared: 0,
             get: &mut |_| Ok(json!({"http_status":200,"content":[row]})),
         };
         let result = load(&mut reader, "abc").unwrap();
@@ -508,6 +509,7 @@ mod tests {
                 let mut initial = fallback;
                 let mut reader = Reader {
                     warnings: vec![],
+                    declared: 0,
                     get: &mut |_| {
                         if std::mem::take(&mut initial) {
                             return Ok(json!({"http_status":422}));
@@ -520,6 +522,7 @@ mod tests {
         }
         let mut reader = Reader {
             warnings: vec![],
+            declared: 0,
             get: &mut |_| Ok(json!({"http_status":200,"content":[row]})),
         };
         let result = load(&mut reader, "abc").unwrap();

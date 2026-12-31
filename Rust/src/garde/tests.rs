@@ -679,6 +679,11 @@ fn la_page_connait_les_memes_refus() {
     for (name, ops) in REFUSED_STUDIO {
         assert_eq!(words(&modules[*name]), known(ops), "{name}");
     }
+    // Relevé périmé : les mêmes préparations attendent, avec le texte de Rust.
+    let steps = page.split("/*preparations*/").nth(1).expect("préparations de la page");
+    let steps: Value = serde_json::from_str(steps).expect("liste JSON");
+    assert_eq!(words(&steps), known(PREPARATIONS_NOMS));
+    assert!(page.contains(&format!("'{}'", crate::admin::PERIME)));
 }
 #[test]
 fn la_lecture_des_sources_voit_les_formes_utilisees() {
