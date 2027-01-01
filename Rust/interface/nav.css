@@ -305,3 +305,108 @@ body.nav-hidden :is(#deskRail,#deskBranch){display:none}
 :is(#deskRail,#deskBranch,.dk-split):focus-visible{outline:2px solid var(--blue);outline-offset:-1px}
 body[data-desk-tree] #deskTree:not([data-open]){height:var(--desk-tree);max-height:min(65vh,700px)}
 body[data-desk-rows] :is(#machineTable,#depotTable) tr:not(.tw-space)>:is(td,th){height:var(--desk-row)!important;padding-block:2px!important}
+
+/* Finitions du Trio. Aucun changement de taille des éléments mesurés par le bureau. */
+@media screen and (forced-colors:none){
+ :root:not([data-contrast=high]){
+  --dk-indigo:#5943bf;
+  --dk-action:linear-gradient(112deg,#0961b9,#5146c7);
+  --dk-glaze:linear-gradient(108deg,color-mix(in srgb,var(--blue) 6%,var(--surface)),var(--surface) 48%,color-mix(in srgb,var(--dk-indigo) 6%,var(--surface)));
+  --dk-lift:0 2px 9px color-mix(in srgb,var(--navy) 7%,transparent),inset 0 1px #ffffff12;
+  --dk-track:linear-gradient(var(--blue),var(--dk-indigo) 58%,var(--wx-2));
+ }
+ :root[data-theme=dark]:not([data-contrast=high]){--dk-indigo:#bca9ff;--dk-lift:0 2px 9px #060e2026,inset 0 1px #ffffff09}
+ :root:not([data-contrast=high]) body>aside{
+  background:linear-gradient(166deg,color-mix(in srgb,var(--blue) 7%,var(--wx-bg)),var(--wx-bg) 57%,color-mix(in srgb,var(--dk-indigo) 6%,var(--wx-bg)))
+ }
+ :root:not([data-contrast=high]) #deskTree:not([data-open]){background:transparent}
+ :root:not([data-contrast=high]) #deskTree button[aria-current]{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--blue) 30%,var(--line))}
+ :root:not([data-contrast=high]) #nav button[data-go]{--dk-tone:var(--blue)}
+ :root:not([data-contrast=high]) #nav button:is([data-go=Terrain],[data-go=Lots],[data-go=wads],[data-go=Depot],[data-go=Annuaire]){--dk-tone:var(--teal)}
+ :root:not([data-contrast=high]) #nav button:is([data-go=Supervision],[data-go=Analyse],[data-go=Accueil],[data-go=Console]){--dk-tone:var(--dk-indigo)}
+ :root:not([data-contrast=high]) #nav button[data-go]>svg{
+  color:var(--dk-tone);background:color-mix(in srgb,var(--dk-tone) 10%,transparent);
+  box-sizing:content-box;padding:5px;margin:-5px;border-radius:8px
+ }
+ :root:not([data-contrast=high]) #nav button[data-go][aria-current=page]{
+  background:linear-gradient(105deg,var(--wx-hover),color-mix(in srgb,var(--dk-indigo) 8%,var(--surface)));
+  color:var(--ink);border-color:color-mix(in srgb,var(--dk-indigo) 34%,var(--line));box-shadow:var(--dk-lift)
+ }
+ :root:not([data-contrast=high]) #nav button[data-go][aria-current=page]>svg{background:var(--dk-action);color:white;box-shadow:0 3px 7px #144ab12b}
+ :root:not([data-contrast=high]) #nav button[data-go][aria-current=page]::after{background:var(--dk-track);inset-block:4px}
+ :root:not([data-contrast=high]) body>header{border-image:linear-gradient(90deg,var(--line),var(--blue),var(--dk-indigo),var(--wx-2),var(--line)) 1}
+ :root:not([data-contrast=high]) body>header .target-wrap:not(:focus-within){background:var(--dk-glaze);border-color:var(--line)}
+ :root:not([data-contrast=high]) #main{background:radial-gradient(ellipse 75% 290px at 88% 0,color-mix(in srgb,var(--dk-indigo) 8%,transparent),transparent)}
+ :root:not([data-contrast=high]) #wxDesk{box-shadow:var(--dk-lift)}
+ :root:not([data-contrast=high]) #deskStrip{background:color-mix(in srgb,var(--blue) 5%,var(--surface))}
+ :root:not([data-contrast=high]) #deskStage .dk-cell{background:var(--dk-glaze) top/100% 33px no-repeat;--dk-tone:var(--blue)}
+ :root:not([data-contrast=high]) #deskStage [data-pane=Accueil]{--dk-tone:var(--dk-indigo)}
+ :root:not([data-contrast=high]) #deskStage [data-pane=Depot]{--dk-tone:var(--teal)}
+ :root:not([data-contrast=high]) #deskStage button[data-tab-key]{font-weight:600}
+ :root:not([data-contrast=high]) #deskStage button[data-tab-key] svg{color:var(--dk-tone)}
+ :root:not([data-contrast=high]) #main .dk-pane:is(#Accueil,#Depot){background:color-mix(in srgb,var(--surface) 48%,var(--wx-bg))}
+ :root:not([data-contrast=high]) #main :is(#fcResume,#depotContent) .card{box-shadow:var(--dk-lift)}
+ :root:not([data-contrast=high]) #main #fcWatch{
+  border-color:color-mix(in srgb,var(--dk-indigo) 26%,var(--line));
+  background:radial-gradient(ellipse 60% 83% at 97% 0,color-mix(in srgb,var(--dk-indigo) 13%,transparent),transparent),
+   radial-gradient(ellipse 58% 56% at 78% 110%,color-mix(in srgb,var(--wx-2) 12%,transparent),transparent),var(--surface)
+ }
+ :root:not([data-contrast=high]) #depotContent .icon-box{color:var(--teal);background:var(--teal-soft)}
+ :root:not([data-contrast=high]) #main :is(#machineRefresh,#depotRefresh,button.gradient):enabled:not(.danger,.red){
+  background:var(--dk-action);border-color:#ffffff21;color:white;box-shadow:0 2px 8px #1350bf29,inset 0 1px #ffffff24
+ }
+ :root:not([data-contrast=high]) #main :is(#machineRefresh,#depotRefresh,button.gradient):enabled:not(.danger,.red):hover{background:linear-gradient(112deg,#074f9a,#4336ac)}
+ :root:not([data-contrast=high]) #main :is(#machineTable,#depotTable) th{background-color:color-mix(in srgb,var(--blue) 5%,var(--surface))}
+ :root:not([data-contrast=high]) #main :is(#machineTable,#depotTable) :is(td,th):not(:last-child){background-image:linear-gradient(to left,var(--line) 1px,transparent 1px)}
+ :root:not([data-contrast=high]) #main .tw tbody tr.tw-active:not(:focus-visible)>td:first-child{box-shadow:inset 3px 0 var(--dk-indigo)}
+ @supports (background-clip:text){
+  :root:not([data-contrast=high]) #main .headline h1#title{
+   background:linear-gradient(110deg,var(--dk-indigo),var(--blue) 50%,var(--ink));background-clip:text;-webkit-text-fill-color:transparent
+  }
+ }
+}
+
+/* Un volet étroit réserve de la place aux données. Les noms des boutons
+   réduits à leur icône restent disponibles aux lecteurs d’écran. */
+#main #Postes.dk-pane #machines{container:inventaire/inline-size}
+@container inventaire (max-width:670px){
+ #main #machines .pc-source .wx-extended{flex:0 0 auto;min-height:30px}
+ #main #machines .pc-source .wx-extended small{flex:none}
+ #main #machines .pc-source>small{flex:1 1 152px;font-size:11px}
+ #main #machines .pc-source :is(#machineTarget,.wx-extended button)>span,
+ #main #machines #machineLink span{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+ #main #machines :is(.pc-line,.pc-source,.pc-search,.pc-commands,#machineViews){gap:4px}
+ #main #machines .pc-desk :is(.pc-bar button,.pc-icons button){min-height:28px;padding-block:3px}
+ #main #machines .pc-icons button{width:26px}
+ #main #machines .pc-icons{gap:0}
+ #main #machines .pc-line>button{padding-inline:6px}
+ #main #machines .pc-find{min-width:min(100%,130px);flex-basis:135px}
+ #main #machines .pc-site{gap:4px}
+}
+@container inventaire (max-width:500px){
+ #main #machines .pc-source>small{flex-basis:114px;line-height:1.28}
+ #main #machines #machineViews{gap:2px}
+ #main #machines :is(.pc-source,.pc-commands,#machineViews) button{padding-inline:5px}
+ #main #machines #machineSite{width:86px}
+ #main #machines :is(#machineQuery,#machineSite){min-height:30px;padding-block:5px}
+ #main #machines .pc-find svg{top:7px}
+ #main #machines :is(#machineRefresh,#machineViewSave,#machineBilans)>span{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+ #main #machines .pc-line{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:thin;padding-block:2px}
+ #main #machines .pc-line>*{flex-shrink:0}
+ #main #machines .pc-line>button{padding-inline:5px}
+ #main:has(#wxDesk:not([hidden])) #Postes #machines .pc-desk{padding:3px;gap:3px}
+}
+@container inventaire (min-width:315px) and (max-width:500px){
+ #main #machines .pc-find{flex-basis:107px;min-width:100px}
+ #main #machines .pc-search>.pc-bar{gap:4px}
+ #main #machines .pc-commands{gap:2px}
+ #main #machines .pc-commands :is(#machineCriteria,#machineFilters:not([data-active=true])) span{
+  position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden
+ }
+ #main #machines #machineSite{width:72px}
+}
+@media(max-height:820px){
+ #main :is(#Accueil,#Depot).dk-pane .card{padding:12px;gap:7px}
+ #main #Depot.dk-pane :is(.dp-bar,.between){gap:5px}
+ #main #Depot.dk-pane .card button{min-height:28px;padding:4px 7px;font-size:12px}
+}

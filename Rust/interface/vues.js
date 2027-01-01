@@ -55,6 +55,7 @@
  const chips=identified(box(''),'Chips');chips.setAttribute('role','group');chips.setAttribute('aria-label','Raccourcis de Postes');
  const more=action('ViewsMore','','down','link',()=>{every=!every;fit()}),note=identified(node('span'),'ViewNote');
  const save=action('ViewSave','Enregistrer la vue','plus','link',()=>form.hidden?openForm():closeForm());
+ save.title='Enregistrer la vue';
  const analyses=identified(action('','Analyses','wave','link',()=>window.wxBilans.open('silencieux')),'Bilans');analyses.title='Agents, fin de support, matériel, redémarrages et silencieux par site';
  const row=identified(box('pc-bar',chips,more,note,analyses,save),'Views');
  function chip(view,{image='',extra=[],run=()=>toggle(view)}={}){

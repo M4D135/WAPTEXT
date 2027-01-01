@@ -620,7 +620,7 @@
    scope=Object.freeze({rows:[],reason:'',closed:true,label:(closedGroup?.label||'Groupe')+' · fermé après l’actualisation'});preserveOnReturn=false
   }
   stamp.textContent=[clean(data.server),clean(data.user),clean(data.stamp)].filter(Boolean).join(' · ');
-  refresh.lastElementChild.textContent='Actualiser';banner.append(refresh);absent.hidden=true;
+  refresh.title=refresh.lastElementChild.textContent='Actualiser';banner.append(refresh);absent.hidden=true;
   showScope();filters.root.hidden=results.hidden=false;
   fresh={keep:again};filters.refresh();locate();settle();warm();tell({load:true});
   if(previous){count.textContent='Sélection effacée après actualisation';states.textContent='';tools.hidden=false}

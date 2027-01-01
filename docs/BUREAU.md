@@ -56,6 +56,10 @@ Les essais de `Tests/test-bureau.js` utilisent le pont fictif de la console. Ils
 
 ## Personnaliser le bureau
 
+Le Trio garde deux rangées distinctes pour le menu et les onglets. Le titre actif et le bord du tableau indiquent le volet qui reçoit les commandes. Dans la disposition de départ, le moniteur bleu représente l’inventaire, le moniteur violet la fiche, et le paquet vert le dépôt. Le libellé accompagne chaque icône de volet. Le filet violet en début de ligne marque le poste courant, même quand aucune case n’est cochée.
+
+Dans un inventaire étroit, survolez les pictogrammes pour lire les libellés. La touche Tab parcourt aussi les commandes en dehors de la partie visible. Le contraste renforcé et les couleurs imposées par le système conservent leurs propres indicateurs.
+
 Le menu **Affichage → Personnaliser le bureau** ou Alt + P donne accès à trois emplacements. Réglez la largeur de la barre latérale, la hauteur des lignes et les actions rapides. Glissez la limite droite de la barre ou la séparation sous l’arbre. Dans une mosaïque, vous pouvez également déplacer les séparateurs au clavier. Les flèches s’appliquent à la poignée qui a le focus.
 
 - Alt + M ouvre **Répartir**. Alt + R réunit et Alt + Z annule le placement précédent.
