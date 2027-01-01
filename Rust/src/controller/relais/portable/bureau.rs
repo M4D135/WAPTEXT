@@ -177,6 +177,22 @@ impl Page {
     fn element(&self, id: &str) -> IUIAutomationElement {
         attendre(id, || self.controler(id))
     }
+    fn bouton(&self, id: &str) {
+        // La reconstruction des boutons retire le motif UIA entre la recherche
+        // et la lecture. Attendre le motif du bouton actuel avant l’unique geste.
+        unsafe {
+            let action = attendre(id, || {
+                let b = self.controler(id)?;
+                if b.CurrentControlType().ok()? != UIA_ButtonControlTypeId {
+                    return None;
+                }
+                b.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId)
+                    .ok()
+            });
+            println!("Bouton prêt · {id}");
+            action.Invoke().expect("Geste refusé");
+        }
+    }
     fn ecrire(&self, id: &str, texte: &str) {
         unsafe {
             let el = self.element(id);
@@ -365,8 +381,8 @@ fn onglets() {
         json!({"opened":true})
     );
     page.element("machineQuery");
-    invoquer(&page.element("deskArrange"));
-    invoquer(&page.element("sortir"));
+    page.bouton("deskArrange");
+    page.bouton("sortir");
     println!("Geste de détachement demandé sur la console");
     let h2 = app.fenetre(w!("WAPTEXT.Onglet"), w!("WAPTEXT · Inventaire"));
     let fen = unsafe {
@@ -405,7 +421,7 @@ fn onglets() {
     assert!(zones[8].right > zones[0].right && zones[0].right > zones[10].right);
     println!("Treize placements Windows, limites des moitiés, des quarts et des tiers vérifiées");
 
-    invoquer(&fen.element("retour"));
+    fen.bouton("retour");
     let filtre = page.element("machineQuery");
     unsafe {
         let saisie: IUIAutomationValuePattern =
@@ -416,8 +432,8 @@ fn onglets() {
     attendre("fermeture du premier cadre", || unsafe {
         (!IsWindow(Some(h2)).as_bool()).then_some(())
     });
-    invoquer(&page.element("deskArrange"));
-    invoquer(&page.element("sortir"));
+    page.bouton("deskArrange");
+    page.bouton("sortir");
     let h3 = app.fenetre(w!("WAPTEXT.Onglet"), w!("WAPTEXT · Inventaire"));
     let fen = unsafe {
         Page {
