@@ -209,7 +209,7 @@ La console ne se fige plus pendant une lecture et garde l’écran après une co
 
 **Revenir à la 3.5-24.** Reprendre la copie du fichier portable faite avant la mise à jour. Sans copie, désactiver d’abord la lecture seule et le délai de masquage, puis reprendre la palette standard. La 3.5-24 refuse un fichier portable qui contient ces réglages.
 
-**Revenir plus tard à la 3.5-30.** Elle ouvre un fichier écrit par une version plus récente. `prefs.rs OPTIONS` liste les options d’affichage connues : les autres restent dans le fichier, sans effet. Des tableaux de supervision numérotés 2 ou plus restent intacts et la page le dit. Une nouvelle option s’ajoute à cette liste, un nouveau champ de tableau impose `"version":2`. Les essais sont `une_option_plus_recente_reste_dans_le_fichier_sans_le_faire_refuser` et `supervision_portable_persiste_et_detecte_un_editeur_perime`.
+**Revenir plus tard à la 3.5-31.** Elle ouvre un fichier écrit par une version plus récente. `prefs.rs OPTIONS` liste les options d’affichage connues : les autres restent dans le fichier, sans effet. Des tableaux de supervision numérotés 2 ou plus restent intacts et la page le dit. Une nouvelle option s’ajoute à cette liste, un nouveau champ de tableau impose `"version":2`. Les essais sont `une_option_plus_recente_reste_dans_le_fichier_sans_le_faire_refuser` et `supervision_portable_persiste_et_detecte_un_editeur_perime`.
 
 ## Vérifier la 3.5-24
 
