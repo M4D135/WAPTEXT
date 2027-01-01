@@ -373,7 +373,7 @@ fn onglets() {
         resultat(name, &r["value"]);
         println!("Lecture {name} vérifiée");
     }
-    let mut geste = |id: u64, name: &str, args: Value, accord: Option<bool>| {
+    let geste = |app: &mut App, id: u64, name: &str, args: Value, accord: Option<bool>| {
         let q = json!({"v":1,"id":id,"op":"call","revision":rev,"name":name,"args":args});
         writeln!(app.0.stdin.as_mut().unwrap(), "{q}").unwrap();
         if let Some(ok) = accord {
@@ -389,16 +389,23 @@ fn onglets() {
     page.element("machineQuery");
     println!("Inventaire accessible sur le bureau");
     assert_eq!(
-        geste(4, "workspace.open", json!({"section":"Postes"}), None),
+        geste(
+            &mut app,
+            4,
+            "workspace.open",
+            json!({"section":"Postes"}),
+            None
+        ),
         json!({"opened":true})
     );
     println!("workspace.open confirmé par la page");
     assert_eq!(
-        geste(5, "workspace.focus", json!({}), None),
+        geste(&mut app, 5, "workspace.focus", json!({}), None),
         json!({"focused":true})
     );
     println!("Premier plan Win32 confirmé");
     let postes = geste(
+        &mut app,
         6,
         "inventory.by_user",
         json!({"user":r"PARC\essai"}),
@@ -407,6 +414,7 @@ fn onglets() {
     assert_eq!(postes["machines"].as_array().unwrap().len(), 2);
     assert_eq!(
         geste(
+            &mut app,
             7,
             "inventory.open",
             json!({"id":postes["machines"][1]["id"]}),
@@ -416,7 +424,13 @@ fn onglets() {
     );
     println!("Deux candidats fictifs et ouverture de la seconde fiche confirmée");
     assert_eq!(
-        geste(8, "workspace.open", json!({"section":"Postes"}), None),
+        geste(
+            &mut app,
+            8,
+            "workspace.open",
+            json!({"section":"Postes"}),
+            None
+        ),
         json!({"opened":true})
     );
     page.element("machineQuery");
@@ -502,7 +516,13 @@ fn onglets() {
         (!IsWindow(Some(h3)).as_bool()).then_some(())
     });
     assert_eq!(
-        geste(9, "workspace.open", json!({"section":"Accueil"}), None),
+        geste(
+            &mut app,
+            9,
+            "workspace.open",
+            json!({"section":"Accueil"}),
+            None
+        ),
         json!({"opened":true})
     );
     page.bouton("deskArrange");
