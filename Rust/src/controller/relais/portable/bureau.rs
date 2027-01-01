@@ -131,6 +131,7 @@ impl Page {
                 .ok()?;
             let mut candidat = None;
             let mut nombre = 0;
+            let mut precedent = None;
             for i in 0..elems.Length().ok()? {
                 let Ok(el) = elems.GetElement(i) else {
                     continue;
@@ -148,6 +149,15 @@ impl Page {
                 };
                 let Ok(nom) = el.CurrentName() else { continue };
                 let nom = nom.to_string();
+                if let Some(titre) = id.strip_prefix("onglet-") {
+                    if role == UIA_ButtonControlTypeId {
+                        if nom == format!("Options de {titre}") {
+                            return precedent;
+                        }
+                        precedent = (nom == titre).then_some(el);
+                    }
+                    continue;
+                }
                 let correspond = match id {
                     "apiOpen" => {
                         role == UIA_ButtonControlTypeId && nom.starts_with("Connexion WAPT")
@@ -162,6 +172,9 @@ impl Page {
                     "apiSubmit" => role == UIA_ButtonControlTypeId && nom == "Se connecter",
                     "deskArrange" => role == UIA_ButtonControlTypeId && nom == "Répartir",
                     "sortir" => role == UIA_ButtonControlTypeId && nom == "Détacher cet onglet",
+                    "rappel" => {
+                        role == UIA_ButtonControlTypeId && nom == "Rattacher toutes les fenêtres"
+                    }
                     "retour" => role == UIA_ButtonControlTypeId && nom == "Rattacher",
                     "inventaire" => role == UIA_ButtonControlTypeId && nom == "Inventaire",
                     "fiche" => role == UIA_ButtonControlTypeId && nom == "Fiche du poste",
@@ -640,6 +653,71 @@ fn onglets() {
     }
     println!("Fiche fermée en arrière-plan, focus et saisie conservés dans le même filtre");
 
+    // Actionner le titre immédiatement suivi de ses propres options. Ainsi le
+    // raccourci de navigation "WADS" ne se confond pas avec le titre de la barre.
+    let mut libres = Vec::new();
+    for (nom, titre) in [
+        ("Inventaire", w!("WAPTEXT · Inventaire")),
+        ("Fiche du poste", w!("WAPTEXT · Fiche du poste")),
+        ("Dépôt privé", w!("WAPTEXT · Dépôt privé")),
+        (
+            "Logiciels et correctifs",
+            w!("WAPTEXT · Logiciels et correctifs"),
+        ),
+        ("Requêtes WAPT", w!("WAPTEXT · Requêtes WAPT")),
+        ("Explorateur AD", w!("WAPTEXT · Explorateur AD")),
+        ("Suivi", w!("WAPTEXT · Suivi")),
+        ("Lots", w!("WAPTEXT · Lots")),
+        ("WADS", w!("WAPTEXT · wads")),
+    ] {
+        let id = format!("onglet-{nom}");
+        page.bouton(&id);
+        page.bouton("deskArrange");
+        page.bouton("sortir");
+        let handle = app.fenetre(w!("WAPTEXT.Onglet"), titre);
+        attendre("nouveau cadre visible", || unsafe {
+            IsWindowVisible(handle).as_bool().then_some(())
+        });
+        assert!(libres
+            .iter()
+            .all(|(_, w)| *w != handle && unsafe { IsWindow(Some(*w)).as_bool() }));
+        libres.push((id, handle));
+        println!("Cadres simultanés vérifiés · {}", libres.len());
+    }
+    for (id, handle) in libres.iter().rev() {
+        unsafe {
+            let _ = SetForegroundWindow(h);
+            page.element(id).SetFocus().unwrap();
+        }
+        attendre("bureau avant clic", || unsafe {
+            (GetForegroundWindow() == h).then_some(())
+        });
+        page.bouton(id);
+        attendre("premier plan des neuf cadres", || unsafe {
+            (GetForegroundWindow() == *handle).then_some(())
+        });
+        thread::sleep(Duration::from_millis(250));
+        assert_eq!(unsafe { GetForegroundWindow() }, *handle);
+        println!("Rappel individuel vérifié · {id}");
+    }
+    page.bouton("deskArrange");
+    page.bouton("rappel");
+    attendre("retour des neuf cadres", || {
+        libres
+            .iter()
+            .all(|(_, w)| unsafe { !IsWindow(Some(*w)).as_bool() })
+            .then_some(())
+    });
+    let saisie: IUIAutomationValuePattern = unsafe {
+        page.element("machineQuery")
+            .GetCurrentPatternAs(UIA_ValuePatternId)
+            .unwrap()
+    };
+    assert_eq!(
+        unsafe { saisie.CurrentValue().unwrap().to_string() },
+        "PC-ESSAI-2"
+    );
+    println!("Rappel collectif des neuf fenêtres et filtre vérifiés");
     fs::rename(&ini, profil.join("profil-retire.ini")).unwrap();
     let q = json!({"v":1,"op":"call","id":10,"name":"inventory.count","revision":rev,"args":{}});
     writeln!(app.0.stdin.as_mut().unwrap(), "{q}").unwrap();
