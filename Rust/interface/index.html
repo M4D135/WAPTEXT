@@ -1536,7 +1536,7 @@ const displayState=(()=>{
  let saved={},writing=null,queued=null;
  const render=detail=>window.dispatchEvent(new CustomEvent('wxPrefs',{detail}));
  function restore(style){
-  saved={theme:'system',density:'comfort',text:100,contrast:'normal',palette:'standard',pane:'none',charts:null,disabled:[],enabled:[],mask:0,software:[],thresholds:{},...style};
+  saved={theme:'system',density:'comfort',text:100,contrast:'normal',palette:'standard',pane:'none',charts:null,disabled:[],enabled:[],mask:0,software:[],thresholds:{},desk:[null,null,null],...style};
   render(saved)
  }
  function submit(style){

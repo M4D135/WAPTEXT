@@ -1,6 +1,7 @@
 //! Favoris et graphiques de WAPTEXT dans le profil Windows courant. Même
 //! schéma JSON et même verrou Pins que les éditions précédentes.
 //! Une préférence de graphique n’embarque jamais de résultats de rapport.
+mod bureau;
 mod logiciels;
 mod modeles;
 mod seuils;
@@ -723,10 +724,10 @@ fn check_switches(value: &Value) -> Result<(), String> {
 
 // Préférences visuelles uniquement. Aucune valeur d'inventaire dans le registre.
 /// Options d’affichage de cette version. Une option absente d’ici est toujours refusée par `style`.
-const OPTIONS: [&str; 17] = [
+const OPTIONS: [&str; 18] = [
     "theme", "pane", "charts", "disabled", "readOnly", "mask", "tables", "density", "text", "contrast",
     "palette", "enabled", "cacheLimit", "software", "thresholds",
-    "campaignModels", "packageProfiles",
+    "campaignModels", "packageProfiles", "desk",
 ];
 /// Options qu’une version plus récente a laissées dans le fichier maître. Il les garde, cette version
 /// les ignore : un réglage nouveau ne doit pas faire refuser les lieux, les règles et les tableaux.
@@ -784,6 +785,7 @@ fn style(current: &Value, patch: &Value) -> Data {
                 }
             }
             "tables" => tables::check(value)?,
+            "desk" => bureau::check(value)?,
             // Logiciels attendus et interdits : une liste à relire, jamais une demande.
             "software" => logiciels::check(value)?,
             // Ils préremplissent un écran. Rien ne part de leur enregistrement.
@@ -846,6 +848,7 @@ pub(crate) fn settle(model: &Value, style: &mut Value) {
         ("software", json!([])),
         ("campaignModels", json!([])),
         ("packageProfiles", json!([])),
+        ("desk", json!([null, null, null])),
         ("thresholds", json!({})),
     ] {
         if map.get(key) == Some(&rest) && model.get(key).is_none_or(|v| *v == rest) {
@@ -854,6 +857,9 @@ pub(crate) fn settle(model: &Value, style: &mut Value) {
     }
 }
 pub fn save_style(request: &Value) -> Data {
+    if request["style"].get("desk").is_some() && cut(&switched_off(&appearance()), "workspace") {
+        return Err("Le bureau est désactivé dans ce profil.".into());
+    }
     // La lecture seule a sa propre demande. Un réglage d’affichage ne la lève pas.
     if request["style"].get("readOnly").is_some() {
         return Err("Options d’affichage invalides.".into());

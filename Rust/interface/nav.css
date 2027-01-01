@@ -289,3 +289,19 @@ body>header .target-wrap:focus-within{border-color:var(--wx-accent);box-shadow:0
 @media(min-width:1011px) and (max-height:820px){
  #main:has(#wxDesk:not([hidden])) :is(#dash-groups,#lotsBand){top:-2px}
 }
+/* Les poignées restent en dehors des cellules et ne modifient pas leur mesure. */
+@media(min-width:1011px){body:not(.nav-hidden){--side:var(--desk-width,214px)}}
+#deskRail,#deskBranch,#deskStage .dk-split{position:fixed;z-index:18;pointer-events:auto;touch-action:none}
+#deskStage .dk-split{position:absolute}
+#deskRail{left:var(--side);top:60px;bottom:33px}
+#deskBranch{left:0;width:var(--side)}
+body.nav-hidden :is(#deskRail,#deskBranch){display:none}
+@media(max-width:1010px){#deskRail,#deskBranch{display:none}}
+#deskStage [data-grip=x],#deskRail{width:6px;transform:translateX(-3px);cursor:col-resize}
+#deskStage [data-grip=x]{top:0;bottom:0}
+#deskStage [data-grip=y],#deskBranch{height:6px;transform:translateY(-3px);cursor:row-resize}
+#deskStage [data-grip=y]{right:0}
+:is(#deskRail,#deskBranch,.dk-split):hover{background:color-mix(in srgb,var(--blue) 35%,transparent)}
+:is(#deskRail,#deskBranch,.dk-split):focus-visible{outline:2px solid var(--blue);outline-offset:-1px}
+body[data-desk-tree] #deskTree:not([data-open]){height:var(--desk-tree);max-height:min(65vh,700px)}
+body[data-desk-rows] :is(#machineTable,#depotTable) tr:not(.tw-space)>:is(td,th){height:var(--desk-row)!important;padding-block:2px!important}

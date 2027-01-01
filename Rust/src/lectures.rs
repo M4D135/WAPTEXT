@@ -9,7 +9,7 @@ pub(crate) const COMMANDS: [(&str, &str); 3] = [
         "Identifiants des écrans ouverts au profil",
     ),
 ];
-const PAGES: &[&str] = &[
+pub(crate) const PAGES: &[&str] = &[
     "Parc",
     "Supervision",
     "Postes",

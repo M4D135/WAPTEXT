@@ -53,3 +53,15 @@ La documentation publique présente notamment des captures anglaises 2.7.0.18080
 Les essais de `Tests/test-bureau.js` utilisent le pont fictif de la console. Ils vérifient les effectifs jusqu’à 10 000 postes, les dernières lignes, les gestes de sélection, la navigation et la stabilité de l’état au fil de 30 répartitions. Les suites `test-apercu.js`, `test-postes-tableau.js`, `test-onglets.js`, `test-confort.js` et `test-deuxieme-fenetre.js` complètent la couverture. Les contrôles de types Windows ne mesurent ni les DPI physiques ni les déplacements entre écrans.
 
 À vérifier sur un bureau Windows isolé avec données fictives, notamment le changement d’écran pendant un placement, les dimensions minimales, le lecteur d’écran, les menus système dans les deux cadres et la fermeture pendant une confirmation.
+
+## Personnaliser le bureau
+
+Le menu **Affichage → Personnaliser le bureau** ou Alt + P donne accès à trois emplacements. Réglez la largeur de la barre latérale, la hauteur des lignes et les actions rapides. Glissez la limite droite de la barre ou la séparation sous l’arbre. Dans une mosaïque, vous pouvez également déplacer les séparateurs au clavier. Les flèches s’appliquent à la poignée qui a le focus.
+
+- Alt + M ouvre **Répartir**. Alt + R réunit et Alt + Z annule le placement précédent.
+- Alt + flèche sur un titre permute les volets. Le glissement au centre d’un autre volet les permute aussi. Un dépôt au bord divise la surface. Le retour dans la barre réunit les vues.
+- Alt + D utilise la fenêtre de consultation si la fonction et la section le permettent. Alt + Espace ouvre le menu système de la fenêtre Windows pour la placer sur son écran.
+- **Enregistrer** conserve l’ordre et les épingles des onglets, les sections disposées, les proportions, les dimensions et la visibilité des actions rapides. **Charger** demande des sections déjà visitées et encore autorisées. Aucun poste, filtre, mot de passe ou lot n’est enregistré dans une disposition.
+- **Rétablir le bureau Trio** place Inventaire à gauche, Fiche du poste en haut à droite et Dépôt privé en bas à droite. Visitez ces trois sections au préalable. Si elles ne sont pas prêtes, la commande rétablit les dimensions et les onglets sans ouvrir de données à votre place.
+
+L’enregistrement passe par les préférences d’affichage de WAPTEXT. Le noyau vérifie la liste des sections et les bornes. Un refus rétablit les sauvegardes connues. Les réglages de colonnes, de thème et des fonctions gardent leur circuit habituel. Le test `Tests/test-bureau-reglages.js` vérifie la position des volets, l’absence d’appel métier et le masquage. Les essais Rust de `prefs::bureau` couvrent l’import et les refus.
