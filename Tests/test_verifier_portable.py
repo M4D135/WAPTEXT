@@ -35,7 +35,7 @@ def report():
         {"text": f"{label} · médiane 0.025 ms · p95 0.047 ms"} for label, _ in verifier.CASES
     ]
     data = {
-        "version": "3.5.33",
+        "version": "3.5.34",
         "os": "windows",
         "arch": "x86_64",
         "debug": False,
@@ -77,10 +77,10 @@ class PortableTests(unittest.TestCase):
         self.parts.update(dict.fromkeys(verifier.REPORTS, json.dumps(report()).encode()))
         self.assertEqual(len(self.parts), 34)
         guide = (
-            '<!DOCTYPE html>\n<meta name="waptext" content="3.5-33">'
+            '<!DOCTYPE html>\n<meta name="waptext" content="3.5-34">'
             '<meta http-equiv="Content-Security-Policy" '
             "content=\"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\">"
-            '<a href="index.html">Sommaire</a><footer>WAPTEXT 3.5-33 · guides du 01/01/2027</footer>'
+            '<a href="index.html">Sommaire</a><footer>WAPTEXT 3.5-34 · guides du 01/01/2027</footer>'
         ).encode()
         self.parts.update(dict.fromkeys(verifier.GUIDES, guide))
         self.assertEqual(set(self.parts), verifier.EXPECTED)
@@ -140,7 +140,7 @@ class PortableTests(unittest.TestCase):
         valid = self.sha.read_bytes()
         self.sha.unlink()
         self.run_check()
-        for bad in (valid.replace(b"3.5-33", b"3.5-32"), b"0" * 64 + valid[64:], valid + valid):
+        for bad in (valid.replace(b"3.5-34", b"3.5-33"), b"0" * 64 + valid[64:], valid + valid):
             self.sha.write_bytes(bad)
             self.run_check()
 

@@ -15,6 +15,7 @@ pub(crate) mod parc;
 pub(crate) mod repo;
 mod reports;
 mod software;
+mod state;
 mod tasks;
 mod tracking;
 mod users;
@@ -58,6 +59,9 @@ const INVENTORY_DETAIL: &str = concat!(
 );
 const CATALOG: &str = "/api/v3/packages";
 const PACKAGE: &str = "/api/v3/hosts_for_package";
+/// Seule lecture permise du journal des connexions. Les autres colonnes peuvent porter un secret.
+pub(crate) const LOGONS: &str = "/api/v3/get_auth_logs?columns=created_on,user,authenticated&authenticated=0&limit=200";
+const LOGONS_MAX: usize = 200;
 type Data = Result<Value, String>;
 
 /// Une instance par session. Un UUID répété est conservé comme ambigu.
@@ -995,6 +999,9 @@ impl Queries {
             "reports" => reports::load(&mut reader),
             "report" => reader.report(&task["report"]),
             "server" => reader.server(),
+            "serverCard" => state::load(&mut reader, task["card"].as_str().unwrap_or("")),
+            "myRights" => state::rights(&mut reader),
+            "roles" => state::roles(&mut reader, task),
             "fleetRead" => self.fleet_read(&mut reader),
             "fleetSoftware" => self.fleet_software(&mut reader, task["name"].as_str().unwrap_or("").trim()),
             "fleetUpdates" => self.fleet_updates(&mut reader),

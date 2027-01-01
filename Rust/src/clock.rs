@@ -6,6 +6,19 @@ pub(crate) use std::time::Instant;
 pub(crate) fn utc() -> time::OffsetDateTime {
     time::OffsetDateTime::now_utc()
 }
+/// Instant écrit en UTC, à la seconde.
+pub(crate) fn iso(t: time::OffsetDateTime) -> String {
+    let t = t.to_offset(time::UtcOffset::UTC);
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
+        t.year(),
+        u8::from(t.month()),
+        t.day(),
+        t.hour(),
+        t.minute(),
+        t.second()
+    )
+}
 #[cfg(test)]
 pub(crate) use essais::{avancer, remettre, utc, Instant};
 

@@ -4,6 +4,14 @@
 
 [Reprendre dans Claude Code](../RELAIS-CLAUDE-CODE.md) avec le contexte, les limites et les commandes de recette.
 
+## Vérifier la 3.5-34
+
+- Dans **Explorateur AD → Espace local → Écarts**, vérifier le filtre par responsable, initialement désactivé. Comparer les homonymes, un déplacement entre unités et une ancienne copie sans responsable. Couper la fonction et vérifier le refus dans la page et dans Rust.
+- Contrôler les sept cartes indépendamment avec le serveur fictif. Distinguer une valeur nulle, une valeur absente, un refus et une route inconnue. Après une coupure, conserver le dernier résultat daté. Arrêter la lecture groupée entre deux cartes.
+- Relire des droits modifiés, refuser la lecture suivante puis comparer la date et le contenu du dernier bilan valide. Changer de session pendant la lecture. Le compte suivant ne doit récupérer aucun résultat du précédent.
+- Comparer les rôles reconnus, expirés et inconnus avec les comptes fictifs de la 2.7. Les boutons d’écriture doivent rester absents. Sur le modèle 2.6.1, refuser le retrait du dernier administrateur nominatif sans date d’expiration.
+- **Idée 165 bloquée.** Les essais fictifs ne valident pas les écritures sur WAPT 2.7. Une recette autorisée sur un vrai serveur 2.7 de test reste nécessaire pour la conservation des certificats et des rôles, la relecture d’un droit modifié, le refus du retrait du dernier administrateur et la demande puis l’annulation d’une attente WADS. Conserver les restrictions actuelles jusque-là.
+
 ## Vérifier la 3.5-33
 
 - Comparer chaque préréglage avec le catalogue des fonctions et ses dépendances dans la page et dans Rust. Vérifier les trois cases livrées éteintes et le refus aussi depuis les raccourcis.

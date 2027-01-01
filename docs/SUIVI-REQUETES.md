@@ -57,6 +57,14 @@ Dans **Analyse du parc → Requêtes serveur**, ouvrez **Répertoire**. Le chang
 - **Titre absent** signifie qu’aucun titre n’a été communiqué. **Titre masqué** indique que la console a écarté un libellé inexploitable ou potentiellement sensible. Les numéros restent visibles. Le bilan se trouve près de la liste. Une erreur 403 indique un refus du serveur. Vérifiez alors les droits Reporting du compte. L’inventaire reste consultable.
 - Le répertoire hors ligne décrit 236 couples méthode et chemin, sur 160 chemins de sept modules de la [distribution WAPT 2.6.1.17896](https://wapt.tranquil.it/wapt/releases/wapt-2.6.1.17896-40b01e60/). Il comprend 111 GET, 86 POST, 32 HEAD explicites et 7 DELETE. Il décrit aussi la [distribution WAPT 2.7.0.19718](https://wapt.tranquil.it/wapt/releases/wapt-2.7.0.19718-49874e91/), relue route par route dans ses sources : 248 opérations, dont 14 nouvelles, 2 retirées et 12 dont le droit demandé change. Chaque fiche dit à quelles versions elle s’applique, et **Version** limite la liste à votre serveur. Rien n’a été essayé sur un serveur 2.7. Recherchez un mot, une route, un droit ou un paramètre. Les fiches indiquent les références et les conditions connues. Les modules installés, les droits et les paramètres peuvent différer sur votre serveur. Voir aussi la [documentation API WAPT 2.6](https://www.wapt.fr/fr/doc-2.6/wapt-api.html). Ce répertoire ne lance aucun appel. Certaines opérations GET changent l’état du serveur.
 
+## Comprendre un refus du serveur
+
+1. Dans **Analyse du parc → Requêtes serveur → Répertoire**, choisissez la version du serveur. Le répertoire se consulte hors connexion et ne lance aucune opération.
+2. Filtrez par **Droit exigé**, puis par **Mes droits → Droit manquant**. Comparez les conditions et le droit indiqué pour la version utilisée. Une opération absente de cette version ne devient pas disponible en changeant de compte.
+3. Si un droit a changé depuis la connexion, utilisez [Relire mes droits déclarés](CONFIGURATION.md#contrôler-le-serveur-wapt). Contrôlez la date avant de recommencer la comparaison.
+
+**À vérifier** peut signaler une condition particulière, un droit non identifié dans les sources ou une version inconnue. Un droit déclaré peut ne couvrir qu’une partie du parc. Seul le serveur décide lors de la demande.
+
 ## Créer une requête
 
 1. **Créer une requête** reprend le résultat courant. Vous pouvez aussi utiliser le parc déjà chargé. Pour un autre jeu, exécutez d’abord la lecture voulue, par exemple un rapport autorisé.

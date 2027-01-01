@@ -512,6 +512,37 @@ fn professional_profile_fields_stay_on_the_user_card() {
     }
 }
 #[test]
+fn le_responsable_pour_copie_est_reserve_aux_utilisateurs_du_perimetre() {
+    let manager = format!("CN=Responsable,OU=Test,{}", root());
+    let mut demande = list();
+    demande["copyManager"] = json!(true);
+    assert!(Request::parse(&demande).is_err());
+    for (category, dn, enabled, expected) in [
+        ("Person", manager.as_str(), false, false),
+        ("Person", manager.as_str(), true, true),
+        ("Computer", manager.as_str(), true, false),
+        ("Group", manager.as_str(), true, false),
+        ("Person", "CN=Hors,DC=ailleurs,DC=invalid", true, false),
+        ("Person", "", true, false),
+    ] {
+        let mut request = Request::parse(&list()).unwrap();
+        request.copy_manager = enabled;
+        let mut rows = Rows::new(&request);
+        let mut obj = sample(category);
+        obj.dn = format!("CN=Exemple,{}", root());
+        obj.manager = dn.into();
+        obj.mail = "secret@example.invalid".into();
+        rows.push(obj).unwrap();
+        let row = &rows.finish().unwrap()["rows"][0];
+        assert_eq!(row.get("copyManager").is_some(), expected);
+        if expected {
+            assert_eq!(row["copyManager"], manager);
+        }
+        assert!(row.get("manager").is_none() && row.get("mail").is_none());
+    }
+}
+
+#[test]
 fn contact_and_group_metadata_are_only_available_on_the_corresponding_detail() {
     let manager = format!("CN=Responsable,OU=Test,{}", root());
     for (category, kind) in [

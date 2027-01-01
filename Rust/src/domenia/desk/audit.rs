@@ -13,6 +13,8 @@ pub(super) struct View {
     term: String,
     what: String,
     unit: String,
+    pub(super) managers: bool,
+    manager: String,
 }
 impl Default for View {
     fn default() -> Self {
@@ -23,6 +25,8 @@ impl Default for View {
             term: String::new(),
             what: String::new(),
             unit: String::new(),
+            managers: false,
+            manager: String::new(),
         }
     }
 }
@@ -57,7 +61,37 @@ fn place(dn: &str) -> String {
     names.into_iter().filter(|n| !n.is_empty()).collect::<Vec<_>>().join(" › ")
 }
 
+/// Seul un responsable lisible dans le périmètre vaut comme filtre.
+/// Une ancienne copie ou une valeur masquée ne prouve aucune suppression.
+fn manager(row: &Value) -> &str {
+    let dn = field(row, "manager");
+    if row["kind"] == "user" && relations::target(dn).is_some() { dn } else { "" }
+}
+fn manager_options(s: &mut String, copies: &[&Value], selected: &str) {
+    let mut choices = BTreeMap::new();
+    let mut missing = false;
+    for row in copies.iter().flat_map(|c| list(c, "rows")).filter(|r| r["kind"] == "user") {
+        let dn = field(row, "manager");
+        if let Some((name, parent)) = relations::target(dn) {
+            // Deux responsables homonymes restent deux choix distincts.
+            choices.entry(dn.to_lowercase()).or_insert_with(|| (dn.to_owned(), format!("{name} · {parent}")));
+        } else {
+            missing = true;
+        }
+    }
+    if !choices.is_empty() {
+        let all = (String::new(), "Tous les responsables".to_owned());
+        options(s, "manager", "Responsable", selected, std::iter::once(all).chain(choices.into_values()));
+    }
+    if missing {
+        s.push_str("<small>Responsable inconnu pour certains comptes. Le filtre ne retient que les liens lus dans au moins une des copies.</small>");
+    }
+}
+
 impl View {
+    pub(super) fn reset(&mut self, managers: bool) {
+        *self = Self { managers, ..Self::default() };
+    }
     pub(super) fn select(&mut self, d: &Value, input: &Value) -> Result<(), String> {
         let n = list(d, "snapshots").len();
         let choice = |k| {
@@ -69,7 +103,13 @@ impl View {
         };
         let after = choice("after")?;
         let what = field(input, "what");
-        if !what.is_empty() && !WHATS.iter().any(|(k, _)| *k == what) && !FIELDS.iter().any(|(k, _)| *k == what) {
+        let wanted = field(input, "manager");
+        if !wanted.is_empty() && (!self.managers || relations::target(wanted).is_none()) {
+            return Err(STALE.into());
+        }
+        if !what.is_empty() && !(self.managers && what == "manager")
+            && !WHATS.iter().any(|(k, _)| *k == what) && !FIELDS.iter().any(|(k, _)| *k == what)
+        {
             return Err(STALE.into());
         }
         let known = |copies: &[&Value], dn: &str| units(copies).iter().any(|u| u == dn);
@@ -78,6 +118,7 @@ impl View {
             after,
             term: field(input, "term").chars().take(128).collect(),
             what: what.to_owned(),
+            managers: self.managers,
             ..Self::default()
         };
         if input.get("left").is_some() || input.get("right").is_some() {
@@ -100,6 +141,14 @@ impl View {
             if !next.unit.is_empty() && !known(&[&d["snapshots"][next.before], copy], &next.unit) {
                 next.unit.clear();
             }
+        }
+        if !wanted.is_empty() {
+            let from = if next.pair.is_some() { &Value::Null } else { &d["snapshots"][next.before] };
+            let old = list(from, "rows");
+            // Conserver l’orthographe vraiment lue dans les copies, jamais celle du formulaire.
+            let key = wanted.to_lowercase();
+            next.manager = old.iter().chain(list(copy, "rows")).map(manager)
+                .find(|dn| dn.to_lowercase() == key).ok_or(STALE)?.to_owned();
         }
         *self = next;
         Ok(())
@@ -186,6 +235,7 @@ struct Object {
     name: String,
     account: String,
     dn: String,
+    manager: String,
 }
 impl Entry {
     fn new(what: &'static str, label: impl Into<String>, value: &str, text: String, rows: &[&Value]) -> Self {
@@ -194,6 +244,7 @@ impl Entry {
             name: field(r, "name").into(),
             account: field(r, "account").into(),
             dn: field(r, "dn").into(),
+            manager: manager(r).to_lowercase(),
         });
         Self { what, label: label.into(), value: value.into(), text, objects: objects.collect(), fields: vec![] }
     }
@@ -229,6 +280,9 @@ fn groups<'a>(rows: &'a [Value], k: &str) -> BTreeMap<String, Vec<&'a Value>> {
     values
 }
 pub(super) fn compare(a: &Value, b: &Value) -> Report {
+    compare_views(a, b, false)
+}
+fn compare_views(a: &Value, b: &Value, managers: bool) -> Report {
     let mut report = Report::default();
     let former = list(a, "rows");
     let current = list(b, "rows");
@@ -296,7 +350,15 @@ pub(super) fn compare(a: &Value, b: &Value) -> Report {
                     ));
                 }
                 Some([other]) => {
-                    let details = delta(r, other);
+                    let mut details = delta(r, other);
+                    let mut changed_manager = false;
+                    if managers {
+                        let (old, new) = (manager(r), manager(other));
+                        if !old.is_empty() && !new.is_empty() && old.to_lowercase() != new.to_lowercase() {
+                            let _ = writeln!(details, "Responsable · {old} → {new}");
+                            changed_manager = true;
+                        }
+                    }
                     if !details.is_empty() {
                         report.changed += 1;
                         let mut entry = Entry::new(
@@ -307,6 +369,9 @@ pub(super) fn compare(a: &Value, b: &Value) -> Report {
                             &[other, r],
                         );
                         entry.fields = FIELDS.iter().map(|(k, _)| *k).filter(|k| r[*k] != other[*k]).collect();
+                        if changed_manager {
+                            entry.fields.push("manager");
+                        }
                         report.entries.push(entry);
                     }
                 }
@@ -469,6 +534,17 @@ pub(super) fn render(s: &mut String, d: &Value, view: &View) {
         s.push_str("<p>Enregistrez une copie hors connexion pour comparer les identités.</p>");
         return;
     }
+    if view.managers {
+        // Si le réglage change, la page masque aussi les résultats déjà produits.
+        s.push_str(r#"<div class="ad-copy-managers stack">"#);
+    }
+    render_report(s, d, view);
+    if view.managers {
+        s.push_str("</div>");
+    }
+}
+fn render_report(s: &mut String, d: &Value, view: &View) {
+    let copies = list(d, "snapshots");
     let b = &d["snapshots"][view.after];
     let a = &d["snapshots"][view.before];
     s.push_str(r#"<form class="actions">"#);
@@ -492,8 +568,12 @@ pub(super) fn render(s: &mut String, d: &Value, view: &View) {
     };
     if copies.len() > 1 {
         let what = pairs("Tous les écarts", WHATS).into_iter().chain(FIELDS.iter().map(|(k, label)| ((*k).to_owned(), format!("Champ · {label}"))));
-        options(s, "what", "Type d’écart", if view.pair.is_some() { "" } else { &view.what }, what);
+        let extra = view.managers.then(|| ("manager".to_owned(), "Champ · Responsable".to_owned()));
+        options(s, "what", "Type d’écart", if view.pair.is_some() { "" } else { &view.what }, what.chain(extra));
         options(s, "unit", "Unité", &view.unit, std::iter::once((String::new(), "Toutes les unités".to_owned())).chain(units(&[a, b]).into_iter().map(short)));
+    }
+    if view.managers {
+        manager_options(s, &[a, b], if view.pair.is_some() { "" } else { &view.manager });
     }
     let _ = write!(
         s,
@@ -512,6 +592,9 @@ pub(super) fn render(s: &mut String, d: &Value, view: &View) {
         for (i, (name, label)) in [("left", "Première unité"), ("right", "Seconde unité")].into_iter().enumerate() {
             let selected = view.pair.as_ref().map_or("", |p| p[i].as_str());
             options(s, name, label, selected, places.iter().cloned().map(short));
+        }
+        if view.managers {
+            manager_options(s, &[b], if view.pair.is_some() { &view.manager } else { "" });
         }
         s.push_str(r#"<button class="soft" data-op="deskAuditCompare">Comparer les unités</button></form></details>"#);
     }
@@ -543,7 +626,7 @@ pub(super) fn render(s: &mut String, d: &Value, view: &View) {
         totals(s, [&names[0], &names[1]], &one, &two, [b, b]);
     } else {
         names = ["Départ".into(), "Arrivée".into()];
-        report = compare(a, b);
+        report = compare_views(a, b, view.managers);
         if copies.len() == 1 {
             s.push_str("<p>Contrôle des noms et identités de cette copie. Enregistrez une deuxième lecture pour voir les écarts.</p>");
         } else {
@@ -578,15 +661,23 @@ pub(super) fn render(s: &mut String, d: &Value, view: &View) {
         }
     }
     let search = fold(&view.term);
+    let wanted = view.manager.to_lowercase();
+    let matches_object = |o: &Object| {
+        (view.unit.is_empty() || beneath(&o.dn, &view.unit))
+            && (wanted.is_empty() || o.manager == wanted)
+    };
     let entries = report
         .entries
         .iter()
         .filter(|entry| {
             entry.matches(if view.pair.is_some() { "" } else { &view.what })
-                && (view.unit.is_empty() || entry.objects.iter().any(|o| beneath(&o.dn, &view.unit)))
+                && entry.objects.iter().any(&matches_object)
                 && (search.is_empty() || fold(&entry.title()).contains(&search) || fold(&entry.text).contains(&search))
         })
         .collect::<Vec<_>>();
+    if !wanted.is_empty() {
+        s.push_str("<p>Les totaux portent sur toute la comparaison. La liste montre les écarts du responsable choisi au départ ou à l’arrivée.</p>");
+    }
     let outside = report.entries.iter().filter(|entry| entry.what == "outside").count();
     if view.pair.is_some() {
         let _ = write!(s, "<h3>{} dans la première unité seulement · {} dans la seconde seulement · {} noms ou identités à contrôler</h3>", report.missing, report.added, report.warnings);
@@ -610,6 +701,9 @@ pub(super) fn render(s: &mut String, d: &Value, view: &View) {
         // Les deux lectures d’un même objet prennent une ligne. Des identités confondues en prennent une chacune.
         let objects = if entry.what == "changed" { &entry.objects[..1] } else { &entry.objects[..] };
         for (i, object) in objects.iter().enumerate() {
+            if entry.what == "warning" && !wanted.is_empty() && !matches_object(object) {
+                continue;
+            }
             let detail = match entry.what {
                 "changed" => entry.text.lines().skip(1).map(str::to_owned).collect(),
                 "warning" if entry.label.ends_with("réutilisé") => vec![format!("{}, {}", entry.value, ["au départ", "à l’arrivée"][i])],
@@ -712,6 +806,58 @@ mod tests {
         let mut html = String::new();
         render(&mut html, d, &view);
         html
+    }
+
+    #[test]
+    fn responsables_homonymes_deplacement_et_anciennes_copies() {
+        let scope = &crate::enterprise::active().scope;
+        let old = format!("CN=Pilote,OU=Nord,{scope}");
+        let new = format!("CN=Pilote,OU=Sud,{scope}");
+        let left = format!("OU=Atelier,{scope}");
+        let right = format!("OU=Bureau,{scope}");
+        let a = json!({"rows":[
+            objet(1, "user", "A", "Atelier", json!({"manager":old})),
+            objet(2, "user", "B", "Bureau", json!({"manager":new})),
+            objet(3, "user", "C", "Atelier", json!({})),
+            objet(4, "user", "D", "Bureau", json!({"manager":old}))
+        ]});
+        let b = json!({"rows":[
+            objet(1, "user", "A", "Bureau", json!({"manager":new})),
+            objet(2, "user", "B", "Bureau", json!({"manager":new,"locked":true})),
+            objet(3, "user", "C", "Atelier", json!({"manager":old})),
+            objet(4, "user", "D", "Bureau", json!({"manager":new}))
+        ]});
+        let d = json!({"snapshots":[b,a]});
+        let mut v = View::default();
+        let form = |dn: &str, unit: &str, what: &str| {
+            json!({"before":"1","after":"0","manager":dn,"unit":unit,"what":what})
+        };
+        assert!(v.select(&d, &form(&old, "", "")).is_err());
+        assert!(v.select(&d, &form("", "", "manager")).is_err());
+        let ordinary = vue(&d, form("", "", ""));
+        assert!(ordinary.contains("2 modifiés") && !ordinary.contains("Pilote"));
+        v.reset(true);
+        assert!(v.select(&d, &form(&format!("CN=Autre,{scope}"), "", "")).is_err());
+        assert!(v.select(&d, &form("CN=A,DC=ailleurs,DC=invalid", "", "")).is_err());
+        let mut render_form = |input: Value| {
+            v.select(&d, &input).unwrap();
+            let mut s = String::new();
+            render(&mut s, &d, &v);
+            s
+        };
+        let html = render_form(form(&old, "", "manager"));
+        assert!(html.contains("Responsable inconnu") && html.contains("3 modifiés"), "{html}");
+        assert!(html.contains(&format!(r#"value="{old}" selected"#)));
+        assert!(html.contains(&format!(r#"value="{new}""#)));
+        assert_eq!(lignes(&html), ["Modifié · A", "Modifié · D"]);
+        // Le même côté de la comparaison doit répondre aux deux filtres.
+        assert_eq!(lignes(&render_form(form(&old, &left, "moved"))), ["Modifié · A"]);
+        assert!(lignes(&render_form(form(&old, &right, "moved"))).is_empty());
+        assert_eq!(lignes(&render_form(form(&new, &right, "locked"))), ["Modifié · B"]);
+        let pair = render_form(json!({"after":"0","left":left,"right":right,"manager":old}));
+        let shown = lignes(&pair);
+        assert_eq!(shown.len(), 1);
+        assert!(shown[0].ends_with(" · C"), "{pair}");
     }
 
     /// Le silence d’une copie qui n’a pas lu l’unité n’est pas un départ.

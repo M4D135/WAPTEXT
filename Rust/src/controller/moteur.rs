@@ -197,7 +197,7 @@ fn recus(ecran: Numerote) -> impl FnMut(usize) + 'static {
 }
 
 /// Demande qui ouvre, ferme ou change la session ou le compte.
-fn rupture(v: &Value) -> bool {
+pub(super) fn rupture(v: &Value) -> bool {
     match string(&v["action"]) {
         "ApiLogout" => true,
         // L’aperçu ne change rien : les lectures en cours continuent.
@@ -559,6 +559,7 @@ impl<'a> Moteur<'a> {
                 self.demarrer(d);
             }
         }
+        self.console.seconde.actualiser(&self.console);
     }
     /// Répondre tout de suite aux arrêts qui n’ont rien à attendre.
     fn arreter(&mut self) {
@@ -989,6 +990,7 @@ impl<'a> Moteur<'a> {
     }
     /// Une lecture qui finit après ce point ne trouve plus personne.
     fn oublier(&mut self) {
+        self.console.seconde.fermer();
         self.generation += 1;
         self.oubliees += self.cours.len();
         for c in std::mem::take(&mut self.cours) {

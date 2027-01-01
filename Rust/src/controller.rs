@@ -11,6 +11,7 @@ use crate::clock::Instant;
 use std::time::Duration;
 
 pub(crate) mod demonstration;
+pub(crate) mod seconde;
 mod moteur;
 pub(crate) use moteur::*;
 
@@ -218,6 +219,9 @@ fn operation_switches(v: &Value) -> &'static [&'static str] {
         ("Admin", "SetAside") if v["reason"] != "" => &["setAside"],
         ("Waves", _) if v["mode"] == "one" => &["waves", "wavePreview"],
         ("Admin", "CampaignPreview") if v["mode"] == "one" => &["deploiement", "campaign", "wavePreview"],
+        ("Api", "serverCard") => &["Serveur", "serverCards"],
+        ("Api", "myRights") => &["rightsRead"],
+        ("Api", "roles") => &["acl", "waptRoles"],
         ("Admin", "wake") => &["Toolbox", "wake"],
         ("Admin", "wuaScan") => &["Toolbox", "wuaScan"],
         ("Admin", "removeHost" | "HostCopy") => &["Toolbox", "removeHost"],
@@ -280,6 +284,7 @@ fn switches(v: &Value) -> Vec<&str> {
         "Laps" => vec!["Laps"],
         "CopyLaps" => vec!["copyLaps"],
         "Console" => vec!["Console"],
+        "Detacher" => vec!["secondWindow"],
         "DirectoryCard" => vec!["Annuaire"],
         "DirectoryAccount" => vec!["quickAccounts"],
         "CreateHours" => vec!["schedule"],
@@ -356,6 +361,7 @@ pub struct Controller<'a> {
     directory: directory::Directory,
     backup_clock: directory::desk::BackupClock,
     session: admin::Session,
+    pub(crate) seconde: seconde::Lien,
     simulation: crate::repair::Simulation,
     studio: crate::studio::Studio,
     console: crate::commands::memoire::Memoire,
@@ -384,6 +390,7 @@ impl<'a> Controller<'a> {
             directory: Default::default(),
             backup_clock: Default::default(),
             session: Default::default(),
+            seconde: Default::default(),
             simulation: Default::default(),
             studio: Default::default(),
             console: Default::default(),
@@ -635,6 +642,7 @@ impl<'a> Controller<'a> {
             if crate::domenia::desk::blocked("deskBundleFollow", blocked) {
                 self.studio.directory.stop_following_library();
             }
+            self.studio.directory.set_copy_managers(!blocked("adCopyManagers"));
             self.studio.directory.set_gaps(
                 !blocked("adDesk") && !blocked("adIndex"),
                 !blocked("ldapSearch"),
@@ -688,6 +696,8 @@ impl<'a> Controller<'a> {
                 || op.starts_with("adGaps") && blocked("adGaps")
                 || op == "adDelegation" && (blocked("adDelegation") || blocked("privileges"))
                 || op == "adFieldRead" && blocked("adFieldRead")
+                || op == "deskAuditCompare" && blocked("adCopyManagers")
+                    && (!string(&v["form"]["manager"]).is_empty() || v["form"]["what"] == "manager")
                 || op == "adTeam" && blocked("adTeam")
                 // L’usage d’un groupe relit aussi des droits d’unités.
                 || op == "adGroupUse"
@@ -985,6 +995,8 @@ impl<'a> Controller<'a> {
     /// Aucun chemin de `process` ne peut l’oublier ni dépendre de lui.
     pub fn handle(&mut self, v: Value, gui: &dyn Ecran, active: &AtomicU8) -> String {
         self.studio.book.journal.off = self.off("operationJournal");
+        let montrer = !self.off("secondWindow") && !self.studio.book.journal.off;
+        self.studio.book.journal.suivre(montrer);
         self.directory.undo_off = self.off("adUndo");
         let watch = self.studio.book.journal.watch(&v);
         let reply = self.process(v, gui, active);
@@ -1059,6 +1071,12 @@ impl<'a> Controller<'a> {
                 || matches!(string(&v["op"]), "probe" | "connect" | "kept" | "SetupTLS");
             let effacees = action == "Admin"
                 && (v["op"] == "LocalErase" || v["op"] == "LocalClear" && v["part"] == "console");
+            if action == "Admin" && v["op"] == "LocalClear" && v["part"] == "interventions" {
+                // L’effacement peut réussir même si la relecture des catégories échoue.
+                // Fermer la copie dès la demande admise, avant une autre commande en file.
+                self.studio.book.journal.suivre(false);
+                self.seconde.actualiser(self);
+            }
             let previous = self.session.revision;
             self.session.sends_off = self.off("sendReceipts");
             self.session.back_off = self.off("rollback");
@@ -1209,6 +1227,7 @@ impl<'a> Controller<'a> {
     ) -> Data {
         match action {
             "Init" => self.init(),
+            "Detacher" => self.seconde.ouvrir(self, v),
             "RepairHost" => {
                 self.session.identity()?;
                 self.simulation
@@ -1280,6 +1299,15 @@ impl<'a> Controller<'a> {
                     self.studio.directory.allow_default =
                         !crate::domenia::desk::blocked("deskBase", |id| self.off(id));
                 }
+                // Seules les listes qui alimentent les copies privées demandent le responsable.
+                let managers = v["module"] == "Annuaire"
+                    && !self.off("adCopyManagers")
+                    && matches!(
+                        string(&v["form"]["op"]),
+                        "list" | "find" | "refresh" | "ldapSearch" | "reopenSearch"
+                            | "deskScopeRead" | "deskCensusStart" | "deskCensusResume"
+                            | "deskCensusSync" | "deskCensusNext"
+                    );
                 let mut result =
                     self.studio
                         .run(v, &self.session.hosts, self.session.revision, &mut |req| {
@@ -1351,7 +1379,7 @@ impl<'a> Controller<'a> {
                             if req["action"] != "DirectoryBrowse" || stop() {
                                 return Err("Consultation interrompue.".into());
                             }
-                            self.directory.browse(req, stop)
+                            self.directory.browse_for_copy(req, stop, managers)
                         })?;
                 // Réglages et Configuration portable changent les mêmes
                 // interrupteurs que SaveStyle. Rust et la page suivent ensemble.
@@ -1997,6 +2025,23 @@ mod tests {
             let decision = json!({"action":"Decision","approved":true,"token":prompt["token"],"challenge":typed});
             assert_eq!(pending.decide(&decision).is_ok(), typed == "exemple");
         }
+    }
+    #[test]
+    fn le_filtre_par_responsable_suit_les_copies_et_l_equipe() {
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        let request = |manager: &str, what: &str| json!({"action":"Studio","module":"Annuaire",
+            "form":{"op":"deskAuditCompare","manager":manager,"what":what},"revision":0,"selected":[]});
+        for key in ["adCopyManagers", "adTeam", "adIndex", "adDesk", "Annuaire"] {
+            host.disabled = prefs::switched_off(&json!({"enabled":["adCopyManagers"],"disabled":[key]}));
+            for mut req in [request("responsable", ""), request("", "manager")] {
+                assert!(host.check_features(&mut req).is_err(), "{key}");
+            }
+        }
+        host.disabled = prefs::switched_off(&json!({}));
+        assert!(host.check_features(&mut request("responsable", "")).is_err());
+        assert!(host.check_features(&mut request("", "moved")).is_ok());
+        host.disabled = prefs::switched_off(&json!({"enabled":["adCopyManagers"]}));
+        assert!(host.check_features(&mut request("responsable", "")).is_ok());
     }
     #[test]
     fn technical_switches_stop_reading_preview_and_a_waiting_confirmation() {
@@ -2954,6 +2999,9 @@ mod tests {
             (api("fleetCauses"), "Operations", "packageErrors"),
             (json!({"action":"Solutions","op":"read"}), "Operations", "packageErrors"),
             (admin("cancelTask"), "tracking", "cancelTask"),
+            (api("serverCard"), "Serveur", "serverCards"),
+            (api("myRights"), "rightsRead", "rightsRead"),
+            (api("roles"), "acl", "waptRoles"),
             (admin("wake"), "Toolbox", "wake"),
             (admin("wuaScan"), "Toolbox", "wuaScan"),
             (admin("removeHost"), "Toolbox", "removeHost"),

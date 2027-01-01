@@ -1,7 +1,7 @@
-"""Contrôle hors ligne de la livraison portable Windows x64 WAPTEXT 3.5-33.
+"""Contrôle hors ligne de la livraison portable Windows x64 WAPTEXT 3.5-34.
 
 Commande à exécuter depuis le dépôt de la version avec les deux fichiers de la même publication
-  python3 -B Tests/verifier-portable.py WAPTEXT-3.5-33-Portable-x64.zip SHA256.txt
+  python3 -B Tests/verifier-portable.py WAPTEXT-3.5-34-Portable-x64.zip SHA256.txt
 
 Le manifeste facultatif doit provenir de la construction exacte du ZIP. Le
 script ne décompresse rien sur disque, ne lance aucun binaire et ne contacte
@@ -22,7 +22,7 @@ import sys
 import zipfile
 
 
-NAME = "WAPTEXT-3.5-33-Portable-x64.zip"
+NAME = "WAPTEXT-3.5-34-Portable-x64.zip"
 # Microsoft.Web.WebView2 1.0.3856.49 x64, identique au contrôle du workflow Windows.
 LOADER_HASH = "eb5335edeaa6f2122c044e82aab2351dc8c9b4e0fe5e578c71922fb61be285e7"
 EXE = {"WAPTEXT.exe", "waptext-cli.exe", "Config/WAPTEXT-Config.exe"}
@@ -135,7 +135,7 @@ def benchmark(raw):
     data = report["data"]
     check(report == {"ok": True, "error": None, "data": data} and report["ok"] is True, error)
     header = {
-        "version": "3.5.33",
+        "version": "3.5.34",
         "os": "windows",
         "arch": "x86_64",
         "debug": False,
@@ -229,9 +229,9 @@ def check_guides(blobs):
         page.close()
         check(
             text.startswith("<!DOCTYPE html>\n")
-            and text.count('<meta name="waptext" content="3.5-33">') == 1
+            and text.count('<meta name="waptext" content="3.5-34">') == 1
             and page.policies == 1
-            and "WAPTEXT 3.5-33 · guides du " in text,
+            and "WAPTEXT 3.5-34 · guides du " in text,
             "Guide non conforme.",
         )
 
@@ -330,7 +330,7 @@ def verify(path, checksum, root, manifest=None):
         check(table == {k: sha(blobs[k]) for k in MANIFEST}, "Manifeste de construction différent.")
     check_guides(blobs)
     reports = [benchmark(blobs[name]) for name in REPORTS]
-    print(f"ZIP portable 3.5-33 conforme aux contrôles. {len(EXPECTED)} fichiers, {len(GUIDES)} pages d’aide, 16 recettes.")
+    print(f"ZIP portable 3.5-34 conforme aux contrôles. {len(EXPECTED)} fichiers, {len(GUIDES)} pages d’aide, 16 recettes.")
     print(
         "Interface comparée."
         if WEB in files

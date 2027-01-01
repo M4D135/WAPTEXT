@@ -122,6 +122,10 @@ Dans **Tableau de bord → État de WAPTEXT**, repérez les lignes à vérifier.
 
 Après extraction du ZIP entier, **Ctrl + K → Ouvrir le guide** propose l’aide de l’écran et les autres guides. Ils s’ouvrent dans le navigateur, sans connexion Internet.
 
+### Contrôler le serveur et relire ses droits
+
+Dans **Serveur WAPT → Serveur**, vérifiez [les sept contrôles à la demande](docs/CONFIGURATION.md#contrôler-le-serveur-wapt). **Relire mes droits déclarés** actualise le bilan du compte. En cas de refus, [retrouvez les opérations concernées](docs/SUIVI-REQUETES.md#comprendre-un-refus-du-serveur) sans les exécuter. Sur WAPT 2.7, la consultation des comptes et des rôles reste en lecture seule. Les écritures des droits et de WADS attendent une recette sur un serveur 2.7 de test.
+
 ## Fonctions de la console
 
 - **Configuration** réunit sept écrans sous cinq entrées. [Sites et codes](docs/CONFIGURATION.md#contrôler-les-sites-et-les-codes) regroupe les lieux, la configuration portable et les règles de l’entreprise. [Retrouver un client installé ailleurs](docs/CONFIGURATION.md#retrouver-un-client-installé-ailleurs).

@@ -485,3 +485,65 @@ fn les_gestes_sur_une_fiche_agissent_une_fois() {
     let e = banc.etat();
     assert_eq!((e.postes.len(), e.journal.len()), (7, 4));
 }
+
+#[test]
+fn mes_droits_et_les_roles_se_lisent_sans_rien_modifier() {
+    let banc = installer(4);
+    let lire = |c: &Client, demande: Value| Queries::default().run(&demande, |p| c.raw(p, None)).unwrap();
+    let c = connecter("lecteur");
+    let miens = || lire(&c, json!({"op":"myRights"}));
+    assert_eq!((&miens()["state"], &miens()["acls"]), (&json!("ok"), &json!({"view":true})));
+    // Le droit change pendant la session, puis la consultation est retirée : 403, session gardée.
+    wapt("droits", json!({"compte":"lecteur","droits":{"view":true,"run_report":true}}));
+    assert_eq!(miens()["acls"]["run_report"], true);
+    wapt("droits", json!({"compte":"lecteur","droits":{"register_host":true}}));
+    assert_eq!(miens()["state"], "denied");
+    assert!(!c.closed());
+
+    let roles = |c: &Client| lire(c, json!({"op":"roles","mine":c.rights["roles"],"entire":true}));
+    assert_eq!(roles(&connecter("pilote"))["state"], "old");
+    banc.etat().version = "2.7.0".into();
+    assert_eq!(connecter("technicien").rights["roles"], json!(["equipe-nord", "role-retire"]));
+    assert_eq!(roles(&connecter("technicien"))["state"], "denied");
+    let r = roles(&connecter("pilote"));
+    let vus = r["rows"].as_array().unwrap().iter().map(|r| format!("{} {} {}", r["name"], r["level"], r["accounts"]));
+    assert_eq!(vus.collect::<Vec<_>>().join(", ").replace('"', ""),
+        "equipe-nord defined 2, equipe-parc defined 0, renfort-ete expired 0, role-retire undefined 1");
+    // La liste des comptes de la 2.7 se lit, et rien ne s’y modifie.
+    let c = connecter("pilote");
+    let mut droits = crate::permissions::Permissions::default();
+    let liste = droits.run(&json!({"op":"PermissionsList"}), "pilote", |p, b| c.admin(p, b)).unwrap();
+    assert_eq!((liste["accounts"].as_array().unwrap().len(), &liste["roles"]), (6, &json!(true)));
+    let e = banc.etat();
+    assert!(e.journal.is_empty() && e.inconnues.is_empty());
+}
+
+#[test]
+fn les_controles_du_serveur_ne_changent_rien() {
+    let banc = installer(4);
+    let c = connecter("pilote");
+    let carte = |c: &Client, nom: &str| {
+        Queries::default().run(&json!({"op":"serverCard","card":nom}), |p| c.raw(p, None)).unwrap()
+    };
+    for nom in ["clock", "licences", "cabs", "sync", "settings", "logons", "admins"] {
+        assert_eq!(carte(&c, nom)["state"], "ok", "{nom}");
+    }
+    assert_eq!(carte(&c, "logons")["rows"][0]["count"], 2);
+    assert!(!carte(&c, "licences").to_string().contains("FICTIF"));
+    assert_eq!(carte(&c, "clock")["level"], "ok");
+    banc.etat().version = "2.7.0".into();
+    let mut recents = carte(&c, "admins");
+    banc.etat().version = "2.6.1".into();
+    // Le rôle qui porte l’administration est la seule différence.
+    assert_eq!(recents["roles"].take(), 1);
+    recents["roles"] = json!(0);
+    assert_eq!(recents, carte(&c, "admins"));
+    // Un compte de consultation garde ses cartes et n’en perd pas sa session.
+    let c = connecter("lecteur");
+    for (nom, etat) in [("licences", "denied"), ("logons", "denied"), ("admins", "denied"), ("sync", "ok"), ("cabs", "ok")] {
+        assert_eq!(carte(&c, nom)["state"], etat, "{nom}");
+    }
+    assert!(!c.closed());
+    let e = banc.etat();
+    assert!(e.journal.is_empty() && e.inconnues.is_empty());
+}

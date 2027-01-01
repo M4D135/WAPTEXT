@@ -188,7 +188,7 @@ impl State {
                     return Err(INVALID.into());
                 }
                 affected += usize::from(alert_flags(&item).contains(&true));
-                objects.push(project(&item));
+                objects.push(project_copy(&item));
             }
         }
         if objects.is_empty() {

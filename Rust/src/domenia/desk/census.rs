@@ -132,7 +132,7 @@ fn read_unit(c: &mut Value, i: usize, read: &mut Read) -> Result<(), String> {
         } else if items.len() + additions.len() == MAX_ITEMS {
             omitted_items += 1;
         } else {
-            additions.push(project(row));
+            additions.push(project_copy(row));
         }
     }
 

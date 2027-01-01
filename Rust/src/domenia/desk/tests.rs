@@ -37,6 +37,71 @@ fn copy() -> State {
     s
 }
 #[test]
+fn les_responsables_restent_dans_les_copies_privees_et_suivent_la_case() {
+    let scope = &crate::enterprise::active().scope;
+    let manager = format!("CN=Pilote,OU=Test,{scope}");
+    let mut items = pair();
+    items[0]["copyManager"] = json!(manager);
+    items[1]["copyManager"] = json!(manager);
+    assert!(project(&items[0]).get("manager").is_none());
+    assert!(project_copy(&items[1]).get("manager").is_none());
+    let mut other = items[0].clone();
+    other["copyManager"] = json!("CN=Externe,DC=dehors,DC=invalid");
+    assert!(project_copy(&other).get("manager").is_none());
+
+    let mut s = State::default();
+    s.set_copy_managers(true);
+    read(&mut s, &items);
+    run(&mut s, "deskSave");
+    let rows = list(&s.desk.doc["snapshots"][0], "rows");
+    assert_eq!(rows.iter().filter(|row| row["manager"] == manager).count(), 1);
+    assert!(rows.iter().all(|row| row.get("copyManager").is_none()));
+
+    // Couper la fonction masque une ancienne copie et n’enrichit plus la suivante.
+    read(&mut s, &items);
+    s.set_copy_managers(false);
+    run(&mut s, "deskSave");
+    let copies = list(&s.desk.doc, "snapshots");
+    assert!(!copies[0].to_string().contains(&manager));
+    assert!(copies[1].to_string().contains(&manager));
+    let html = run(&mut s, "deskAudit");
+    assert!(!field(&html, "html").contains("Pilote"));
+    assert!(local(&mut s, json!({"op":"deskAuditCompare","before":"1","after":"0","manager":manager})).is_err());
+
+    s.set_copy_managers(true);
+    let html = run(&mut s, "deskAudit");
+    let text = field(&html, "html");
+    assert!(text.contains("Pilote") && text.contains("0 modifiés"), "{text}");
+}
+
+#[test]
+fn changement_de_responsable_visible_dans_les_copies_sans_faux_ecart_de_recherche() {
+    let scope = &crate::enterprise::active().scope;
+    let mut items = pair();
+    let mut s = State::default();
+    read(&mut s, &items);
+    s.set_copy_managers(true);
+    for unit in ["Nord", "Sud"] {
+        items[0]["copyManager"] = json!(format!("CN=Pilote,OU={unit},{scope}"));
+        read(&mut s, &items);
+        assert!(s.current().unwrap().changed.is_empty());
+        run(&mut s, "deskSave");
+    }
+    run(&mut s, "deskAudit");
+    let html = local(&mut s, json!({
+        "op":"deskAuditCompare","before":"1","after":"0","what":"manager"
+    })).unwrap();
+    let shown = field(&html, "html");
+    assert!(shown.contains("1 écart."), "{shown}");
+    let sheets = feuille::sheets(shown);
+    let audit = sheets.iter().find(|sheet| sheet["id"] == "ad-copies").unwrap();
+    let rows = list(audit, "rows");
+    assert_eq!(rows.len(), 1);
+    let detail = rows[0]["c"][2].to_string();
+    assert!(detail.contains("OU=Nord") && detail.contains("OU=Sud"), "{detail}");
+}
+
+#[test]
 fn copies_are_projected_read_only_filtered_and_recoverable() {
     let mut s = copy();
     assert!(!s.desk.doc.to_string().contains("test-omit"));

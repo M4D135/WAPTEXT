@@ -36,6 +36,7 @@
  '#accessWaptRights .ac-list{max-height:36vh;overflow:auto;scrollbar-width:thin;margin-block:8px;overscroll-behavior:contain}',
  '#accessWaptRights .ac-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 5px;border-bottom:1px solid var(--line)}',
  '#accessWaptRights .ac-item>div{display:grid;gap:3px;min-width:0}#accessWaptRights .ac-item .tag{flex:none;max-width:45%}',
+ '#accessWaptRead{align-items:center}#accessWaptRead>div{flex:1 1 300px;min-width:0}#accessWaptRead h3{margin:0}',
  '#accessWaptRights .ac-item b{font-weight:550}#accessWaptRights small{display:block;margin-block:5px}',
  '#accessBar button#accessRights{padding:7px;min-width:33px;color:var(--wx-accent);border-radius:10px;background:var(--wx-hover)}#accessRights span{display:none}'
  ].join('\n')));
@@ -126,31 +127,36 @@
     {title:'Blocage connu',cell:r=>r.issue},{title:'Mot de passe vérifié',cell:r=>r.at?window.wxFormat.readNode(r.at):'–'}]}))
  }
  for(const event of ['wxData','wxClear','wxLogout','wxStale'])window.addEventListener(event,()=>queueMicrotask(renderWho));
- const waptRights=node('details','accessWaptRights');
- $('apiAccount').closest('.card').append(waptRights);
+ // Une relecture à la demande, datée. En échec, les droits de la connexion restent affichés.
+ const waptRights=node('details','accessWaptRights'),waptRead=box('between',box('',el('h3','','Droits déclarés'),window.wxDroits.status()),window.wxDroits.button());
+ waptRead.id='accessWaptRead';$('apiAccount').closest('.card').append(waptRead,waptRights);
  function renderWapt(snapshot){
-  waptRights.replaceChildren();waptRights.open=false;waptRights.hidden=!snapshot;
-  if(!snapshot)return;
-  const acl=snapshot.sessionAcl,rows=Array.isArray(acl?.rows)?acl.rows:[];
+  waptRights.replaceChildren();waptRead.hidden=waptRights.hidden=!snapshot;
+  if(!snapshot){waptRights.open=false;return}
+  const acl=window.wxDroits.acl,rows=Array.isArray(acl?.rows)?acl.rows:[];
   const summary=el('summary','',rows.length?'Droits de la session WAPT · '+rows.length+' entrées':'Droits WAPT non déterminés');
   waptRights.append(summary);
   // La projection native a déjà masqué les empreintes et écarté les champs
   // inconnus. La compatibilité en écriture du serveur n’est pas un droit.
   if(rows.length){
    const list=box('ac-list');list.tabIndex=0;
-   list.setAttribute('role','region');list.setAttribute('aria-label','Droits déclarés à la connexion WAPT');
+   list.setAttribute('role','region');list.setAttribute('aria-label','Droits déclarés par WAPT');
    for(const r of rows){
     const status=typeof r?.status==='string'&&r.status||'Indéterminé';
     const badge=el('span','tag'+(status==='Autorisé'?' ok':status==='Restreint'?' blue':''),status);
-    list.append(box('ac-item',box('',el('b','',r?.name||'Droit inconnu'),el('small','',r?.scope||'Périmètre inconnu')),badge))
+    const code=status==='Non accordé'&&window.wxDroits.can?.rights?.find(x=>String(r.name).endsWith(' · '+x.code))?.code;
+    list.append(box('ac-item',box('',el('b','',r?.name||'Droit inconnu'),el('small','',r?.scope||'Périmètre inconnu'),...code?[window.wxDroits.link([code],r.name)]:[]),badge))
    }
    waptRights.append(list)
   }
   waptRights.append(el('small','',acl?.warning||'Les droits absents de ce relevé restent indéterminés. Chaque accès est contrôlé par WAPT.'),
    cmd('accessWaptAudit','Examiner les droits','shield','link',()=>show('acl')))
  }
- window.addEventListener('wxData',e=>renderWapt(e.detail));
- for(const event of ['wxClear','wxLogout'])window.addEventListener(event,()=>renderWapt(null));
+ let shown=null;
+ window.addEventListener('wxData',e=>{waptRights.open=false;renderWapt(shown=e.detail)});
+ // Une relecture réussie montre sa liste.
+ window.addEventListener('wxRights',()=>{if(!shown)return;if(window.wxDroits.fresh)waptRights.open=true;renderWapt(shown)});
+ for(const event of ['wxClear','wxLogout'])window.addEventListener(event,()=>renderWapt(shown=null));
  renderWapt(null);
  for(const [usage,[label,info]] of Object.entries(scopes)){
   const pick=node('select','accessFor-'+usage);pick.setAttribute('aria-label','Compte dédié · '+label);

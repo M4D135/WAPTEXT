@@ -593,6 +593,17 @@ mod tests {
         panic!("lecture inattendue")
     }
     #[test]
+    fn le_responsable_facultatif_ne_change_pas_la_signature_d_une_recherche() {
+        let scope = &crate::enterprise::active().scope;
+        let old = json!({"id":"x1","kind":"user","name":"Exemple","enabled":true,
+            "dn":format!("CN=Exemple,OU=Test,{scope}")});
+        let mut current = old.clone();
+        current["copyManager"] = json!(format!("CN=Pilote,OU=Test,{scope}"));
+        assert_eq!(signature(&old), signature(&current));
+        current["enabled"] = json!(false);
+        assert_ne!(signature(&old), signature(&current));
+    }
+    #[test]
     fn search_resume_filters_by_guid_and_does_not_invent_deltas() {
         let mut s = State::default();
         let data = (0..88).map(row).collect::<Vec<_>>();

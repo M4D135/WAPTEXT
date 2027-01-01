@@ -85,7 +85,7 @@ function bridge(){
    assert.equal(await page.getAttribute('#machineTable','aria-rowcount'),String(n+1))
   };
   await page.goto(url);await page.waitForFunction(()=>window.calls.includes('probe'));await ready();
-  assert(await page.isVisible('#serverDesk > #qualityDesk:first-child'));
+  assert(await page.isVisible('#serverDesk > #sv-can:first-of-type + #qualityDesk'));
   assert(await page.isHidden('#qualityBody'));await click('#qualityDesk summary');
   assert.match(await page.textContent('#qualityBody'),/Chargez/);
   assert.deepEqual(await page.evaluate(()=>window.calls),['Init','probe']);

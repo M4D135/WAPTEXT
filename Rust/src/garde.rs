@@ -55,6 +55,7 @@ const ACTIONS: &[&str] = &[
     "Demonstration",
     "RefreshAdMetrics",
     "LiveHardware",
+    "Detacher",
     "DirectoryCard",
     "DirectoryAccount",
     "KeptFleet",
@@ -138,6 +139,9 @@ const API: &[&str] = &[
     "packageCard",
     "fleetErrors",
     "fleetCauses",
+    "serverCard",
+    "myRights",
+    "roles",
 ];
 
 const ADMIN: &[&str] = &[
