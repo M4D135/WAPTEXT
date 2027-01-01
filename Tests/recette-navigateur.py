@@ -92,7 +92,7 @@ window.addEventListener('load',async()=>{
   tag('account');await waitFor(()=>get('[data-op=accountUnlock]'));expect(get('[data-op=accountUnlock]')&&!get('[data-op=accountEnable]'));
   tag('attributes');
   const panel=get('#Annuaire .ad-attributes'),form=panel.closest('form');
-  const harden=get('#Annuaire .ad-accountHarden'),opts=harden.querySelectorAll('input[type=checkbox]');
+  const harden=get('#Annuaire details.ad-accountHarden'),opts=harden.querySelectorAll('input[type=checkbox]');
   expect(harden.querySelectorAll('dt').length===9 && opts.length===1 && opts[0].name==='sensitive' && !opts[0].checked);
   opts[0].click();
   const data=Object.fromEntries(new FormData(harden.querySelector('form')));
