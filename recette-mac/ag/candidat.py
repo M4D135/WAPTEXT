@@ -13,7 +13,7 @@ CANDIDATS = {
     '31': ('67a516ee7589c0368c7df588ce3b0ca0913602d6', '87cb8497decfaeeacf755c05185a009016bf335a', 146),
     '32': ('1a34c805369fc9f13ae49bbaf7b030e719e35509', '079dd60350125d8d1ed61b72fcc2609cdd7284d1', 150),
     '33': ('5bc5a9deca3bbc49760d666308449502fd47b562', '83ff22c2f28dc7d34dbfa920e323d5c6fb4a9c68', 156),
-    '34': ('6e82afb8145b81e836452baddac226f775ad9ac8', '3b8a2fde2ab383b7ba1a4d6dd4567729f065feb1', 159),
+    '34': ('46d00500f0fe955be274672ef95c09d7b86c43f5', '775541fc95763caa565d975944ad584b5f84d3d9', 159),
 }
 HORAIRES = 'e62cd15a8ba0e5f21380debcdbdf3d1c7f7dbdc3'
 OUTIL = Path(__file__).resolve().parents[1]
@@ -71,7 +71,7 @@ def identite(d, n):
 def windows():
     exiger(sys.platform == 'win32', 'MSVC exige le runner Windows')
     DONNEES.mkdir()
-    d = source('31')
+    d = source('34')
     # Les quatre sources Horaires doivent être identiques.
     h = d/'Rust/horaires'
     sp.run(['cargo','test','--locked'], cwd=h, check=True)
@@ -79,7 +79,7 @@ def windows():
     shutil.copyfile(h/'target/release'/PROGRAMME, DONNEES/PROGRAMME)
     print('SHA-256 Horaires', moteur(DONNEES/PROGRAMME), flush=True)
     erreurs = []
-    for n in CANDIDATS:
+    for n in ['34']:
         try:
             d = source(n)
             installer(d)

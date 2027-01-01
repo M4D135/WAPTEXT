@@ -28,8 +28,9 @@ def rust():
     rate = sorted(set(re.findall(r'^    ([a-z_0-9:]+)$', j, re.M))); vrais = list(rate)
     note('rust', c == 0 and len(l) >= 4 and sum(b for _, b, _ in l) == len(rate) and not vrais and not re.search(r'^error\[|^error: could not compile', j, re.M), f"{sum(a for a, _, _ in l)} réussis, {len(rate)} en échec, {d} s" + (' · ' + ', '.join(vrais[:12]) if vrais else '') + ('' if l else ' · compilation à vérifier'))
     if c:
+        print('Fin des contrôles Rust',flush=True)
         for ligne in j.splitlines():
-            if ligne.startswith(('error[E', 'error: could not compile', 'test result: FAILED')):
+            if ligne.startswith(('error', 'test result: FAILED', 'thread ', 'assertion ', '  left:', ' right:', 'Caused by:')):
                 print(ligne[:220], flush=True)
     return bool(l)
 def win(): c, s, d = sh(['bash', AG/'win.sh', A]); note('types Windows', c == 0 and 'code 0' in s, f"{s.strip().splitlines()[-1]}, {d} s")

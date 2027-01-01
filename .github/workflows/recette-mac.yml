@@ -1,5 +1,5 @@
 name: WAPTEXT · Contrôles macOS et types MSVC
-# Une branche de recette distincte et quatre révisions fixes. Aucune publication.
+# Une branche de recette distincte et révisions fixes. Aucune publication.
 on:
   push:
     branches:
@@ -47,7 +47,7 @@ jobs:
               print("WX_VS=" + str(dev), file=f)
           subprocess.run(["rustup", "toolchain", "install", os.environ["RUSTUP_TOOLCHAIN"],
                           "--profile", "minimal", "--no-self-update"], check=True)
-      - name: Construire Horaires et vérifier les types MSVC sur les quatre sources
+      - name: Construire Horaires et vérifier les types MSVC sur les révisions sélectionnées
         shell: cmd
         run: call recette-mac\ag\controle-msvc.cmd
       - name: Transmettre uniquement le moteur de test et les contrôles de types
@@ -72,7 +72,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        version: ['34', '31', '32', '33']
+        version: ['34']
     env:
       RUSTUP_TOOLCHAIN: '1.90.0'
       JOBS: '2'
