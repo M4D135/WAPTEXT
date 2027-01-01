@@ -335,6 +335,18 @@ impl Shelf {
     }
 }
 
+/// Contenu pour les données locales. La durée choisie reste après l’effacement.
+#[cfg(any(windows, test))]
+pub(crate) fn stock(text: &str) -> Option<crate::local::Stock> {
+    let shelf = Shelf::open(Stored::Text(text.into())).ok()?;
+    Some(crate::local::Stock {
+        count: shelf.lines.len(),
+        last: shelf.lines.iter().map(|l| l.id / SECOND).max(),
+        rest: Shelf { days: shelf.days, lines: vec![] }.text().ok()?,
+        ..Default::default()
+    })
+}
+
 struct Waiting {
     line: Line,
     /// Confirmation tenue par le contrôleur. Seule une décision la ferme.

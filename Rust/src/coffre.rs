@@ -308,6 +308,18 @@ impl Coffre {
             }
         }
     }
+    /// Contenus d’un usage, tous propriétaires. `None` pour un fichier illisible.
+    pub(crate) fn contents(&self, usage: Usage) -> Res<Vec<Option<Value>>> {
+        let files = self.files()?.into_iter().filter(|(_, e)| e.usage == usage);
+        Ok(files.map(|(path, _)| Some(self.unwrap(&path, usage).ok()??.1.value)).collect())
+    }
+    /// Noms, tailles et dates des fichiers d’un usage. Un aperçu n’est plus valable s’ils changent.
+    pub(crate) fn listing(&self, usage: Usage) -> Res<String> {
+        let mut files: Vec<_> = self.files()?.into_iter().filter(|(_, e)| e.usage == usage)
+            .map(|(p, e)| format!("{:?} {} {:?}", p.file_name(), e.bytes, e.written)).collect();
+        files.sort();
+        Ok(files.join("\n"))
+    }
     pub(crate) fn entries(&self) -> Res<Vec<Entry>> {
         let mut list: Vec<_> = self.files()?.into_iter().map(|(_, e)| e).collect();
         list.sort_by(|a, b| a.usage.cmp(&b.usage).then(b.written.cmp(&a.written)));

@@ -4,6 +4,14 @@
 
 [Reprendre dans Claude Code](../RELAIS-CLAUDE-CODE.md) avec le contexte, les limites et les commandes de recette.
 
+## Vérifier la 3.5-33
+
+- Comparer chaque préréglage avec le catalogue des fonctions et ses dépendances dans la page et dans Rust. Vérifier les trois cases livrées éteintes et le refus aussi depuis les raccourcis.
+- Comparer les effectifs de **Seuils du parc** avec les lignes obtenues dans **Postes**. Distinguer une source absente d’un résultat vide. Les seuils des widgets restent indépendants.
+- Sur des fichiers fictifs, essayer un import avec une ligne invalide, une fusion annulée et un retour en arrière sans copie possible. Dans WebView2, lâcher un fichier hors de la zone doit laisser la console ouverte sur la même vue.
+- Contrôler les aperçus d’effacement et la conservation des reçus incertains. Changer de compte pendant une confirmation, annuler puis vérifier le compte et l’aperçu initial.
+- Dans le ZIP extrait, ouvrir un guide hors connexion puis vérifier les diagnostics avec le dossier absent ou issu d’une autre version. Comparer les listes de `aide.rs`, du vérificateur de ZIP et du workflow Windows.
+
 ## Vérifier la 3.5-32
 
 Le guide [Suivre le parc et préparer une réunion](SUIVRE-ET-PRESENTER.md) distingue l’historique de session, les relevés complets et les résumés par jour.

@@ -2,6 +2,8 @@
 //! Les noms sont fixes et les diagnostics ne contiennent ni chemin ni valeur du pack.
 #[path = "write.rs"]
 mod write;
+#[path = "copies.rs"]
+pub(super) mod copies;
 use super::{checked, Value, CAP};
 use std::{
     fs::{self, File, OpenOptions},
@@ -43,8 +45,11 @@ type Result<T> = std::result::Result<T, &'static str>;
 pub(super) struct Master {
     source: Option<write::Origin>,
     state: Mutex<(Option<Value>, String)>,
+    /// Dernier enregistrement de la session : état d’avant, puis état obtenu.
+    last: Mutex<Option<(Value, Value)>>,
     pub(super) portable: bool,
     pub(super) refused: bool,
+    pub(super) place: Option<std::path::PathBuf>,
 }
 impl Master {
     fn absent() -> Self {
@@ -55,8 +60,10 @@ impl Master {
                 "Aucune configuration externe. Les préférences du profil restent prioritaires."
                     .into(),
             )),
+            last: Mutex::default(),
             portable: false,
             refused: false,
+            place: None,
         }
     }
     fn refused(source: &str, message: &str) -> Self {
@@ -78,9 +85,15 @@ impl Master {
                 None,
                 format!("Configuration refusée ({source}). {message} {advice} D’ici là, ses réglages, ses lieux et ses restrictions ne s’appliquent pas."),
             )),
+            last: Mutex::default(),
             portable: false,
             refused: true,
+            place: None,
         }
+    }
+    fn at(mut self, dir: &Path) -> Self {
+        self.place = Some(dir.to_owned());
+        self
     }
     pub(super) fn value(&self) -> Option<Value> {
         self.state.lock().ok().and_then(|g| g.0.clone())
@@ -109,10 +122,46 @@ impl Master {
         let current = guard.0.clone().unwrap_or(Value::Null);
         let candidate = edit(&current)?;
         let next = checked(&candidate.to_string()).ok_or(FORMAT)?;
-        origin.persist(&current, &next).map_err(str::to_owned)?;
+        let warning = origin.persist(&current, &next, false).map_err(str::to_owned)?;
+        if let Ok(mut last) = self.last.lock() {
+            if current.is_null() {
+                *last = None;
+            } else if next != current {
+                *last = Some((current, next.clone()));
+            }
+        }
         guard.0 = Some(next.clone());
-        guard.1 = SAVED_SUMMARY.into();
+        guard.1 = match warning {
+            Some(reason) => format!("{SAVED_SUMMARY} {reason} : l’ancien état n’a pas été gardé."),
+            None => SAVED_SUMMARY.into(),
+        };
         Ok(next)
+    }
+    /// Remplace tout le fichier par un état déjà montré, après une copie obligatoire.
+    pub(super) fn replace(&self, expected: &Value, next: &Value) -> std::result::Result<(), String> {
+        let origin = self.source.as_ref().ok_or("Enregistrement réservé à une configuration portable valide.")?;
+        let mut guard = self.state.lock().map_err(|_| "Configuration portable indisponible.")?;
+        if guard.0.as_ref().unwrap_or(&Value::Null) != expected {
+            return Err("Les réglages ont changé depuis l’aperçu. Comparez de nouveau.".into());
+        }
+        let next = checked(&next.to_string()).ok_or(FORMAT)?;
+        origin.persist(expected, &next, true).map_err(|reason| format!("{reason}. Rien n’a été remplacé.").replace("..", "."))?;
+        if let Ok(mut last) = self.last.lock() {
+            *last = None;
+        }
+        guard.0 = Some(next);
+        guard.1 = SAVED_SUMMARY.into();
+        Ok(())
+    }
+    pub(super) fn copies(&self) -> std::result::Result<Vec<copies::Copy>, String> {
+        let Some(origin) = &self.source else { return Ok(Vec::new()) };
+        directory(origin.dir())?.ok_or(BAD_PATH)?;
+        Ok(copies::list(origin.dir())?)
+    }
+    /// État d’avant le dernier enregistrement, tant que rien d’autre n’a changé.
+    pub(super) fn before_last(&self) -> Option<Value> {
+        let now = self.value()?;
+        self.last.lock().ok()?.as_ref().filter(|(_, after)| *after == now).map(|(before, _)| before.clone())
     }
     pub(super) fn widget_source(&self) -> Option<Value> {
         let v = self.value()?;
@@ -155,20 +204,30 @@ fn load(exe: &Path, common: Option<&Path>) -> Master {
     }
 }
 
+pub(super) fn folder() -> (std::path::PathBuf, Result<()>) {
+    match std::env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_owned)) {
+        Some(dir) => {
+            let found = directory(&dir).and_then(|guards| guards.map(drop).ok_or(ACCESS));
+            (dir, found)
+        }
+        None => (Default::default(), Err(BAD_PATH)),
+    }
+}
+
 fn search(dir: &Path, portable: bool) -> Option<Master> {
     let origin = if portable { "portable" } else { "ProgramData" };
     let _guards = match directory(dir) {
         Ok(Some(guards)) => guards,
         Ok(None) if !portable => return None,
-        Ok(None) => return Some(Master::refused(origin, ACCESS)),
-        Err(reason) => return Some(Master::refused(origin, reason)),
+        Ok(None) => return Some(Master::refused(origin, ACCESS).at(dir)),
+        Err(reason) => return Some(Master::refused(origin, reason).at(dir)),
     };
     let names: &[&str] = if portable { PRIORITY } else { &[JSON] };
     for &name in names {
         let source = format!("{origin} · {name}");
         match candidate(&dir.join(name), name) {
             Ok(None) => continue,
-            Err(reason) => return Some(Master::refused(&source, reason)),
+            Err(reason) => return Some(Master::refused(&source, reason).at(dir)),
             Ok(Some(value)) => {
                 let priority = match (portable, name) {
                     (false, _) => "Les préférences du profil restent prioritaires.",
@@ -182,8 +241,10 @@ fn search(dir: &Path, portable: bool) -> Option<Master> {
                         (name != MARKER).then_some(value),
                         format!("Configuration {source}. {priority}"),
                     )),
+                    last: Mutex::default(),
                     portable,
                     refused: false,
+                    place: None,
                 });
             }
         }
@@ -380,7 +441,14 @@ fn from_file(file: &File, name: &str) -> Result<Value> {
         unpack(&raw).ok_or(ARCHIVE)?
     };
     let text = std::str::from_utf8(&body).map_err(|_| FORMAT)?;
-    checked(text).ok_or_else(|| if newer(text) { NEWER } else { FORMAT })
+    checked(text).ok_or_else(|| why(text))
+}
+pub(super) fn why(text: &str) -> &'static str {
+    if newer(text) {
+        NEWER
+    } else {
+        FORMAT
+    }
 }
 
 fn newer(text: &str) -> bool {
@@ -592,6 +660,7 @@ mod tests {
         fs::hard_link(lab.side(MARKER), lab.0.join("second")).unwrap();
         let m = lab.read();
         assert!(m.refused && !m.writable() && m.summary().contains(MULTIPLE));
+        assert_eq!(m.place.as_deref(), lab.side(MARKER).parent());
         assert!(!lab.side(JSON).exists());
     }
 
@@ -603,7 +672,7 @@ mod tests {
         assert!(!m.refused && !m.portable && m.value().is_none() && m.summary().contains("Aucune"));
         fs::write(lab.common(), V1).unwrap();
         let m = lab.read();
-        assert!(!m.portable && m.summary().contains("ProgramData") && m.summary().contains(JSON));
+        assert!(!m.portable && m.summary().contains("ProgramData") && m.summary().contains(JSON) && m.place.is_none());
         assert!(m.summary().contains("préférences du profil"));
         assert_eq!(m.value().unwrap()["theme"], "light");
 
@@ -883,6 +952,66 @@ mod tests {
         assert_eq!(migrated["appearance"]["display"], light);
         assert_eq!(fs::read(lab.side(ZIP)).unwrap(), archive_bytes);
         assert_eq!(lab.read().value().unwrap(), migrated);
+    }
+
+    #[test]
+    fn ecrire_puis_revenir_retrouve_l_ancien_fichier() {
+        use super::super::edits;
+        let lab = Lab::new();
+        fs::write(lab.side(JSON), V2).unwrap();
+        fs::write(lab.side("WAPTEXT-Master-ancien.json"), "à moi").unwrap();
+        let m = lab.read();
+        let first = m.value().unwrap();
+        assert!(m.copies().unwrap().is_empty() && m.before_last().is_none());
+        let style = |t: &str| json!({"theme":t,"pane":"none"});
+        for theme in ["dark", "light"] {
+            m.update(|c| edits::apply(c, &[("style", &style(theme))])).unwrap();
+        }
+        // Deux enregistrements dans la même seconde donnent deux copies.
+        let copies = m.copies().unwrap();
+        assert_eq!(copies.len(), 2);
+        assert_eq!(copies[1].value.as_ref().unwrap(), &first);
+        assert_eq!(copies[1].size, V2.len() as u64);
+        assert_eq!(fs::read(lab.side(&copies[1].name)).unwrap(), V2.as_bytes());
+        // Un enregistrement sans changement ne prend ni copie ni retour.
+        m.update(|c| edits::apply(c, &[("style", &style("light"))])).unwrap();
+        assert_eq!(m.copies().unwrap().len(), 2);
+        assert_eq!(m.before_last().unwrap()["appearance"]["display"], style("dark"));
+        let now = m.value().unwrap();
+        assert!(m.replace(&first, &first).unwrap_err().contains("ont changé"));
+        assert!(m.replace(&now, &json!({"format":"WAPTEXT-Master-9","server":"x"})).is_err());
+        assert_eq!(lab.read().value().unwrap(), now);
+        m.replace(&now, &first).unwrap();
+        assert_eq!(lab.read().value().unwrap(), first);
+        assert_eq!(m.copies().unwrap()[0].value.as_ref().unwrap(), &now);
+        assert!(m.before_last().is_none());
+        // Une copie abîmée est listée sans pouvoir revenir. La limite tient, l’autre fichier reste.
+        fs::write(lab.side("WAPTEXT-Master-20200101-000000.json"), "{").unwrap();
+        fs::write(lab.side("WAPTEXT-Master-20200102-000000.json"), r#"{"format":"WAPTEXT-Master-9"}"#).unwrap();
+        let old = m.copies().unwrap();
+        assert_eq!(old.iter().rev().take(2).map(|c| c.value.clone().unwrap_err()).collect::<Vec<_>>(), [FORMAT, NEWER]);
+        for i in 0..14 {
+            m.update(|c| edits::apply(c, &[("style", &style(if i % 2 == 0 { "dark" } else { "light" }))])).unwrap();
+        }
+        assert_eq!(m.copies().unwrap().len(), 10);
+        assert_eq!(fs::read_to_string(lab.side("WAPTEXT-Master-ancien.json")).unwrap(), "à moi");
+        assert!(!fs::read_dir(&lab.0).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().ends_with(".tmp")));
+    }
+    /// Dossier plein de copies de la même seconde : l’enregistrement passe et le dit.
+    #[test]
+    fn une_copie_impossible_se_dit_sans_bloquer_sauf_pour_un_retour() {
+        use super::super::edits;
+        let lab = Lab::new();
+        fs::write(lab.side(JSON), V2).unwrap();
+        let m = lab.read();
+        let first = m.value().unwrap();
+        copies::FAIL.set(true);
+        let dark = json!({"theme":"dark","pane":"none"});
+        let now = m.update(|c| edits::apply(c, &[("style", &dark)])).unwrap();
+        assert!(m.summary().contains("Copie de sécurité impossible : l’ancien état"));
+        assert!(m.replace(&now, &first).unwrap_err().contains("Rien n’a été remplacé"));
+        copies::FAIL.set(false);
+        assert_eq!(lab.read().value().unwrap(), now);
     }
 
     /// Un fichier valide mais illisible ne doit pas être retiré sur un mauvais conseil.

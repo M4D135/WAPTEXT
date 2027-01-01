@@ -129,7 +129,7 @@ const scenarios={
   const t=await start(browser,{hosts,page:'Postes',viewport:view}),{page}=t;await ready(page);
   const rules={erreurs:h=>h.status==='ERROR'&&h.reachable==='OK',contact:h=>older(h.contact,30),agent:h=>!!h.version&&h.version!=='2.6.1.17705',inventaire:h=>!h.inventory,ecarts:h=>!!h.siteIssue};
   assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('#machineChips [data-view^=livree]')].map(n=>n.querySelector('button').firstElementChild.textContent)),
-   ['Erreurs joignables','Contact ancien','Agent en retard','Sans inventaire','Fin de support','Disque presque plein','Mémoire faible','Matériel ancien','Dernier démarrage','Redémarrage Windows Update','Redémarrage en attente','Écarts de site']);
+   ['Erreurs joignables','Contact ancien','Agent en retard','Sans inventaire','Inventaire ancien','Fin de support','Disque presque plein','Mémoire faible','Matériel ancien','Dernier démarrage','Redémarrage Windows Update','Redémarrage en attente','Écarts de site']);
   if(await page.locator('#machineViewsMore').isVisible())await t.click('#machineViewsMore');
   await page.locator('#machineTable tbody input').nth(0).check();
   for(const [id,rule] of Object.entries(rules)){
@@ -168,7 +168,7 @@ const scenarios={
   assert.deepEqual(await page.evaluate(()=>{const seen=new Set();return [...document.querySelectorAll('[id]')].map(n=>n.id).filter(id=>seen.has(id)||!seen.add(id))}),[]);
   // Une seule ligne : le reste se déplie, et la vue en place reste toujours en vue.
   await ready(page);const seen=()=>page.locator('#machineChips>div:visible').count(),folded=await seen();assert(folded<14);assert.equal(await page.getAttribute('#machineViewsMore','aria-expanded'),'false');
-  await t.click('#machineViewsMore');assert.equal(await seen(),14);await t.click('#machineViewsMore');assert.equal(await seen(),folded);
+  await t.click('#machineViewsMore');assert.equal(await seen(),15);await t.click('#machineViewsMore');assert.equal(await seen(),folded);
   await page.evaluate(()=>wxVues.open('livree:ecarts'));assert(await chip(page,'livree:ecarts').isVisible());
   // Filtres repris d’un autre écran : une seule fois, et jamais par-dessus une vue différente.
   const take=(l,once)=>page.evaluate(([l,once])=>Promise.resolve(wxVues.importer(l,once)).catch(e=>e.message),[l,once]);await kept(page,'livree:ecarts');

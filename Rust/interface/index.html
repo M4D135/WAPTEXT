@@ -712,7 +712,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 <aside>
  <div class="brand">
   <svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="brand" x2="95%" y2="100%"><stop stop-color="#02bfd2"/><stop offset=".5" stop-color="#1768ff"/><stop offset="1" stop-color="#8156f5"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#brand)"/><path d="M7.5 12 14 29 20 17 26 29 32.5 12" stroke="white" stroke-width="3.5" fill="none"/><circle cx="20" cy="10" r="2.3" fill="#93fbfa"/></svg>
-  <div><strong>WAPTEXT</strong><span>Parc WAPT &amp; AD · 3.5-32</span></div>
+  <div><strong>WAPTEXT</strong><span>Parc WAPT &amp; AD · 3.5-33</span></div>
  </div>
 
  <nav aria-label="Outils" id="nav"></nav>
@@ -1046,7 +1046,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
   </section>
   <section class="page" id="Toolbox" hidden><div id="atelier" class="stack"></div></section>
   <section class="page" id="Compte" hidden>
-   <div class="card tint"><div class="between"><div><h2>Compte du serveur WAPT</h2><p id="apiAccount">Le compte WAPT est indépendant des profils Windows.</p></div><button id="manageApi" class="outline">Gérer la connexion</button></div></div>
+   <div class="card tint"><div class="between"><div><h2>Serveur WAPT</h2><p id="apiAccount">Le compte WAPT est indépendant des profils Windows.</p></div><button id="manageApi" class="outline">Gérer la connexion</button></div></div>
    <h2>Profils Windows</h2>
    <div class="between"><div class="actions"><button id="addProfile"><i data-i="plus"></i>Créer un profil</button><button id="sessionProfile" class="outline"><i data-i="user"></i>Compte temporaire</button></div><button id="windowsProfile" class="link"><i data-i="windows"></i>Session Windows</button></div>
    <div id="profiles" class="stack"></div>
@@ -1057,12 +1057,14 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
     <div class="title-row"><span class="icon-box"><i data-i="menu"></i></span><h2>Menu complet WAPTEXT</h2></div>
     <p>Fermez la console WAPT avant de modifier les outils externes de votre profil. Rouvrez-la ensuite pour voir les changements.</p>
     <div class="note warning"><i data-i="alert"></i>Le remplacement supprime les entrées personnalisées du menu actuel. Une sauvegarde du menu est créée avant la modification.</div>
-    <div class="actions"><button id="applyMenu"><i data-i="menu"></i>Remplacer le menu…</button></div>
+    <div id="menuCompared" class="stack" role="status"></div>
+    <div class="actions"><button id="compareMenu"><i data-i="search"></i>Comparer les menus</button><button id="applyMenu" class="outline"><i data-i="menu"></i>Remplacer le menu…</button></div>
    </div>
    <div class="card">
     <div class="title-row"><span class="icon-box green"><i data-i="history"></i></span><h2>Revenir à un menu précédent</h2></div>
     <p>Sélectionnez une sauvegarde créée par WAPTEXT pour ce profil.</p>
-    <div class="actions"><button id="restoreMenu" class="outline"><i data-i="history"></i>Restaurer une sauvegarde…</button></div>
+    <div id="menuCopies" class="stack" role="status"></div>
+    <div class="actions"><button id="checkMenu" class="outline"><i data-i="search"></i>Vérifier les sauvegardes</button><button id="restoreMenu" class="outline"><i data-i="history"></i>Restaurer une sauvegarde…</button></div>
    </div>
   </section>
  </div>
@@ -1268,6 +1270,7 @@ const modeSets=[
  {home:'Traiter',title:'À traiter',modes:{Traiter:'Notes et rappels',Garanties:'Garanties'}},
  {home:'Renommer',title:'Renommage',modes:{Renommer:'Un poste',Interventions:'Par lot',Ou:'Rangement OU'}},
  {home:'Service',title:'Maintenance',modes:{Service:'Service',Cache:'Cache',Journaux:'Journaux'}},
+ {home:'Lieux',title:'Sites et codes',modes:{Lieux:'Sites et lieux',Pack:'Configuration portable',Entreprise:'Entreprise'}},
  {home:'Analyse',title:'Analyse du parc',modes:{Analyse:'Parc chargé',Requetes:'Requêtes serveur',Applications:'Logiciels et correctifs'}}
 ];
 const modeSet=id=>modeSets.find(group=>Object.hasOwn(group.modes,id));
@@ -1295,7 +1298,7 @@ const adChanges=new Set([...typedDirectoryActions,'accountEnable','accountUnlock
 // page tient la même liste pour savoir ce qui peut rester utilisable.
 const lanes={
  wapt:'hosts catalog package host inventory tracking tasks reports report equipment agentUsers server software updates notes wakeInfo extended warranties fleetRead fleetSoftware fleetUpdates fleetUpdate fleetAudit depot packageCard fleetErrors fleetCauses'.split(' '),
- poste:'Network Ping Fleet Service Cache Journaux Diagnostic LiveHardware DirectoryCard DirectoryAccount KeptFleet Services Sessions Trust Admins Policies Crashes LastStart SeriesStates SeriesSessions QuickCheck Protection Profiles PingBatch Summaries'.split(' '),
+ poste:'Network Ping Fleet Service Cache Journaux Diagnostic LiveHardware DirectoryCard DirectoryAccount KeptFleet Services Sessions Trust Admins Policies Crashes LastStart SeriesStates SeriesSessions QuickCheck Protection Profiles PingBatch Summaries AppState'.split(' '),
  annuaire:{
   actions:['RefreshAdMetrics'],confirmations:[...adChanges],
   // Ces commandes ouvrent une boîte de fichiers ou l’Explorateur devant la fenêtre.
@@ -1318,7 +1321,7 @@ const readNames={
  Services:'Services Windows',Sessions:'Sessions ouvertes',Trust:'Approbation du domaine',Admins:'Administrateurs locaux',
  Policies:'Stratégies appliquées',Crashes:'Événements du poste',LastStart:'Dernier démarrage',SeriesStates:'Services de la série',SeriesSessions:'Sessions de la série',
  KeptFleet:'Relevé gardé la veille',Summaries:'Résumés du parc',
- QuickCheck:'Contrôle rapide',Protection:'Protection',Profiles:'Profils Windows',PingBatch:'Test de connexion',wakeInfo:'Réveil par le réseau',extended:'Relevé étendu',
+ QuickCheck:'Contrôle rapide',Protection:'Protection',Profiles:'Profils Windows',PingBatch:'Test de connexion',AppState:'État de WAPTEXT',wakeInfo:'Réveil par le réseau',extended:'Relevé étendu',
  fleetRead:'Relevés reçus du parc',fleetSoftware:'Logiciel dans le parc',fleetUpdates:'Correctifs connus de WAPT',fleetUpdate:'Correctif dans le parc',fleetAudit:'Valeurs d’audit',depot:'Dépôt WAPT complet',packageCard:'Fiche du paquet',fleetErrors:'Erreurs de paquets du parc',fleetCauses:'Causes des erreurs'
 };
 // Ces lectures portent sur plusieurs postes. Changer de poste ne les périme pas.
@@ -1532,10 +1535,11 @@ const displayState=(()=>{
  let saved={},writing=null,queued=null;
  const render=detail=>window.dispatchEvent(new CustomEvent('wxPrefs',{detail}));
  function restore(style){
-  saved={theme:'system',density:'comfort',text:100,contrast:'normal',palette:'standard',pane:'none',charts:null,disabled:[],enabled:[],mask:0,software:[],...style};
+  saved={theme:'system',density:'comfort',text:100,contrast:'normal',palette:'standard',pane:'none',charts:null,disabled:[],enabled:[],mask:0,software:[],thresholds:{},...style};
   render(saved)
  }
  function submit(style){
+  if(window.wxDemonstration?.active)return false;
   if(writing){queued={...queued,...style};return true}
   writing=style;
   try{bridge.postMessage({action:'SaveStyle',style});return true}
@@ -1554,6 +1558,8 @@ const displayState=(()=>{
   if(Object.hasOwn(change,'tables'))window.dispatchEvent(new CustomEvent('wxTablesSaved',{detail:!!reply.ok}));
   if(reply.ok){
    saved={...saved,...change,...reply.data?.style};
+   // L’origine affichée suit l’enregistrement, sans redessiner le reste.
+   if(reply.data?.style?.origin)render({origin:reply.data.style.origin});
    if(reply.data?.message&&!next)notice(reply.data.message,'ok')
   }else{
    const rollback={};
@@ -1573,6 +1579,7 @@ window.wxSaveStyle=displayState.submit;
 // context.page  : la demande appartient à cet autre écran, qui dessine son résultat.
 // context.label : nom de la lecture dans la barre d’état.
 function send(action,params={},context={}){
+ if(window.wxDemonstration?.refuse(action,params))return false;
  if(locked()||window.wxFeatures?.allow(action,params)===false||window.wxGarde?.allow(action,params)===false)return false;
  if(!bridge){notice('Ouvrez WAPTEXT depuis le lanceur Windows pour utiliser les outils.','warn');return false}
  const lane=laneOf(action,params),rid=context.rid=++lastRid;
@@ -1586,7 +1593,7 @@ function send(action,params={},context={}){
   readsChanged()
  }else{
   deletingGroup=action==='Studio'&&params.module==='Annuaire'&&params.form?.op==='groupDelete';
-  typedDecision=deletingGroup||action==='SeriesRestart'||(action==='Studio'&&params.module==='Annuaire'&&typedDirectoryActions.has(params.form?.op))||(action==='Admin'&&params.op==='removeHost');
+  typedDecision=deletingGroup||action==='Exercice'||action==='SeriesRestart'||(action==='Studio'&&params.module==='Annuaire'&&typedDirectoryActions.has(params.form?.op))||(action==='Admin'&&params.op==='removeHost');
   pending=action;exclusive=request;sync()
  }
  window.wxMessages?.sent(action,{target:pc(),...params,rid});
@@ -1829,7 +1836,7 @@ const studioView=(()=>{
    return !Number.isFinite(a)||!Number.isFinite(b)?null:i===4?a:(a+90).toFixed(6)+' '+(b+180).toFixed(6)
   };
   table.dataset.perimeter='Sites et lieux';
-  wxTableau.adopt(table,{id:'lieux',label:'Sites et lieux',small:true,remember:true,search:true,value,after:row=>panels.get(row)})
+  return wxTableau.adopt(table,{id:'lieux',label:'Sites et lieux',small:true,remember:true,search:true,value,after:row=>panels.get(row)})
  }
  function bindPlaceEditor(n){
   for(const form of n.querySelectorAll('form')){
@@ -2129,7 +2136,8 @@ const studioView=(()=>{
    if(tree.contains(focus))focus.scrollIntoView({block:'nearest'})
   })
  }
- const exportsByPage={Annuaire:['adReport','deskCensusExportSave','deskBundleSave','deskLinksSave','deskWidgetExport','deskProbeExport'],Pack:['exportPortable','save'],Reglages:['export'],Lieux:['exportPlaces']};
+ const exportsByPage={Annuaire:['adReport','deskCensusExportSave','deskBundleSave','deskLinksSave','deskWidgetExport','deskProbeExport'],Pack:['save'],Reglages:['export'],Lieux:['exportPlaces']};
+ const play=(op,fields={},key,next)=>{const form=el('form');for(const [k,v] of Object.entries(fields)){const i=el('input');i.name=k;i.value=v;form.append(i)}submit({dataset:key==null?{op}:{op,key}},form,next)};
  const toTop=n=>{if($(page)?.contains(n))$('main').scrollTop=0};
  function exportError(n,message){
   const alert=el('div','ws-alert export-error',message);
@@ -2179,7 +2187,7 @@ const studioView=(()=>{
    if(pending)args.preprodTarget=pending
   }
   const ops=exportsByPage[page],reveal=args.op==='revealExport';
-  const exporting=ops?.includes(args.op),direct=page==='Pack'&&args.op==='applyPortable';
+  const exporting=ops?.includes(args.op),direct=page==='Pack'&&['applyPortable','applyMaster'].includes(args.op);
   if(reveal&&(!ops||!button?.closest('.export-receipt')))return;
   let exportRequest=null;
   if(ops){
@@ -2253,7 +2261,7 @@ const studioView=(()=>{
  }
  let navigationFocus=null;
  function enter(entry){
-  if(!root())return;
+  if(window.wxDemonstration?.active||!root())return;
   const id=page,source=snapshot();
   queueMicrotask(()=>{
    if(id!==page||locked()||source!==snapshot())return;
@@ -2473,7 +2481,8 @@ const studioView=(()=>{
   if(data.module==='Terrain'||['Reglages','Lieux','Entreprise','Pack','ClientWapt'].includes(data.module)){
    const tools=el('div','actions');
    for(const [id,title,img] of (data.module==='Terrain'?[['Lieux','Configurer les lieux','settings'],['Postes','Postes','monitor']]:[['Entreprise','Entreprise','settings'],['ClientWapt','Client WAPT','settings'],['Pack','Configuration portable','settings'],['Reglages','Réglages et transferts','list'],['Lieux','Sites et lieux','tree']])){
-    if(view!==id){const b=button(title,img,'outline');b.dataset.view=id;tools.append(b)}
+    // Les écrans voisins ont déjà leur onglet au-dessus.
+    if(view!==id&&modeSet(id)!==(modeSet(view)||0)){const b=button(title,img,'outline');b.dataset.view=id;tools.append(b)}
    }
    template.content.prepend(tools)
   }
@@ -2495,7 +2504,9 @@ const studioView=(()=>{
    const note=n.querySelector(':scope > .ws-alert');
    if(note?.textContent===data.message)note.dataset.exportNote='true'
   }
-  if(data.module==='Lieux'){bindPlaces(n);bindPlaceEditor(n)}
+  if(data.module==='Lieux'){const grid=bindPlaces(n);bindPlaceEditor(n);window.wxLieux?.render(n,data,grid)}
+  if(data.module==='Pack')window.wxMaitre?.render(n,data);
+  if(data.module==='ClientWapt'){window.wxEtat.client(n,data.client);window.wxEtat.dates(n,data.certificates)}
   gridViews(n,data.module);if(shown)$('main').scrollTop=height;
   if(data.module==='Lieux'&&n.querySelector('[data-op="cancelPlaces"]')){
    $('main').scrollTop=0;
@@ -2545,7 +2556,7 @@ const studioView=(()=>{
   if(shown&&typeof data.copy==='string'){const text=data.copy+'\nRelevé WAPT du '+snapshot().stamp;queueMicrotask(()=>send('Copy',{text}))}
   if(shown&&asked.context.next)queueMicrotask(asked.context.next)
  }
- return {enter,run,result,link,restoreNavigation,settled}
+ return {enter,run,play,result,link,restoreNavigation,settled}
 })();
 
 const commandView=(()=>{
@@ -2894,6 +2905,7 @@ $('pageModes').onkeydown=e=>{
  e.preventDefault();buttons[next].focus();buttons[next].click()
 };
 function show(next,studioEntry,back=false,loadingPage=false){
+ if(window.wxDemonstration?.active&&!['Postes','Lots','Annuaire'].includes(next))return notice('En démonstration, ouvrez Postes, Lots ou Annuaire.','warn');
  const importNames=next==='Liste';
  if(window.wxFeatures&&(importNames&&!wxFeatures.can('names')))return wxFeatures.deny();
  if(importNames)next='Postes';
@@ -2991,10 +3003,10 @@ function profileData(data){
   avatar.append(icon('user'));name.append(el('h2','',a.label||a.user),el('p','',a.user));details.append(avatar,name);row.append(details);
   if(a.default)row.append(el('span','tag blue','Par défaut'));
   if(selected)row.append(el('span','tag ok','Actif'));
-  else row.append(button('Utiliser',null,'soft',()=>send('UseAccount',{id:a.id})));
+  else row.append(button('Utiliser',null,'soft',()=>window.wxAccess.change('UseAccount',{id:a.id})));
   const actions=el('div','actions divider');
   actions.append(button('Modifier','edit','link',()=>editAccount(a)),button('Tester','shield','link',()=>editAccount(a,false,true)),
-   button('Supprimer','trash','link red',()=>confirmBox('Supprimer le profil ?','Le profil « '+(a.label||a.user)+' » sera retiré de WAPTEXT. Les usages associés reprendront le compte commun. Le compte du domaine restera inchangé.','Supprimer',()=>send('DeleteAccount',{id:a.id}))));
+   button('Supprimer','trash','link red',()=>window.wxAccess.remove(a)));
   card.append(row,actions);list.append(card)
  }
  $('sites').replaceChildren();$('services').replaceChildren();set('nameHelp','La recherche commence à 001.');
@@ -3014,10 +3026,16 @@ function editAccount(a=null,temporary=false,test=false){
 function submitProfile(test){
  if(locked())return;
  if(!val('user')||!$('password').value){notice('Saisissez un identifiant et un mot de passe.','error');$(!val('user')?'user':'password').focus();return}
- const request={user:val('user'),password:$('password').value};
- $('password').value='';
- if(!tempAccount)Object.assign(request,{id:editing,label:val('accountLabel'),isDefault:check('isDefault')});
- try{send(tempAccount?'SessionAccount':test?'TestAccount':'SaveAccount',request)}finally{request.password=''}
+ const action=tempAccount?'SessionAccount':test?'TestAccount':'SaveAccount';
+ const go=abandon=>{
+  if(!$('accountDialog').open||!$('password').value)return;
+  const request={user:val('user'),password:$('password').value,...abandon};
+  $('password').value='';
+  if(!tempAccount)Object.assign(request,{id:editing,label:val('accountLabel'),isDefault:check('isDefault')});
+  try{send(action,request,{profile:editing})}finally{request.password=''}
+ };
+ // Vérifier un mot de passe ne change pas de compte : rien à abandonner.
+ if(test)go({});else window.wxAccess.guard(action,{},go)
 }
 $('accountDialog').addEventListener('cancel',e=>{if(locked())e.preventDefault()});
 $('accountDialog').addEventListener('close',()=>{$('password').value='';$('user').value='';$('accountLabel').value='';editing=''});
@@ -3181,7 +3199,7 @@ function deliver(action,response,data,asked){
   notice([asked.label,response.error||data.error||'Lecture abandonnée.'].filter(Boolean).join(' · '));return
  }
  // La ligne d’accès appartient à la page affichée, pas à celle de la demande.
- if(!asked.lane||asked.page===page)window.wxAccess?.result(action,response);
+ if(!asked.lane||asked.page===page)window.wxAccess?.result(action,response,asked);
  // Un profil modifié ailleurs ferme la session depuis n’importe quelle action.
  // Les lectures WAPT et l’administration traitent déjà ce signal.
  if(response.closed===true&&!['Api','Admin','ApiLogout'].includes(action))
@@ -3221,16 +3239,17 @@ function deliver(action,response,data,asked){
   switch(action){
    case 'Init':
     window.wxPortableSave=data.portableSave===true;
+    window.wxDemonstration?.start(data);
     displayState.restore(data.style);
-    if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-32'}
+    if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-33'}
     if(data.engine)document.querySelector('.brand span').title='Moteur '+data.engine;
     window.wxPins?.init?.(data.pins||[],data.portablePins||[]);initialTarget=str(data.target);initialIP=str(data.ip);$('target').value=initialTarget;
-    profileData(data);show(data.page,null,false,true);notice(data.message||'Prêt.');window.wxVues?.init?.(data.hostViews);window.wxCarnet?.init(data.notes);window.wxGaranties?.init(data.notes);window.wxSource?.init?.(data);window.wxReprise?.propose(data);
+    profileData(data);show(data.page,null,false,true);notice(data.message||'Prêt.');window.wxVues?.init?.(data.hostViews);window.wxCarnet?.init(data.notes);window.wxGaranties?.init(data.notes);window.wxSource?.init?.(data);window.wxReprise?.propose(data);window.wxEtat.init(data);window.wxAide.init(data.help);
     if(data.link)window.wxLiens.start(data.link);
     if(data.masterRefused){
      // Le bandeau est vite remplacé par la détection du serveur. Cette carte reste.
      const alert=el('div','card master-refused',data.masterRefused);
-     alert.setAttribute('role','alert');document.querySelector('main > .content').prepend(alert)
+     alert.setAttribute('role','alert');document.querySelector('main > .content').prepend(alert);window.wxEtat.refused(alert,data.masterRefused)
     }
     break;
    case 'ResetLaps':notice();if(page==='Console')commandView.enter(page);break;
@@ -3283,10 +3302,10 @@ const handlers={
  clearList(){$('raw').value='';scheduleConvert();notice('Liste effacée. Le presse-papier est inchangé.')},
  copyList:()=>useList('filter'),copyLines:()=>useList('column'),saveList:()=>useList('save'),toFleet:()=>useList('fleet'),useList:()=>useList('fleet'),
  fleetStart(){const text=val('fleetInput');resetFleet();send('Fleet',{text},{text})},fleetExport:()=>send('ExportFleet'),
- addProfile:()=>editAccount(),sessionProfile:()=>editAccount(null,true),windowsProfile:()=>send('UseAccount',{id:''}),
+ addProfile:()=>editAccount(),sessionProfile:()=>editAccount(null,true),windowsProfile:()=>window.wxAccess.change('UseAccount',{id:''}),
  cancelProfile:()=>$('accountDialog').close(),closeProfile:()=>$('accountDialog').close(),
  testAccount:()=>submitProfile(true),saveAccount:()=>submitProfile(false),
- applyMenu:()=>confirmBox('Remplacer tout le menu ?','Les outils externes actuels, y compris les ajouts personnels, seront remplacés par le menu complet WAPTEXT. Vérifiez que la console WAPT est fermée.','Remplacer le menu',()=>send('ApplyMenu')),
+ compareMenu:()=>wxMenuWapt.compare(),checkMenu:()=>wxMenuWapt.check(),applyMenu:()=>wxMenuWapt.replace(),
  restoreMenu:()=>confirmBox('Restaurer le menu ?','La sauvegarde choisie remplacera les outils externes du menu actuel. Fermez la console WAPT avant de continuer.','Choisir la sauvegarde',()=>send('RestoreMenu'))
 };
 for(const [id,run] of Object.entries(handlers))$(id).onclick=()=>{if(!locked())run()};

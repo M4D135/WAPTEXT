@@ -653,6 +653,20 @@ impl State {
         self.preview = None;
         self.groups.clear()
     }
+    /// Ce que `cancel_plans` abandonnerait, par type.
+    pub(crate) fn waiting(&self) -> Vec<&'static str> {
+        [
+            (self.edit_plan.is_some(), "Modification d’un compte"),
+            (self.group_plan.is_some(), "Création, déplacement ou suppression de groupe"),
+            (self.membership.is_some(), "Changement d’appartenance"),
+            (self.desk.pending.is_some(), "Entretien des données d’annuaire"),
+            (self.retirement.as_ref().is_some_and(|r| r.armed()), "Retrait d’un compte ou d’une unité"),
+            (self.selection.ready() || self.link_batch.ready(), "Série de modifications d’annuaire"),
+        ]
+        .into_iter()
+        .filter_map(|(on, name)| on.then_some(name))
+        .collect()
+    }
     /// Tout ce qui était prêt à confirmer est à préparer de nouveau. Les
     /// fiches lues, la sélection, les relevés et le suivi des séries restent.
     pub(crate) fn cancel_plans(&mut self) -> bool {

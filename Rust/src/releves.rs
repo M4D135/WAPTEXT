@@ -238,7 +238,10 @@ pub(crate) fn etat() -> Res<Value> {
             }
             lignes.push(ligne);
         }
-        let mut etat = json!({"choices":prefs::KEEP_DAYS,"entries":lignes});
+        for ligne in &mut lignes {
+            crate::local::detail(&coffre, ligne);
+        }
+        let mut etat = json!({"choices":prefs::KEEP_DAYS,"entries":lignes,"stores":crate::local::stores()});
         match jours {
             Ok(n) => etat["days"] = json!(n),
             Err(e) => etat["error"] = json!(e),

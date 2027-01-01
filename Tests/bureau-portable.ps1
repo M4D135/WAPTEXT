@@ -409,7 +409,9 @@ function Test-WaptextConsoleCopies {
     $zipFolder = New-Item (Join-Path $copies 'Console ZIP') -ItemType Directory
     $json = Join-Path $jsonFolder.FullName 'WAPTEXT-Master.json'
     $zip = Join-Path $zipFolder.FullName 'WAPTEXT-Configuration.zip'
-    Set-WaptextFile 'Exporter une copie ailleurs*' $json
+    # Le contenu s'affiche avant toute ecriture.
+    Use-WaptextControl (Find-WaptextButton 'Exporter une copie ailleurs*')
+    Set-WaptextFile 'Cr?er le fichier*' $json
     $null = Find-WaptextButton 'Ouvrir le dossier'
     Test-WaptextSites $json
     if ((Get-FileHash $config).Hash -ne $before) { throw 'Profil modifie par la copie JSON.' }

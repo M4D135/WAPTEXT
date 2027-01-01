@@ -3,6 +3,67 @@
  // Préférences d'interface de la console. Les autorisations sont toujours
  // contrôlées séparément par Windows, l’annuaire et le serveur WAPT.
  const features=new Map(),commands=new Map(),groups=new Map();
+ // Ce qu’une fonction coupée emporte avec elle, dans la page comme dans Rust (prefs::PARENTS, même table).
+ // Un geste absent de tout écran n’a pas de parent : il se coupe par sa seule case.
+ const children=/*parents*/{
+  "quick":["quickAccounts","quickVerbs","quickRecent"],
+  "Parc":["steps","moves","chartCheck","chartPicks","chartCopy"],
+  "Supervision":["editBoard","inspect","slides","taskThresholds","summaries","boardFiles","boardVersions","slideAnon","sinceYesterday"],
+  "Postes":["tableLayout","tableCopy","hostViews","hostFollow","hostFavorites","hostPreview","hostPrivacy","recheck"],
+  "Terrain":["map","siteCauses","siteTouches"],
+  "map":["mapOnline"],
+  "Ping":["pingBatch"],
+  "Lots":["waves","signalLot"],
+  "deploiement":["send","campaign"],
+  "send":["deploy.install","deploy.remove","deploy.auditPackage","deploy.audit","deploy.update","deploy.upgrade"],
+  "Operations":["operationJournal"],
+  "wads":["imageWrite"],
+  "Analyse":["analyses"],
+  "Applications":["fleetSoftware","softwareRules","fleetUpdate","fleetAudit"],
+  "Requetes":["charts"],
+  "Console":["consoleHistory"],
+  "Accueil":["relations","agentUsers"],
+  "updates":["wuaScan"],
+  "wakeInfo":["wake"],
+  "Reboot":["restart","planRestart"],
+  "Service":["startService","restartService","queueCheck","schedule"],
+  "Cache":["openCache","cachePurge"],
+  "Journaux":["openLogs"],
+  "Laps":["copyLaps"],
+  "Ou":["move"],
+  "Renommer":["rename"],
+  "Toolbox":["services","sessionActions","series","trust","localAdmins","appliedPolicies","quickCheck","protection","oldProfiles","bitlocker","crashes","remoteDesktop","wake","wuaScan","removeHost"],
+  "services":["serviceChange"],
+  "sessions":["sessionActions"],
+  "appliedPolicies":["policyRefresh"],
+  "Annuaire":["quickAccounts","ldapSearch","adSelection","adRetire","adMembershipBatch","adSelectionSummary","adSeries","adColumns","adSummary","lastLogons","adDesk","adBuilder","adRights","directoryEdit","adFieldRead","adGestures","accountDisable","accountExpiry","accountForceChange","ouCreate","ouDelete","adDelegation","adHealth","adAttributes","adGaps","adReport","groupMove","accountHarden","accountEnforceExpiry","userMove","adPolicy","groupCreate","groupDelete","groupAdd","groupRemove","passwordChange","passwordReset","nestedGroups","lockouts","objectHistory","adPerformance","records","enableAccount","unlockAccount","adRecycle","adUnitPolicy","adTeam","adChanges","adHygiene","accountCreate"],
+  "adRecycle":["recycleRestore"],
+  "adDelegation":["adGroupUse"],
+  "adHygiene":["adAccountReview"],
+  "slides":["slidePages"],
+  "adSelection":["adSeries","adPaste"],
+  "nestedGroups":["groupAlign","accountDeparture"],
+  "adTeam":["accountDeparture"],
+  "adRetire":["leafDelete"],
+  "adHealth":["adHealthLive"],
+  "records":["adReview","adUndo"],
+  "directoryEdit":["technicalEdit"],
+  "adReport":["adSelectionSummary"],
+  "privileges":["adDelegation"],
+  "adDesk":["adIndex","adCensus","adMigration","adShare","adCollect","adAssignments","adTicket","adProcedures","adLibrary","adSupervision","adProbes","adMaintenance","adDefault"],
+  "adTicket":["adSelectionSummary"],
+  "adProbes":["adSelectionSummary"],
+  "adIndex":["adCensus","adMigration"],
+  "adLibrary":["adShare"],
+  "ldapSearch":["adLibrary","adSupervision"],
+  "acl":["aclWrite"],
+  "Depot":["build","upload"],
+  "Compte":["profiles"],
+  "Pack":["masterCompare","masterCopies"],
+  "Lieux":["siteImport","placeFilters","placeChecks","siteExport","removeSite","geo"],
+  "Menu":["menuWrite","menuRestore"]
+ }/*parents*/,parents=new Map();
+ for(const [key,list] of Object.entries(children))for(const child of list)parents.set(child,[...parents.get(child)||[],key]);
  function add(section,key,label,selectors='',operations=''){
   features.set(key,{section,label,selectors});
   for(const name of operations.split(' ').filter(Boolean))commands.set(name,key)
@@ -19,7 +80,7 @@
   Interventions:'Studio.prepareHost',Console:'Console',Ping:'Ping',Partage:'Share',Reboot:'Restart',
   Cache:'Cache OpenCache',Journaux:'Journaux OpenLogs',Laps:'Laps CopyLaps',
   Service:'Service StartService RestartService',Ou:'FindOU Move',Renommer:'Names FindName Rename',
-  Annuaire:'DirectoryCard',Traiter:'Notes Api.notes Studio.noteOpen',Garanties:'Warranties Api.warranties',Menu:'ApplyMenu RestoreMenu',Lots:'Waves',Inventaire:'Api.inventory',Applications:'Api.fleetRead'
+  Annuaire:'DirectoryCard',Traiter:'Notes Api.notes Studio.noteOpen',Garanties:'Warranties Api.warranties',Menu:'PreviewMenu ApplyMenu RestoreMenu',Lots:'Waves',Inventaire:'Api.inventory',Applications:'Api.fleetRead'
  };
  for(const [key,[section,title]] of Object.entries(pages)){
   if(key==='Reglages')continue;
@@ -29,6 +90,7 @@
  }
  const controls=[
   ['Interface','motion','Animations'],
+  ['Interface','demonstration','Démonstration sans serveur','#wxDemoStart','Demonstration'],
   ['Interface','quick','Recherche rapide et Ctrl + K','#finder'],
   // Rust suit la même règle pour la recherche de Ctrl + K dans l’annuaire.
   ['Interface','quickAccounts','Comptes et groupes de l’annuaire dans Ctrl + K'],
@@ -98,6 +160,8 @@
   ['Parc','names','Import de noms et listes','#machineImport,#machineList','Convert ImportList'],
   // L’effacement de ce qui est gardé reste possible une fois la fonction coupée.
   ['Parc','keepFleet','Relevé du parc gardé sur ce PC','#wxGarder,.kp-offer','KeptFleet Api.kept'],
+  ['Configuration','localData','Données locales : compter et effacer par catégorie','','Admin.LocalPreview Admin.LocalClear'],
+  ['Configuration','accountUses','Tableau « Qui fait quoi » des comptes','#accessWho',''],
   ['Parc','recheck','Retrouver les postes cochés après une actualisation','#wxRetour'],
   ['Parc','pingBatch','Test de connexion d’une sélection','#pgBatch,#machinePing','PingBatch'],
   ['Parc','map','Carte des sites','[data-map-tool=map]'],
@@ -182,6 +246,7 @@
   ['Poste Windows','crashes','Plantages des applications',''],
   ['Poste Windows','remoteDesktop','Bureau à distance','','RemoteDesktop'],
   ['Poste Windows','wakeInfo','Adresses et relais de réveil','#pgWake','Api.wakeInfo'],
+  ['Parc','thresholds','Seuils du parc','#wxSeuils'],
   ['Parc','extended','Relevé étendu du parc','.wx-extended','Api.extended'],
   ['Analyse','analyses','Analyses du parc','#bilans,#machineBilans'],
   ['Poste Windows','wake','Réveil d’un poste','#deployWake','Admin.wake'],
@@ -282,11 +347,19 @@
   ['Configuration','serverTest','Test de lecture d’un serveur sans session','#apiTest,#tlsTest','Admin.TestServer'],
   ['Configuration','serverList','Serveurs trouvés sur ce PC','#cnMore,#cnFound,#cnClient,#cnOrigin',''],
   ['Configuration','privileges','Détail des privilèges','#accessPrivileges,#accessRights,#accessWaptRights,#Annuaire .ad-delegation'],
-  ['Configuration','profiles','Création et modification des profils','#addProfile,#saveAccount,#accessScopes,#accessLogin','SaveAccount'],
-  ['Configuration','siteImport','Import des sites','[data-op=importPlaces]','Studio.importPlaces'],
+  ['Configuration','profiles','Création et modification des profils','#addProfile,#saveAccount,#accessScopes,#accessLogin','SaveAccount DeleteAccount'],
+  ['Configuration','siteImport','Import des sites','[data-op=importPlaces],.lx-zone','Studio.importPlaces Studio.dropPlaces Studio.mapPlaces'],
+  ['Configuration','placeFilters','Pastilles de la liste des lieux','.lx-chips'],
+  ['Configuration','placeChecks','Contrôle des rattachements et doublons de lieux','.lx-checks','Studio.mergePlaces'],
+  ['Configuration','masterCompare','Comparer et importer un fichier maître','.pk-compare','Studio.compareMaster'],
+  ['Configuration','masterCopies','Copies datées du fichier maître','.pk-copies','Studio.copyMaster Studio.undoMaster'],
   ['Configuration','siteExport','Export des sites','[data-op=exportPlaces]','Studio.exportPlaces'],
   ['Configuration','removeSite','Suppression de lieux','[data-op=deletePlace]','Studio.deletePlace'],
   ['Configuration','geo','Recherche Google Maps','.wx-google','Studio.googleMaps'],
+  ['Configuration','appState','État de WAPTEXT','#wxEtat,#wxEtatToggle,.master-refused .actions','AppState OpenMaster'],
+  ['Configuration','guides','Guides livrés avec WAPTEXT','','OpenGuide'],
+  ['Configuration','news','Nouveautés après une mise à jour','#wxNews','NewsSeen'],
+  ['Configuration','certDates','Dates de fin des certificats','.et-dates','Studio.dates'],
   ['Configuration','menuWrite','Remplacement du menu WAPT','#applyMenu','ApplyMenu'],
   ['Configuration','menuRestore','Restauration du menu WAPT','#restoreMenu','RestoreMenu']
  ];
@@ -299,63 +372,112 @@
  // Livrées éteintes : elles effacent quelque chose hors de cette fenêtre. Rust garde la même liste.
  const optional=/*facultatif*/["cachePurge","removeHost","cancelTask"]/*facultatif*/;
  let disabled=new Set(),enabled=new Set();
- const can=key=>!disabled.has(key)&&(!optional.includes(key)||enabled.has(key));
+ const chosen=key=>!disabled.has(key)&&(!optional.includes(key)||enabled.has(key));
+ // Une fonction n’est active que si celles dont elle dépend le sont aussi.
+ const can=key=>chosen(key)&&(parents.get(key)||[]).every(can);
  const panel=el('details','card'),summary=el('summary'),counts=el('small'),filter=el('input');
  panel.id='wxFeatures';panel.append(summary);
  summary.append(icon('settings'),el('strong','','Fonctionnalités'),counts);
  filter.type='search';filter.placeholder='Rechercher une fonction…';filter.setAttribute('aria-label','Filtrer les fonctionnalités');
- const bar=el('div','actions'),list=el('div','wx-features'),items=new Map();
+ const bar=el('div','actions'),list=el('div','wx-features'),items=new Map(),notes=new Map();
  const help=el('small','','Ces préférences personnalisent la console. Les droits restent gérés par Windows, Active Directory et WAPT. Les confirmations critiques restent obligatoires.');
+ const origin=el('small'),presets=el('div','row small'),advice=el('small'),waiting=el('section','wx-pending');
+ const R=window.wxPrereglages;
  const save=button('Appliquer','ok','gradient',()=>{
   if(locked()||save.disabled)return;
   const pick=(extra,on)=>Array.from(items).filter(([key,n])=>optional.includes(key)===extra&&n.checked===on).map(([key])=>key);
-  const next=pick(false,false),chosen=pick(true,true),known=enabled.size;
+  const next=pick(false,false),lit=pick(true,true),known=enabled.size;
   // Conserver les clés d’une version plus récente sans les interpréter.
   for(const k of disabled)if(!features.has(k))next.push(k);
-  for(const k of enabled)if(!optional.includes(k))chosen.push(k);
-  apply(next,chosen);window.wxSaveStyle({disabled:next,...(chosen.length||known?{enabled:chosen}:{})})
+  for(const k of enabled)if(!optional.includes(k))lit.push(k);
+  apply(next,lit);window.wxSaveStyle({disabled:next,...(lit.length||known?{enabled:lit}:{})})
  });
- // Une fonction livrée éteinte ne s’allume que par sa propre case.
- const reset=button('Tout réactiver','','outline',()=>{for(const [key,n] of items)if(!optional.includes(key))n.checked=true;update()});
  const cancel=button('Annuler','','link',restore);
- bar.append(filter,reset,cancel,save);
- panel.append(help,bar,list);
+ const copy=button('Copier les fonctions désactivées','copy','link',()=>send('Copy',{text:R.text(catalog(),raw())},
+  {direct:true,reply:r=>notice(r.ok?'Liste copiée. Elle ne contient aucune donnée du parc.':r.error||'Copie impossible.',r.ok?'ok':'error')}));
+ // Un préréglage coche et décoche. Rien ne change avant Appliquer.
+ presets.setAttribute('role','group');presets.setAttribute('aria-label','Partir d’un préréglage');
+ presets.append(el('span','','Partir d’un préréglage'),...R.presets.map(({key,title,help})=>{
+  const b=button(title,'','soft',()=>{
+   const {off}=R.choose(catalog(),key);
+   // Une fonction livrée éteinte ne s’allume que par sa propre case.
+   for(const [id,n] of items)n.checked=!off.has(id)&&(!optional.includes(id)||n.checked);
+   filter.value='';filter.oninput();advice.textContent=title+'. '+help+' Vérifiez la liste, puis Appliquer.'
+  });
+  b.dataset.preset=key;b.title=help;return b
+ }));
+ advice.setAttribute('role','status');waiting.hidden=true;waiting.setAttribute('aria-label','Changements en attente');
+ bar.append(filter,copy,cancel,save);
+ panel.append(help,origin,presets,advice,bar,waiting,list);
  $('Reglages').prepend(panel);
+ // Écrit, parle au poste, lit, ou ne règle qu’un affichage. Déduit des opérations : la lecture seule et les
+ // voies de lecture disent déjà lesquelles. Une fonction sans opération suit celle dont elle dépend.
+ const LOCAL=['AppState','KeptFleet','Summaries','DirectoryCard','DirectoryAccount'];
+ function kind(key){
+  const ops=[...commands].filter(([,owner])=>owner===key).map(([name])=>name.split('.'));
+  const writes=([action,op])=>action==='Studio'?[...new Set(['Annuaire','Pack','Entreprise','Lieux','Operations'])].some(module=>window.wxGarde.writes(action,{module,form:{op}})):window.wxGarde.writes(action,{op});
+  if(ops.some(writes)||(parents.get(key)||[]).some(k=>!ops.length&&kind(k)==='write'))return 'write';
+  if(ops.some(([action])=>lanes.poste.includes(action)&&!LOCAL.includes(action)))return 'host';
+  return ops.length?'read':'view'
+ }
+ let listed=null;
+ const catalog=()=>listed||=Array.from(features,([key,f])=>({key,label:f.label,section:f.section,parents:(parents.get(key)||[]).filter(k=>features.has(k)),kind:kind(key),shipped:optional.includes(key)}));
+ const saved=()=>new Set([...features.keys()].filter(key=>!chosen(key)));
+ const raw=()=>items.size?new Set(Array.from(items).filter(([,n])=>!n.checked).map(([key])=>key)):saved();
+ const names=fs=>fs.map(f=>f.label).join(', ');
  function tick(text){
   const n=el('input');n.type='checkbox';
   const label=el('label','check');label.append(n,el('span','',text));return {n,label}
  }
  function build(){
   if(items.size)return;
-  for(const [key,{label,section}] of features){
+  for(const {key,label,section} of catalog()){
    if(!groups.has(section)){
     const group=el('div','wx-group-switch'),head=tick(section),children=[];
     head.n.onchange=()=>{for(const n of children)if(!n.parentElement.hidden&&!(head.n.checked&&optional.includes(n.dataset.feature)))n.checked=head.n.checked;update()};
     group.append(head.label);list.append(group);
     groups.set(section,{group,head:head.n,children})
    }
-   const {group,children}=groups.get(section),row=tick(label);
-   row.n.dataset.feature=key;row.n.onchange=update;
-   if(optional.includes(key))row.label.append(el('small','','éteint au départ'));
+   const {group,children}=groups.get(section),row=tick(label),note=el('small'),below=R.hides(catalog(),key);
+   row.n.dataset.feature=key;row.n.onchange=update;note.id='wxf-'+key.replace('.','-');
+   row.n.setAttribute('aria-describedby',note.id);row.label.querySelector('span').append(note);
+   // Trois noms suffisent dans la case. La liste entière s’écrit dès qu’on la décoche.
+   notes.set(key,{note,base:[optional.includes(key)&&'Éteint au départ.',below.length&&'Masque aussi : '+names(below.slice(0,3))+(below.length>3?' et '+(below.length-3)+' autres':'')+'.'].filter(Boolean).join(' ')});
    items.set(key,row.n);children.push(row.n);group.append(row.label)
   }
   restore()
  }
+ const several=(n,one,many)=>window.wxFormat.plural(n,one,many);
  function update(){
-  let off=0,dirty=false;
-  for(const [key,n] of items){if(!n.checked&&!optional.includes(key))off++;if(n.checked!==can(key))dirty=true}
+  const all=catalog(),before=saved(),after=raw(),dead=R.effective(all,after),change=R.preview(all,before,after),labels=new Map(all.map(f=>[f.key,f.label]));
+  const off=[...after].filter(k=>!optional.includes(k)).length,hidden=[...dead].filter(k=>!after.has(k)).length,dirty=[...items].some(([key,n])=>n.checked!==chosen(key));
+  for(const [key,{note,base}] of notes){
+   const by=after.has(key)?[]:(parents.get(key)||[]).filter(k=>dead.has(k));
+   note.textContent=by.length?'Masquée avec '+by.map(k=>'« '+labels.get(k)+' »').join(' et ')+'.':base;note.toggleAttribute('data-off',!!by.length)
+  }
   for(const {group,head,children} of groups.values()){
    const shown=children.filter(n=>!n.parentElement.hidden),usual=shown.filter(n=>!optional.includes(n.dataset.feature));
    group.hidden=!shown.length;head.checked=shown.length>0&&(usual.length?usual:shown).every(n=>n.checked);
    head.indeterminate=!head.checked&&shown.some(n=>n.checked)
   }
-  counts.textContent=(dirty?'En attente · ':'')+(off?off+' désactivée'+(off===1?'':'s'):'Tout activé');
-  save.disabled=cancel.disabled=!dirty;reset.disabled=!off
+  counts.textContent=(dirty?'En attente · ':'')+(off?several(off,'désactivée')+(hidden?' · '+several(hidden,'masquée')+' en plus':''):'Tout activé');
+  save.disabled=cancel.disabled=!dirty;waiting.hidden=!dirty;
+  if(!dirty)advice.textContent='';
+  waiting.replaceChildren(el('strong','','En attente. Rien ne change avant Appliquer.'),...change.map(g=>{
+   const words=[['off','désactivée'],['hidden','masquée avec elles','masquées avec elles'],['on','réactivée'],['shown','de nouveau visible','de nouveau visibles']].filter(([k])=>g[k].length);
+   const fold=el('details'),head=el('summary','',g.section+' · '+words.map(([k,one,many])=>several(g[k].length,one,many)).join(', '));
+   fold.dataset.section=g.section;fold.open=change.length===1;
+   fold.append(head,...words.map(([k,one,many])=>el('p','',(many||one+'s')[0].toUpperCase()+(many||one+'s').slice(1)+' : '+names(g[k])+'.')));return fold
+  }))
  }
  function restore(){
-  for(const [key,n] of items)n.checked=can(key);
+  for(const [key,n] of items)n.checked=chosen(key);
   update()
  }
+ // D’où viennent les cases affichées. Rust le sait, la page le répète.
+ const FROM={portable:'le fichier WAPTEXT-Master.json, à côté du programme. Toute personne qui ouvre ce dossier a les mêmes choix.',profile:'votre profil Windows sur ce PC.',
+  model:'le modèle fourni avec WAPTEXT. Appliquer un choix ici l’enregistre dans votre profil Windows.',refused:'les réglages d’origine : le fichier maître est refusé, aucun choix ne s’enregistre.',default:'les réglages d’origine. Rien n’a encore été changé.'};
+ const from=kind=>FROM[kind]?'Ces choix viennent de : '+FROM[kind]:'';
  panel.ontoggle=()=>{if(panel.open)build()};
  const fold=s=>s.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'');
  filter.oninput=()=>{
@@ -375,16 +497,12 @@
   if(!can('adSummary'))hide.push('#Annuaire [data-op^=deskScope]:not([data-op=deskScopeCensus])');
   if(!can('adIndex'))hide.push('#Annuaire [data-op^=deskScope]:not([data-op=deskScopeArchive])');
   if(!can('adCensus'))hide.push('#Annuaire [data-op=deskScopeCensus]');
-  if(!can('adLibrary'))hide.push(features.get('adShare').selectors);
   if(!can('adDesk'))hide.push('#Annuaire .ad-checkpoint');
   if(!can('adDesk')||!can('adIndex'))hide.push('#Annuaire .ad-timeline');
   if(!can('privileges'))hide.push(features.get('adDelegation').selectors);
   if(!can('privileges')||!can('adDelegation'))hide.push(features.get('adGroupUse').selectors);
   if(!can('adReport')||!can('adTicket')||!can('adProbes'))hide.push('#Annuaire .ad-selection-summary');
   if(!can('adMaintenance')||!can('adColumns'))hide.push('#Annuaire .ad-bundle,#Annuaire [data-op^=deskBundle]');
-  if(!can('ldapSearch'))hide.push(features.get('adLibrary').selectors,features.get('adSupervision').selectors);
-  if(!can('adIndex'))hide.push(features.get('adMigration').selectors,features.get('adCensus').selectors);
-  if(!can('Analyse'))hide.push('#machineBilans');
   if(!can('accountCreate'))hide.push('#Annuaire .ad-from-accountCreate');
   if(!can('groupAlign')||!can('nestedGroups'))hide.push('#Annuaire .ad-align,#Annuaire .ad-align-start,#Annuaire [data-op=alignPair],#Annuaire .ad-from-groupAlign');
   if(!can('adSelection'))hide.push('#Annuaire .ad-paste,#Annuaire .ad-listed');
@@ -413,15 +531,16 @@
   }
   window.dispatchEvent(new Event('wxFeaturesChanged'));
   if(items.size)restore();
-  else{
-   const count=Array.from(disabled).filter(k=>features.has(k)).length;
-   counts.textContent=count?count+' désactivée'+(count===1?'':'s'):'Tout activé'
-  }
+  else update()
  }
  function deny(){
   notice('Fonction désactivée dans Configuration → Réglages et transferts → Fonctionnalités.','warn');return false
  }
+ // Un geste qui en prépare un autre demande aussi la fonction de celui-ci.
+ const also={adTimeline:['adDesk','adIndex'],adRetireDisable:['accountDisable'],adRetireUndo:['ouDelete'],adPlanDisable:['accountDisable'],
+  adPlanExpiry:['accountExpiry'],adPlanForceChange:['accountForceChange'],adPlanEnable:['enableAccount'],adPlanUnlock:['unlockAccount']};
  function allow(action,params){
+  if(action==='Demonstration'&&['demonstration','Postes','Lots','Annuaire'].some(k=>!can(k)))return deny();
   if(action==='Studio'&&!can(params.module))return deny();
   const op=params.form?.op||params.op;
   if(action==='Studio'&&params.module==='Terrain'){
@@ -433,7 +552,6 @@
   if(action==='Studio'&&params.module==='Annuaire'){
    if(['adPlanEnable','adPlanUnlock','adPlanDisable','adPlanExpiry','adPlanForceChange','adResumeSeries','adReviewNext','adSkip','adSaveSeries'].includes(op)&&!can('adSelection')||['reviewRecord','undoRecord'].includes(op)&&!can('records'))return deny();
    if(op==='adAccountReview'&&!can('adHygiene'))return deny();
-   if(op==='adTimeline'&&(!can('adDesk')||!can('adIndex')))return deny();
    if(op==='adHealthLive'&&!can('adHealth')||op==='adGroupUse'&&(!can('adDelegation')||!can('privileges')))return deny();
    if(['leafDelete','adRetireLeaf'].includes(op)&&(!can('leafDelete')||!can('adRetire')))return deny();
    if(['prepareRecycleRestore','recycleRestore'].includes(op)&&(!can('adRecycle')||!can('recycleRestore')))return deny();
@@ -442,21 +560,13 @@
    if(op==='alignPrepare'&&(!can('adMembershipBatch')||Object.keys(params.form||{}).some(k=>k.startsWith('a')&&!can('groupAdd')||k.startsWith('r')&&!can('groupRemove'))))return deny();
    if(/^adList(?!Close)/.test(op)&&(!can('adSelection')||/Book|Save|Recall|Forget/.test(op)&&!can('adDesk')))return deny();
    if(/^departure(?!Close)/.test(op)&&(!can('nestedGroups')||!can('adTeam'))||op==='departureDisable'&&!can('accountDisable')||op==='departureGroups'&&(!can('groupRemove')||!can('adMembershipBatch')))return deny();
-   if(op==='adRetireDisable'&&!can('accountDisable')||op==='adRetireUndo'&&!can('ouDelete'))return deny();
-   if(op==='adPlanDisable'&&!can('accountDisable')||op==='adPlanExpiry'&&!can('accountExpiry')||op==='adPlanForceChange'&&!can('accountForceChange'))return deny();
-   if(op==='adPlanEnable'&&!can('enableAccount')||op==='adPlanUnlock'&&!can('unlockAccount'))return deny();
-   if(op?.startsWith('adCheckpoint')&&(!can('adSelection')||!can('adDesk')||!can('adSeries')))return deny();
+   if(also[op]?.some(id=>!can(id))||op?.startsWith('adCheckpoint')&&['adDesk','adSeries'].some(id=>!can(id)))return deny();
    if(op?.startsWith('desk')&&op!=='deskCancel'&&!can('adDesk'))return deny();
-   const feature=commands.get('Studio.'+op);
-   if(['adLibrary','adShare','adSupervision'].includes(feature)&&!can('ldapSearch'))return deny();
    if(op?.startsWith('deskScope')){
     if(op==='deskScopeCensus'?!can('adCensus'):!can('adSummary'))return deny();
     if(op!=='deskScopeArchive'&&!can('adIndex'))return deny();
    }
    if(op?.startsWith('deskBundle')&&(!can('adMaintenance')||!can('adColumns')))return deny();
-   if(feature==='adShare'&&!can('adLibrary'))return deny();
-   if(['adCensus','adMigration'].includes(feature)&&!can('adIndex'))return deny();
-   if(op==='adDelegation'&&!can('privileges'))return deny();
    // Le catalogue des champs techniques vient de la fiche rendue par Rust.
    if(!can('technicalEdit')){
     const names=[...document.querySelectorAll('#Annuaire option.ad-technical-edit')].map(o=>o.value);
@@ -470,7 +580,7 @@
     if([...marked].some(b=>b.dataset.op===op&&b.dataset.key===params.form?.key))return deny()
    }
   }
-  if(action==='DirectoryAccount'&&!(can('Annuaire')&&can('quickAccounts')))return deny();
+  if(action==='DirectoryAccount'&&!can('quickAccounts'))return deny();
   // Chronologie et plantages lisent les mêmes événements : l’une des deux suffit.
   if(action==='Crashes'&&!can('history')&&(!can('Toolbox')||!can('crashes')))return deny();
   // Le tableau entier et la présentation partagent leur export, chacun avec sa case.
@@ -479,8 +589,7 @@
   for(const [id,names] of Object.entries(nativePages))if(!can(id)&&names.split(' ').includes(action))return deny();
   if(action==='Admin'){
    if(op==='Deploy'&&!can('deploy.'+params.operation)||op==='CampaignPrepare'&&!can('deploy.install'))return deny();
-   if(!can('deploiement')&&/^(Deploy|Campaign)/.test(op)||!can('wads')&&/^(Wads|Imaging)/.test(op)||
-    !can('acl')&&/^Permissions/.test(op)||!can('campaign')&&/^Campaign/.test(op))return deny()
+   if(!can('wads')&&/^(Wads|Imaging)/.test(op)||!can('acl')&&/^Permissions/.test(op)||!can('campaign')&&/^Campaign/.test(op))return deny()
   }
   return true
  }
@@ -492,10 +601,11 @@
   // La page lit ses réglages en s’ouvrant : le curseur se pose quand elle répond de nouveau.
   const n=items.get(key),aim=()=>{if(page!=='Reglages')return;if(locked()||n.closest('[inert]'))setTimeout(aim,50);else{n.scrollIntoView({block:'center'});n.focus({preventScroll:true})}};queueMicrotask(aim)
  }
- const known=()=>Array.from(features,([key,f])=>({key,label:f.label,section:f.section}));
- window.wxFeatures={can,allow,deny,open,list:known,get size(){return features.size}};
+ const known=()=>Array.from(features,([key,f])=>({key,label:f.label,section:f.section,shipped:optional.includes(key),off:!chosen(key)}));
+ window.wxFeatures={can,allow,deny,open,from,list:known,catalog,get size(){return features.size}};
  window.addEventListener('wxPrefs',({detail})=>{
   const change=detail||{},has=key=>Object.hasOwn(change,key);
+  if(change.origin)origin.textContent=from(change.origin.disabled);
   if(has('disabled')||has('enabled'))apply(has('disabled')?change.disabled:[...disabled],has('enabled')?change.enabled:[...enabled])
  });
  // Avant les préférences de Rust, une fonction livrée éteinte n’apparaît pas.
@@ -515,7 +625,10 @@
  #wxFeatures label{display:flex;padding:5px 0;gap:9px;font-size:13px}
  #wxFeatures label:first-child{font-weight:680;color:var(--wx-accent);padding-block:10px;margin-bottom:3px;border-bottom:1px solid var(--line)}
  #wxFeatures label:hover{color:var(--wx-accent)}
- #wxFeatures label small{margin-left:auto;align-self:center;white-space:nowrap}
+ #wxFeatures label small{display:block;color:var(--secondary);font-size:12px;font-weight:400}#wxFeatures label small:empty{display:none}#wxFeatures label small[data-off]{color:var(--wx-warn)}
+ #wxFeatures [role=group]{flex-wrap:wrap;gap:7px;margin:10px 0}#wxFeatures>small:empty{display:none}
+ #wxFeatures .wx-pending{border:1px solid var(--wx-accent);border-radius:12px;padding:10px 13px;margin:0 0 12px;display:grid;gap:4px}#wxFeatures .wx-pending[hidden]{display:none}
+ #wxFeatures .wx-pending summary{font-size:13px;display:list-item}#wxFeatures .wx-pending summary:after{content:none}#wxFeatures .wx-pending p{margin:3px 0 6px 16px;font-size:12.5px;color:var(--secondary)}
  @media screen and (prefers-reduced-motion:no-preference){#wxFeatures[open] .wx-features{animation:wx-detail .18s var(--wx-ease)}}
  `))
 })();

@@ -80,7 +80,7 @@ impl Page {
                 m.patience = Duration::from_millis(300);
                 preparer(&mut m);
                 m.repere = m.console.session.repere();
-                m.tourner(&demandes);
+                let _ = m.tourner(&demandes);
             })
             .unwrap();
         Self { vers, recus, arrets, moteur: Some(moteur), lus: VecDeque::new(), lentes, points: 0 }
@@ -1426,4 +1426,40 @@ mod wapt {
         }
         println!("2 844 postes · du relevé prêt à la réponse complète {:?}", durees.iter().min());
     }
+}
+
+#[test]
+fn demonstration_attend_aussi_les_lectures_oubliees_et_les_enregistrements() {
+    let (vue, messages) = channel();
+    let mut c = Controller::new(Path::new("."), Launch::default());
+    c.started = true;
+    let (mut m, _fins) = Moteur::en_ligne(c, Arc::default(), vue);
+    let entrer = json!({"action":"Demonstration","approved":true,"rid":3}).to_string();
+    for cle in ["demonstration", "Postes", "Lots", "Annuaire"] {
+        m.console.disabled = json!([cle]);
+        assert!(m.recevoir(entrer.clone()));
+        let refus: Value = serde_json::from_str(&messages.try_recv().unwrap()).unwrap();
+        assert_eq!(refus["error"], OFF);
+        assert!(m.exercice.is_none());
+    }
+    m.console.disabled = json!([]);
+    assert!(m.recevoir(json!({"action":"Demonstration","approved":false}).to_string()));
+    m.gardes = 1;
+    assert!(m.recevoir(entrer.clone()));
+    m.gardes = 0;
+    m.console.pending = Some(Pending::new(&json!({"action":"Restart"})).unwrap());
+    assert!(m.recevoir(entrer.clone()));
+    m.console.pending = None;
+    m.cours.push(Cours {
+        rid: 4, action: "Api".into(), voie: Voie::Wapt,
+        drapeau: Arc::new(AtomicU8::new(2)), depuis: Instant::now(),
+        phase: String::new(), revision: 1, repondu: true,
+    });
+    assert!(m.recevoir(entrer.clone()));
+    m.oublier();
+    assert!(m.recevoir(entrer.clone()));
+    assert!(m.exercice.is_none());
+    m.finir(Fin { rid: 4, generation: 0, retour: Retour::Wapt(None) });
+    assert!(!m.recevoir(entrer));
+    assert!(m.exercice.is_some());
 }

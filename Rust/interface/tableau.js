@@ -565,7 +565,7 @@
   const clean=s=>s.replace(/[\t\r\n]+/g,' ').trim();
   const api={
    root,holder,table,
-   get view(){return view},get layout(){return structuredClone(layout)},get page(){return page},get pages(){return pages()},
+   get rows(){return data},get view(){return view},get layout(){return structuredClone(layout)},get page(){return page},get pages(){return pages()},
    get columns(){return visible().map(c=>({key:c.key,title:c.title}))},
    get sorted(){return sorted},
    get active(){const e=entries[active];return e&&!(e instanceof Group)?e:null},

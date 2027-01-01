@@ -30,7 +30,7 @@
  const number=(title,value,key=title)=>({key,title,value,text:r=>{const v=value(r);return typeof v==='number'?num(v):'–'}});
  const date=(key,title,value)=>({key,title,value,text:r=>{const v=value(r);return typeof v==='number'?F.date(v,{relative:false}):'–'}});
 
- let silence=30,uptime=30,cut='model';
+ let silence=window.wxSeuils.contact,uptime=30,cut='model';
  const levels={ended:'Dépassée',d30:'30 jours au plus',d90:'31 à 90 jours',d180:'91 à 180 jours',later:'Plus de 180 jours',unknown:'Inconnue'};
  const editions={pro:'Famille ou Pro',enterprise:'Entreprise ou Éducation',ltsc:'Longue durée',server:'Server'};
  const withSupport=rows=>rows.map(r=>{const w=screen().champs.measure(r);return {row:r,os:clean(w?.os)||r.os,osVersion:w?.osVersion,osRelease:w?.osRelease}});
@@ -135,7 +135,7 @@
     return {say:F.plural(n,'poste')+' sans contact depuis plus de '+silence+' jours, sur '+num(screen().rows().length)+'. '+(unknown?F.plural(unknown,'date')+' de contact inconnue'+(unknown>1?'s':'')+'.':'Toutes les dates de contact sont connues.'),source:dated(),
      lines:worst.map(g=>({label:g.site+' · effectif '+num(g.total)+(g.unknown?' · '+num(g.unknown)+' inconnu'+(g.unknown>1?'s':''):''),query:silentQuery(g.site),rows:g.rows,help:'Plus ancien contact : '+F.date(g.oldest,{relative:false})}))}
    },
-   choice:()=>select('Seuil sans contact',[7,15,30,60,90].map(d=>[d,'Plus de '+d+' jours']),silence,v=>{silence=Number(v);draw()}),
+   choice:()=>select('Seuil sans contact',[...new Set([7,15,30,60,90,window.wxSeuils.contact])].sort((a,b)=>a-b).map(d=>[d,'Plus de '+d+' jours']),silence,v=>{silence=Number(v);draw()}),
    detail:rows=>({note:'Un site se juge avec son effectif : 3 postes silencieux sur 4 et 3 sur 200 ne disent pas la même chose. '+dated(),sort:{key:'silent',order:-1},
     columns:[{key:'site',title:'Site',pinned:true,value:r=>r.site},number('Effectif',r=>r.total,'total'),number('Plus de '+silence+' jours',r=>r.rows.length,'silent'),number('Contact inconnu',r=>r.unknown,'unknown'),date('oldest','Plus ancien contact',r=>r.oldest)],
     data:A.silent(rows,silence).map(g=>({...g,query:silentQuery(g.site)})),name:r=>r.site})}
@@ -183,7 +183,8 @@
   table.root.querySelector('.tw-holder').scrollTop=top;if(held==='table')table.focus();else if(held)document.getElementById(held)?.focus({preventScroll:true})
  }
  function toggle(id){shown=shown===id?'':id;draw();if(shown){detail.scrollIntoView({block:'nearest'});table?.focus()}else grid.querySelector('[data-focus="'+id+'-detail"]')?.focus()}
- for(const event of ['wxData','wxExtended','wxReference','wxSitesChanged','wxFeaturesChanged'])window.addEventListener(event,()=>queueMicrotask(draw));
+ window.addEventListener('wxThresholds',({detail})=>{if(silence===detail.contact)silence=window.wxSeuils.contact});
+ for(const event of ['wxData','wxExtended','wxReference','wxThresholds','wxSitesChanged','wxFeaturesChanged'])window.addEventListener(event,()=>queueMicrotask(draw));
  window.addEventListener('wxExtended',keepErrors);
  window.addEventListener('wxClear',()=>{errors=errorsBefore=null;shown='';table=null;detail.replaceChildren();draw()});
  window.addEventListener('wxPage',e=>{if(e.detail==='Analyse'&&due)queueMicrotask(draw)});

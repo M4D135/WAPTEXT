@@ -16,8 +16,61 @@ function Test-WaptextPresent {
 if ((Test-WaptextPresent) -or (Get-Process -Name WAPTEXT -ErrorAction SilentlyContinue)) {
     throw 'Profil occupe. Installation de recette non lancee.'
 }
-$files=@(Get-ChildItem -LiteralPath $pack -File -Recurse -Force)
-if ($files.Count -ne 9) { throw 'Distribution inattendue.' }
+# Liste fermee, comparee a Rust/build.rs dans Rust/tests/payload.rs.
+$expected = @(
+    'Licences-Rust.txt',
+    'WAPTEXT-Gestion.exe',
+    'WAPTEXT.exe',
+    'Web/index.html',
+    'WebView2/LICENSE.txt',
+    'WebView2/NOTICE.txt',
+    'WebView2Loader.dll',
+    'waptext-cli.exe',
+    'wapt_tools.json',
+    'Aide/index.html',
+    'Aide/GUIDE.html',
+    'Aide/CONSOLE.html',
+    'Aide/RECHERCHE-ET-LIENS.html',
+    'Aide/TABLEAU-DE-BORD.html',
+    'Aide/SUPERVISION.html',
+    'Aide/SUIVRE-ET-PRESENTER.html',
+    'Aide/POSTES.html',
+    'Aide/FICHE-DU-POSTE.html',
+    'Aide/AGIR-SUR-LE-POSTE.html',
+    'Aide/CONNAITRE-LE-PARC.html',
+    'Aide/CARTE.html',
+    'Aide/CAMPAGNES.html',
+    'Aide/DEPLOYER.html',
+    'Aide/SUIVI-REQUETES.html',
+    'Aide/ANNUAIRE.html',
+    'Aide/ANNUAIRE-AU-QUOTIDIEN.html',
+    'Aide/COMPTES-AD.html',
+    'Aide/APPARTENANCES-AD.html',
+    'Aide/COPIES-AD.html',
+    'Aide/MIGRATION-HORS-LIGNE.html',
+    'Aide/CONFIGURATION.html',
+    'Aide/LIGNE-DE-COMMANDE.html'
+)
+$folders = @('Web', 'WebView2', 'Aide')
+if ((Get-Item -LiteralPath $pack -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+    throw 'Lien ou jonction dans la distribution.'
+}
+$files = @(foreach ($dir in (@('') + $folders)) {
+    $location = if ($dir) { Join-Path $pack $dir } else { $pack }
+    foreach ($item in (Get-ChildItem -LiteralPath $location -Force)) {
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            throw 'Lien ou jonction dans la distribution.'
+        }
+        if ($item.PSIsContainer) {
+            if ($dir -or $item.Name -cnotin $folders) { throw 'Dossier inattendu.' }
+            continue
+        }
+        $relative = if ($dir) { "$dir/$($item.Name)" } else { $item.Name }
+        if ($relative -cnotin $expected -or !$item.Length) { throw 'Fichier inattendu ou vide.' }
+        $item
+    }
+})
+if ($files.Count -ne $expected.Count) { throw 'Distribution incomplete.' }
 $setupHash=(Get-FileHash -LiteralPath $setupPath).Hash
 function Invoke-WaptextSetup([string[]]$Options, [int]$ExpectedCode=0) {
     $job=Start-Process -FilePath $setupPath -ArgumentList $Options -PassThru
@@ -41,7 +94,7 @@ function Remove-WaptextTestLink([string]$Path, [string]$Digest) {
 }
 function Test-WaptextOwned {
     return ((Test-Path -LiteralPath $marker) -and
-      ([IO.File]::ReadAllText($marker) -ceq "WAPTEXT/Windows/User/v1`n3.5-32") -and
+      ([IO.File]::ReadAllText($marker) -ceq "WAPTEXT/Windows/User/v1`n3.5-33") -and
       ((Get-FileHash -LiteralPath "$dest\Uninstall.exe").Hash -eq $setupHash))
 }
 try {
@@ -67,12 +120,12 @@ try {
         if (!(Test-Path -LiteralPath $shortcut)) { throw 'Raccourci absent.' }
         if ($pass -eq 2 -and (Get-FileHash -LiteralPath $shortcut).Hash -cne $original) { throw 'Migration non conforme a l octet pres.' }
         $entry=Get-ItemProperty -LiteralPath $reg
-        if ($entry.DisplayName -cne 'WAPTEXT' -or $entry.DisplayVersion -ne '3.5-32' -or $entry.InstallLocation -ne $dest) { throw 'Inscription incorrecte.' }
+        if ($entry.DisplayName -cne 'WAPTEXT' -or $entry.DisplayVersion -ne '3.5-33' -or $entry.InstallLocation -ne $dest) { throw 'Inscription incorrecte.' }
         foreach ($file in $files) {
             $to=Join-Path $dest $file.FullName.Substring($pack.Length+1)
             if ((Get-FileHash -LiteralPath $file.FullName).Hash -ne (Get-FileHash -LiteralPath $to).Hash) { throw 'Empreinte incorrecte.' }
         }
-        "Installation $pass OK - 9 fichiers, raccourci et inscription"
+        "Installation $pass OK - $($files.Count) fichiers, raccourci et inscription"
     }
     $custom=New-WaptextTestLink $oldShortcut
     try {

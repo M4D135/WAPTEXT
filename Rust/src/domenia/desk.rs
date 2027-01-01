@@ -276,11 +276,7 @@ pub(crate) fn saved_metrics(
     directory: &mut crate::directory::Directory,
     disabled: &Value,
 ) -> Option<Value> {
-    let off = |id: &str| {
-        disabled
-            .as_array()
-            .is_some_and(|ids| ids.iter().any(|k| k == id))
-    };
+    let off = |id: &str| crate::prefs::cut(disabled, id);
     let widgets = !blocked("deskSupervision", off);
     let probes = !blocked("deskProbes", off);
     if off("Annuaire") || off("Supervision") || (!widgets && !probes) {

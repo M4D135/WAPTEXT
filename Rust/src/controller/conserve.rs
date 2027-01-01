@@ -637,3 +637,27 @@ fn un_releve_illisible_se_dit_a_la_connexion_et_s_efface() {
     assert_eq!(f.local("LocalErase")["data"]["erased"], 1);
     serveur.requests();
 }
+
+#[test]
+fn effacer_les_commandes_ne_les_laisse_pas_revenir() {
+    if isole("effacer_les_commandes_ne_les_laisse_pas_revenir").is_none() {
+        return;
+    }
+    let mut f = Fenetre::ouvrir(json!([]));
+    let session = json!({"server":"","user":""});
+    f.moteur.console().console.run("on", &session).unwrap();
+    f.moteur.console().console.add("help", &session).unwrap();
+    let vu = f.dire(json!({"action":"Admin","op":"LocalPreview","part":"console"}));
+    assert_eq!(vu["ok"], true, "{vu}");
+    let seal = vu["data"]["seal"].clone();
+    let r = f.dire(json!({"action":"Admin","op":"LocalClear","part":"console","seal":seal}));
+    assert_eq!(r["ok"], true, "{r}");
+    // La séance en cours ne réécrit pas les lignes effacées.
+    f.moteur.console().console.add("hosts.count", &session).unwrap();
+    assert_eq!(f.local("LocalState")["data"]["entries"], json!([]));
+    // Coupée dans les réglages, l’opération est refusée par Rust aussi.
+    let mut f = Fenetre::ouvrir(json!(["localData"]));
+    for op in ["LocalPreview", "LocalClear"] {
+        assert_eq!(f.dire(json!({"action":"Admin","op":op,"part":"generateur"}))["ok"], false);
+    }
+}

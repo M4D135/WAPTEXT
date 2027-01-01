@@ -3,7 +3,7 @@ process.env.TZ='Europe/Paris';
 // Node seul : motifs, nettoyage, pilote, contrôles réunis et découpage identique à celui du cœur natif.
 const path=require('node:path'),assert=require('node:assert/strict');
 global.window={};
-for(const m of ['analyses','eligibilite'])require(path.resolve(__dirname,'../Rust/interface/'+m+'.js'));
+for(const m of ['seuils','analyses','eligibilite'])require(path.resolve(__dirname,'../Rust/interface/'+m+'.js'));
 const {reasons,summary,without,pilot,bySite,checks,verdict,waves}=window.wxEligibilite;
 const NOW=new Date(2026,11,30,18,24).getTime(),MIN=60000,DAY=86400000,GIB=1024**3;
 const row=(i,over={})=>Object.freeze({name:'PC-'+i,uuid:'U-'+i,site:'LYON',siteName:'Lyon',status:'OK',audit:'OK',reachable:'Joignable',contact:NOW-i*MIN,inventory:NOW-DAY,version:'2.6.1.17765',...over});

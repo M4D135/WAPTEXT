@@ -99,7 +99,7 @@ Dans **Relevés et interventions**, un reçu vérifié porte **Préparer l’act
 | Changement de nom d’un poste | L’ancien nom, dans l’écran Renommage |
 | Option de sécurité, déverrouillage, mot de passe, création, suppression | Aucune. Le reçu donne la raison |
 
-Si la valeur a encore changé depuis, l’inverse est refusée. Les valeurs d’avant sont chiffrées dans votre profil Windows, trente jours et deux cents au plus. **Données gardées sur ce PC** les efface.
+Si la valeur a encore changé depuis, l’inverse est refusée. Les valeurs d’avant sont chiffrées dans votre profil Windows, trente jours et deux cents au plus. Pour les effacer, ouvrez **Données locales de ce profil → Reçus des modifications d’annuaire** et vérifiez l’aperçu.
 
 ## Qui a modifié ce compte
 

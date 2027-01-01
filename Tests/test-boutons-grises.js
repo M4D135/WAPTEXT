@@ -215,7 +215,7 @@ function bridge(){
   await page.click('#machineColumnValues');assert.equal((await mute('valeurs de colonne')).machineColumnApply,'Cochez une valeur.');
   await page.click('#machineColumnCancel');
   await page.evaluate(()=>{show('Reglages');document.querySelector('#wxFeatures').open=true});await ready();
-  assert.deepEqual(Object.values(await mute('fonctionnalités')),['Toutes les fonctions sont déjà actives.','Aucune modification à annuler.','Aucun changement à appliquer.']);
+  assert.deepEqual(Object.values(await mute('fonctionnalités')),['Aucune modification à annuler.','Aucun changement à appliquer.','Les valeurs d’origine sont déjà là.','Aucun seuil changé.','Aucun seuil changé.']);
   await page.evaluate(()=>show('Supervision'));await page.click('#sv-edit');
   const board=await mute('tableau de supervision');
   assert.equal(board['Supervision Supprimer'],'Gardez au moins un tableau.');assert.equal(board['Supervision Annuler'],'Aucune modification à annuler.');

@@ -7,8 +7,8 @@
  const {champs,filters,grid,starred,identity}=screen,{engine}=champs,{node,box,identified,action,input,compare,num}=window.wxFiltres.ui;
  const format=window.wxFormat,clean=v=>String(v??'').trim();
  const can=key=>window.wxFeatures?.can(key)!==false,hosts=n=>format.plural(n,'poste');
- const LIMIT=20,LONGEST=1000,DAYS=window.wxChamps.followDays;
- const READY=window.wxParc.lists;
+ const LIMIT=20,LONGEST=1000,S=window.wxSeuils;
+ const listed=()=>window.wxParc.lists;
  document.head.append(node('style','',[
   '#machineViews{flex-wrap:nowrap;align-items:flex-start;gap:7px}#machineChips{display:flex;flex-wrap:wrap;gap:6px;flex:1;min-width:0}#machineViews>button{flex:none}',
   '#machines .pc-chip{display:inline-flex;align-items:stretch;border:1px solid var(--line);border-radius:8px;background:var(--surface);min-width:0;max-width:100%}#machines .pc-chip[hidden]{display:none}',
@@ -22,17 +22,17 @@
  ].join('\n')));
 
  // last : repère gardé de la dernière vue employée. current : la vue en place, colonnes comprises.
- let mine=[],taken=[],last='',unreadable=false,current=null,offered=false,days=30,every=false,ticket=0;
+ let mine=[],taken=[],last='',unreadable=false,current=null,offered=false,days=S.contact,every=false,ticket=0;
  const counts=new Map();
  // Une liste à plusieurs seuils n’occupe qu’une pastille : le seuil choisi, ou celui de la vue en place.
- const picked=new Map(),ready=()=>READY.filter(v=>!v.pick||v.id===(current?.pick===v.pick?current.id:picked.get(v.pick)||READY.find(x=>x.pick===v.pick&&x.first).id));
+ const picked=new Map(),ready=()=>listed().filter(v=>!v.pick||v.id===(current?.pick===v.pick?current.id:picked.get(v.pick)||listed().find(x=>x.pick===v.pick&&x.first).id));
  function variant(v){
   const choice=identified(node('select'),'','Seuil de « '+v.group+' »');
-  for(const x of READY)if(x.pick===v.pick)choice.add(new Option(x.choice,x.id));choice.value=v.id;
-  choice.onchange=()=>{const next=READY.find(x=>x.id===choice.value),on=active(v);picked.set(v.pick,next.id);if(on)apply(next);else draw()};
+  for(const x of listed())if(x.pick===v.pick)choice.add(new Option(x.choice,x.id));choice.value=v.id;
+  choice.onchange=()=>{const next=listed().find(x=>x.id===choice.value),on=active(v);picked.set(v.pick,next.id);if(on)apply(next);else draw()};
   return choice
  }
- const all=()=>[...mine,...READY],stored=()=>screen.snapshot()!==null;
+ const all=()=>[...mine,...listed()],stored=()=>screen.snapshot()!==null;
  const wide=()=>window.wxEtendu?.at||null;
 
  // --- Nombres. Un relevé de dix mille postes ne doit pas attendre : ils se comptent dans les temps morts.
@@ -118,7 +118,7 @@
  const follow=()=>({key:'recontacter',name:'À recontacter',query:window.wxChamps.followQuery(days),help:'Hors ligne, sans contact depuis plus de '+days+' jours, inventaire absent ou aussi ancien.'});
  function followChip(){
   const view=follow(),choice=identified(node('select'),'FollowDays','Seuil des postes à recontacter');
-  for(const d of DAYS)choice.add(new Option(d+' jours',String(d)));choice.value=String(days);
+  for(const d of window.wxChamps.followDays)choice.add(new Option(d+' jours',String(d)));choice.value=String(days);
   choice.onchange=()=>{const on=active(view);days=Number(choice.value);counts.set('recontacter',count(follow()));if(on){current=follow();filters.set(current.query)}draw()};
   return chip(view,{extra:[choice]})
  }
@@ -234,6 +234,8 @@
   if(what.load||what.filter)draw()
  });
  row.hidden=true;
+ // Une vue ouverte garde sa recherche écrite. Les raccourcis, eux, prennent le nouveau seuil.
+ window.addEventListener('wxThresholds',({detail})=>{if(days===detail.contact)days=S.contact;recount();draw()});
  window.addEventListener('wxFeaturesChanged',()=>{
   if(!can('hostViews')){closeForm();offer.hidden=true;if(current){current=null;grid.lend(null)}}
   if(!can('hostFavorites')&&starred.size){starred.clear();kept.clear();screen.again()}

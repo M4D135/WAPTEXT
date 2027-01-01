@@ -3,6 +3,7 @@
 //! Une préférence de graphique n’embarque jamais de résultats de rapport.
 mod logiciels;
 mod modeles;
+mod seuils;
 mod supervision;
 mod tables;
 mod vues;
@@ -37,6 +38,7 @@ enum Entry {
     Supervision,
     Sends,
     Interventions,
+    News,
 }
 
 // Le profil du générateur reste local. L’API ne reçoit que deux réglages
@@ -61,6 +63,8 @@ pub(crate) fn generator_profile(update: Option<(usize, bool)>) -> Result<(usize,
     }
     let rules = storage::read(entry)?
         .as_deref()
+        // Effacé dans les données locales : les règles de départ reviennent.
+        .filter(|text| !text.is_empty())
         .map(generation_rules)
         .transpose()?;
     if update.is_some() && update != rules {
@@ -121,65 +125,67 @@ fn kept_choice<T: std::str::FromStr + ToString + PartialEq>(
     Ok(days)
 }
 
-// Le journal n'est pas une préférence portable. Le verrou couvre la lecture,
-// le contrôle des réservations concurrentes et l'écriture d'une seule valeur.
-#[cfg(all(windows, not(test)))]
+/// Version dont les nouveautés ont été fermées dans ce profil Windows. Ce repère ne part ni dans
+/// le fichier maître ni dans un export : un collègue doit voir la carte à son tour.
+pub(crate) fn news_seen(update: Option<&str>) -> Result<Option<String>, String> {
+    if let Some(version) = update {
+        let _guard = storage::lock(Entry::News)?;
+        storage::write(Entry::News, version)?;
+    }
+    let seen = storage::read(Entry::News)?;
+    if update.is_some() && update != seen.as_deref() {
+        return Err(REG_ERROR.into());
+    }
+    Ok(seen)
+}
+
+/// Un registre local lu, modifié puis relu sous son verrou. Rien ne s’écrit si rien ne change.
+fn book<B: Default + serde::Serialize + serde::de::DeserializeOwned, T>(
+    which: Sealed,
+    apply: impl FnOnce(&mut B) -> Result<T, String>,
+) -> Result<T, String> {
+    let write = |b: &B| serde_json::to_string(b).map_err(|_| REG_ERROR.to_owned());
+    sealed(which, |stored| {
+        let plain = match stored {
+            Stored::Empty => write(&B::default())?,
+            Stored::Text(text) => text,
+            Stored::Unreadable => return Err(REG_ERROR.into()),
+        };
+        let mut records = serde_json::from_str(&plain).map_err(|_| REG_ERROR)?;
+        let result = apply(&mut records)?;
+        let next = write(&records)?;
+        Ok((if next == plain { Change::Keep } else { Change::Write(next) }, result))
+    })
+}
+#[cfg(any(windows, test))]
 pub(crate) fn update_receipts<T>(
     apply: impl FnOnce(&mut std::collections::BTreeMap<String, u64>) -> Result<T, String>,
 ) -> Result<T, String> {
-    let _guard = storage::lock(Entry::Campaign)?;
-    let raw = storage::read(Entry::Campaign)?;
-    let plain = raw
-        .as_deref()
-        .map(crate::native::unseal_receipts)
-        .transpose()?
-        .unwrap_or_else(|| "{}".into());
-    let mut records = serde_json::from_str(&plain).map_err(|_| REG_ERROR)?;
-    let result = apply(&mut records)?;
-    let next = serde_json::to_string(&records).map_err(|_| REG_ERROR)?;
-    if next != plain {
-        let sealed = crate::native::seal_receipts(&next)?;
-        storage::write(Entry::Campaign, &sealed)?;
-        if storage::read(Entry::Campaign)?.as_ref() != Some(&sealed) {
-            return Err(REG_ERROR.into());
-        }
-    }
-    Ok(result)
+    book(Sealed::Campaign, apply)
 }
-
 // Les relevés d’annuaire ne font partie d’aucun export portable.
-#[cfg(all(windows, not(test)))]
 pub(crate) fn update_directory<T>(
     apply: impl FnOnce(&mut Vec<Value>) -> Result<T, String>,
 ) -> Result<T, String> {
-    let entry = Entry::Directory;
-    let _guard = storage::lock(entry)?;
-    let raw = storage::read(entry)?;
-    let plain = raw
-        .as_deref()
-        .map(crate::native::unseal_directory)
-        .transpose()?
-        .unwrap_or_else(|| "[]".into());
-    let mut records: Vec<Value> = serde_json::from_str(&plain).map_err(|_| REG_ERROR)?;
-    let result = apply(&mut records)?;
-    let next = serde_json::to_string(&records).map_err(|_| REG_ERROR)?;
-    if next != plain {
-        let sealed = crate::native::seal_directory(&next)?;
-        storage::write(entry, &sealed)?;
-        if storage::read(entry)?.as_ref() != Some(&sealed) {
-            return Err(REG_ERROR.into());
-        }
-    }
-    Ok(result)
+    book(Sealed::Directory, apply)
 }
 
-/// Reçus des envois directs et journal des interventions. Textes chiffrés par
+/// Reçus, journal des interventions et relevés d’annuaire. Textes chiffrés par
 /// Windows pour le seul compte courant, absents des préférences, des exports
 /// et du fichier maître.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Sealed {
     Sends,
     Interventions,
+    Campaign,
+    Directory,
+    /// Longueur et symboles du générateur. Aucun secret : ce texte n’est pas chiffré.
+    Generator,
+}
+#[cfg(any(windows, test))]
+impl Sealed {
+    pub(crate) const ALL: [Self; 5] =
+        [Self::Sends, Self::Interventions, Self::Campaign, Self::Directory, Self::Generator];
 }
 /// Contenu relu sous le verrou. Un texte illisible n’est jamais pris pour un
 /// contenu vide : l’appelant décide, et rien n’est écrasé sans demande.
@@ -206,9 +212,14 @@ pub(crate) fn sealed<T>(
     let (entry, label) = match which {
         Sealed::Sends => (Entry::Sends, "Sends"),
         Sealed::Interventions => (Entry::Interventions, "Interventions"),
+        Sealed::Campaign => (Entry::Campaign, "Campaign"),
+        Sealed::Directory => (Entry::Directory, "Directory"),
+        Sealed::Generator => (Entry::Generator, ""),
     };
+    let plain = which == Sealed::Generator;
     let _guard = storage::lock(entry)?;
     let before = match storage::read(entry)? {
+        Some(raw) if plain && !raw.is_empty() => Stored::Text(raw),
         Some(raw) if !raw.is_empty() => {
             crate::native::unseal_text(label, &raw).map_or(Stored::Unreadable, Stored::Text)
         }
@@ -217,6 +228,7 @@ pub(crate) fn sealed<T>(
     let (change, result) = apply(before)?;
     let next = match change {
         Change::Keep => return Ok(result),
+        Change::Write(text) if plain => text,
         Change::Write(text) => crate::native::seal_text(label, &text)?,
         Change::Erase => String::new(),
     };
@@ -266,7 +278,7 @@ pub(crate) fn sealed<T>(
 }
 #[cfg(any(test, not(windows)))]
 pub(crate) mod memory {
-    //! Registre simulé des deux textes chiffrés.
+    //! Registre simulé de ces textes.
     use super::Sealed;
     #[derive(Clone, Copy, PartialEq, Eq, Default)]
     pub(crate) enum Refusal {
@@ -281,10 +293,9 @@ pub(crate) mod memory {
         pub(super) refused: Refusal,
     }
     thread_local! {
-        pub(super) static SEALED: std::cell::RefCell<[Slot; 2]> =
+        pub(super) static SEALED: std::cell::RefCell<[Slot; 5]> =
             const { std::cell::RefCell::new([
-                Slot { text: None, refused: Refusal::None },
-                Slot { text: None, refused: Refusal::None },
+                const { Slot { text: None, refused: Refusal::None } }; 5
             ]) };
     }
     /// Texte présent dans le registre simulé. `None` : rien. `Some(None)` : illisible.
@@ -600,6 +611,7 @@ fn decode(entry: Entry, text: Option<String>) -> Result<Vec<Value>, String> {
         | Entry::Directory
         | Entry::Sends
         | Entry::Interventions
+        | Entry::News
         | Entry::Supervision => Err(CORRUPT.into()),
     }
 }
@@ -624,6 +636,71 @@ pub(crate) fn switched_off(style: &Value) -> Value {
     off.extend(OPTIONAL.iter().filter(|id| !on(id)).map(|id| json!(id)));
     json!(off)
 }
+/// Ce qu’une fonction coupée emporte avec elle. `features.js` porte la même table, un essai les compare.
+#[rustfmt::skip]
+pub(crate) const PARENTS: &[(&str, &[&str])] = &[
+    ("quick", &["quickAccounts", "quickVerbs", "quickRecent"]),
+    ("Parc", &["steps", "moves", "chartCheck", "chartPicks", "chartCopy"]),
+    ("Supervision", &["editBoard", "inspect", "slides", "taskThresholds", "summaries", "boardFiles", "boardVersions", "slideAnon", "sinceYesterday"]),
+    ("Postes", &["tableLayout", "tableCopy", "hostViews", "hostFollow", "hostFavorites", "hostPreview", "hostPrivacy", "recheck"]),
+    ("Terrain", &["map", "siteCauses", "siteTouches"]),
+    ("map", &["mapOnline"]),
+    ("Ping", &["pingBatch"]),
+    ("Lots", &["waves", "signalLot"]),
+    ("deploiement", &["send", "campaign"]),
+    ("send", &["deploy.install", "deploy.remove", "deploy.auditPackage", "deploy.audit", "deploy.update", "deploy.upgrade"]),
+    ("Operations", &["operationJournal"]),
+    ("wads", &["imageWrite"]),
+    ("Analyse", &["analyses"]),
+    ("Applications", &["fleetSoftware", "softwareRules", "fleetUpdate", "fleetAudit"]),
+    ("Requetes", &["charts"]),
+    ("Console", &["consoleHistory"]),
+    ("Accueil", &["relations", "agentUsers"]),
+    ("updates", &["wuaScan"]),
+    ("wakeInfo", &["wake"]),
+    ("Reboot", &["restart", "planRestart"]),
+    ("Service", &["startService", "restartService", "queueCheck", "schedule"]),
+    ("Cache", &["openCache", "cachePurge"]),
+    ("Journaux", &["openLogs"]),
+    ("Laps", &["copyLaps"]),
+    ("Ou", &["move"]),
+    ("Renommer", &["rename"]),
+    ("Toolbox", &["services", "sessionActions", "series", "trust", "localAdmins", "appliedPolicies", "quickCheck", "protection", "oldProfiles", "bitlocker", "crashes", "remoteDesktop", "wake", "wuaScan", "removeHost"]),
+    ("services", &["serviceChange"]),
+    ("sessions", &["sessionActions"]),
+    ("appliedPolicies", &["policyRefresh"]),
+    ("Annuaire", &["quickAccounts", "ldapSearch", "adSelection", "adRetire", "adMembershipBatch", "adSelectionSummary", "adSeries", "adColumns", "adSummary", "lastLogons", "adDesk", "adBuilder", "adRights", "directoryEdit", "adFieldRead", "adGestures", "accountDisable", "accountExpiry", "accountForceChange", "ouCreate", "ouDelete", "adDelegation", "adHealth", "adAttributes", "adGaps", "adReport", "groupMove", "accountHarden", "accountEnforceExpiry", "userMove", "adPolicy", "groupCreate", "groupDelete", "groupAdd", "groupRemove", "passwordChange", "passwordReset", "nestedGroups", "lockouts", "objectHistory", "adPerformance", "records", "enableAccount", "unlockAccount", "adRecycle", "adUnitPolicy", "adTeam", "adChanges", "adHygiene", "accountCreate"]),
+    ("adRecycle", &["recycleRestore"]),
+    ("adDelegation", &["adGroupUse"]),
+    ("adHygiene", &["adAccountReview"]),
+    ("slides", &["slidePages"]),
+    ("adSelection", &["adSeries", "adPaste"]),
+    ("nestedGroups", &["groupAlign", "accountDeparture"]),
+    ("adTeam", &["accountDeparture"]),
+    ("adRetire", &["leafDelete"]),
+    ("adHealth", &["adHealthLive"]),
+    ("records", &["adReview", "adUndo"]),
+    ("directoryEdit", &["technicalEdit"]),
+    ("adReport", &["adSelectionSummary"]),
+    ("privileges", &["adDelegation"]),
+    ("adDesk", &["adIndex", "adCensus", "adMigration", "adShare", "adCollect", "adAssignments", "adTicket", "adProcedures", "adLibrary", "adSupervision", "adProbes", "adMaintenance", "adDefault"]),
+    ("adTicket", &["adSelectionSummary"]),
+    ("adProbes", &["adSelectionSummary"]),
+    ("adIndex", &["adCensus", "adMigration"]),
+    ("adLibrary", &["adShare"]),
+    ("ldapSearch", &["adLibrary", "adSupervision"]),
+    ("acl", &["aclWrite"]),
+    ("Depot", &["build", "upload"]),
+    ("Compte", &["profiles"]),
+    ("Pack", &["masterCompare", "masterCopies"]),
+    ("Lieux", &["siteImport", "placeFilters", "placeChecks", "siteExport", "removeSite", "geo"]),
+    ("Menu", &["menuWrite", "menuRestore"]),
+];
+/// Une fonction est coupée par sa propre case ou par une fonction dont elle dépend.
+pub(crate) fn cut(off: &Value, id: &str) -> bool {
+    off.as_array().is_some_and(|ids| ids.iter().any(|k| k == id))
+        || PARENTS.iter().any(|(parent, list)| list.contains(&id) && cut(off, parent))
+}
 fn check_switches(value: &Value) -> Result<(), String> {
     const BAD: &str = "Liste des fonctionnalités désactivées invalide.";
     let ids = value.as_array().filter(|v| v.len() <= 512).ok_or(BAD)?;
@@ -644,9 +721,9 @@ fn check_switches(value: &Value) -> Result<(), String> {
 
 // Préférences visuelles uniquement. Aucune valeur d'inventaire dans le registre.
 /// Options d’affichage de cette version. Une option absente d’ici est toujours refusée par `style`.
-const OPTIONS: [&str; 16] = [
+const OPTIONS: [&str; 17] = [
     "theme", "pane", "charts", "disabled", "readOnly", "mask", "tables", "density", "text", "contrast",
-    "palette", "enabled", "cacheLimit", "software",
+    "palette", "enabled", "cacheLimit", "software", "thresholds",
     "campaignModels", "packageProfiles",
 ];
 /// Options qu’une version plus récente a laissées dans le fichier maître. Il les garde, cette version
@@ -709,6 +786,7 @@ fn style(current: &Value, patch: &Value) -> Data {
             "software" => logiciels::check(value)?,
             // Ils préremplissent un écran. Rien ne part de leur enregistrement.
             "campaignModels" | "packageProfiles" => modeles::check(key, value)?,
+            "thresholds" => seuils::check(value)?,
             key if tables::comfort(key, value) => {}
             _ => return Err("Options d’affichage invalides.".into()),
         }
@@ -733,6 +811,21 @@ pub(crate) fn appearance() -> Value {
         .and_then(|v| style(&default, &v).ok())
         .unwrap_or(default)
 }
+/// D’où viennent les cases et les seuils affichés, pour le dire dans Réglages.
+pub(crate) fn origin(key: &str) -> &'static str {
+    let stored = || storage::read(Entry::Style).ok().flatten().and_then(|s| serde_json::from_str::<Value>(&s).ok());
+    if crate::master::refused() {
+        "refused"
+    } else if crate::master::writable() {
+        "portable"
+    } else if stored().is_some_and(|v| v.get(key).is_some()) {
+        "profile"
+    } else if crate::master::appearance().get(key).is_some() {
+        "model"
+    } else {
+        "default"
+    }
+}
 /// La 3.5-24 refuse toute option inconnue. Au repos, la lecture seule, le masquage, la palette, le confort
 /// de lecture et les options des outils ne s’écrivent donc pas, sauf pour contredire le modèle.
 pub(crate) fn settle(model: &Value, style: &mut Value) {
@@ -751,6 +844,7 @@ pub(crate) fn settle(model: &Value, style: &mut Value) {
         ("software", json!([])),
         ("campaignModels", json!([])),
         ("packageProfiles", json!([])),
+        ("thresholds", json!({})),
     ] {
         if map.get(key) == Some(&rest) && model.get(key).is_none_or(|v| *v == rest) {
             map.remove(key);
@@ -772,7 +866,12 @@ fn store_style(patch: &Value) -> Data {
     if crate::master::portable_for_save()? {
         let value = style(&model, patch)?;
         crate::master::save(&[("style", &value)])?;
-        return Ok(json!({"style":value}));
+        let mut out = json!({"style":value});
+        // Une copie manquée n’arrête pas l’enregistrement. Elle se dit à côté.
+        if let Some(note) = crate::master::copy_warning() {
+            out["message"] = json!(note);
+        }
+        return Ok(out);
     }
     let _guard = storage::lock(Entry::Style)?;
     let value = style(&appearance(), patch)?;
@@ -1247,6 +1346,7 @@ mod storage {
             Entry::Supervision => w!("Supervision"),
             Entry::Sends => w!("DirectSends"),
             Entry::Interventions => w!("OperationJournal"),
+            Entry::News => w!("NewsSeen"),
         }
     }
     struct Key(HKEY);
@@ -1282,6 +1382,7 @@ mod storage {
             Entry::Supervision => w!("Local\\DEMO00-WAPTEXT-Supervision"),
             Entry::Sends => w!("Global\\DEMO00-WAPTEXT-DirectSends"),
             Entry::Interventions => w!("Global\\DEMO00-WAPTEXT-OperationJournal"),
+            Entry::News => w!("Local\\DEMO00-WAPTEXT-News"),
         };
         unsafe {
             let handle = CreateMutexW(None, false, id).map_err(|_| REG_ERROR)?;
@@ -1391,10 +1492,12 @@ mod storage {
             const { std::cell::RefCell::new(None) };
         pub(super) static SUMMARIES: std::cell::RefCell<Option<String>> =
             const { std::cell::RefCell::new(None) };
+        /// Version dont les nouveautés ont été vues.
+        static NEWS: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
     }
     #[cfg(test)]
     fn memory(e: &Entry) -> bool {
-        matches!(e, Entry::Keep | Entry::Summaries) || matches!(e, Entry::Sites) && SITES.with_borrow(Option::is_some)
+        matches!(e, Entry::Keep | Entry::Summaries | Entry::News) || matches!(e, Entry::Sites) && SITES.with_borrow(Option::is_some)
     }
     pub(super) fn read(_e: Entry) -> Result<Option<String>, String> {
         #[cfg(test)]
@@ -1404,6 +1507,10 @@ mod storage {
         #[cfg(test)]
         if matches!(_e, Entry::Summaries) {
             return Ok(SUMMARIES.with_borrow(Clone::clone));
+        }
+        #[cfg(test)]
+        if matches!(_e, Entry::News) {
+            return Ok(NEWS.with_borrow(Clone::clone));
         }
         #[cfg(test)]
         if memory(&_e) {
@@ -1427,6 +1534,11 @@ mod storage {
         #[cfg(test)]
         if matches!(_e, Entry::Summaries) {
             SUMMARIES.set(Some(_data.to_owned()));
+            return Ok(());
+        }
+        #[cfg(test)]
+        if matches!(_e, Entry::News) {
+            NEWS.set(Some(_data.to_owned()));
             return Ok(());
         }
         #[cfg(test)]

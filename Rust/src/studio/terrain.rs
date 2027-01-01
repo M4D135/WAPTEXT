@@ -19,6 +19,10 @@ mod raster;
 #[cfg(test)]
 mod tests;
 
+/// Point d’un lieu sur le fond local, avant de confirmer ses coordonnées.
+pub(super) fn mini(h: &mut String, at: Point, old: Option<Point>) {
+    map::mini(h, at, old);
+}
 type Places = BTreeMap<String, Place>;
 type Sites = BTreeMap<String, Site>;
 type Point = (f64, f64);

@@ -92,7 +92,7 @@ window.addEventListener('load',async()=>{
   tag('account');await waitFor(()=>get('[data-op=accountUnlock]'));expect(get('[data-op=accountUnlock]')&&!get('[data-op=accountEnable]'));
   tag('attributes');
   const panel=get('#Annuaire .ad-attributes'),form=panel.closest('form');
-  const harden=get('#Annuaire details.ad-accountHarden'),opts=harden.querySelectorAll('input[type=checkbox]');
+  const harden=get('#Annuaire .ad-accountHarden'),opts=harden.querySelectorAll('input[type=checkbox]');
   expect(harden.querySelectorAll('dt').length===9 && opts.length===1 && opts[0].name==='sensitive' && !opts[0].checked);
   opts[0].click();
   const data=Object.fromEntries(new FormData(harden.querySelector('form')));
@@ -161,7 +161,7 @@ window.addEventListener('load',async()=>{
   // Un bouton par page principale. Les onglets n'ajoutent pas de destination.
   const destinations=()=>Array.from(document.querySelectorAll('#nav [data-go]:not([hidden])'),n=>n.dataset.go);
   const initial=destinations();
-  expect(initial.length===28&&new Set(initial).size===28&&initial.includes('Lots')&&initial.includes('Reglages'));
+  expect(initial.length===26&&new Set(initial).size===26&&initial.includes('Lots')&&initial.includes('Reglages'));
   const all=()=>document.querySelectorAll('#wxFeatures .wx-group-switch>label:first-child input').forEach(n=>n.click());
   all();await click('#wxFeatures .actions .gradient');
   tag('disabled');expect(sent.at(-1).action==='SaveStyle'&&!wxFeatures.can('deploy.install'));

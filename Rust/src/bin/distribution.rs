@@ -1,4 +1,7 @@
 //! Maintenance du manifeste de distribution. N’exécute aucun fichier du paquet.
+//! Fabrique aussi le dossier Aide, à partir des guides du dépôt.
+#[path = "distribution/guides.rs"]
+mod guides;
 use ring::digest::{digest, SHA256};
 use std::{collections::BTreeMap, env, fs, path::Path};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -42,16 +45,45 @@ fn field(path: &Path, key: &str, value: &str, write: bool) -> Result<()> {
     }
     Ok(())
 }
+/// Le dossier Aide se refait en entier. Une page retirée de la liste n’y reste pas.
+fn help(root: &Path, base: &Path, write: bool) -> Result<()> {
+    let pages = guides::build(root)?;
+    let folder = base.join(waptext::aide::FOLDER);
+    if write {
+        if folder.exists() {
+            fs::remove_dir_all(&folder)?;
+        }
+        fs::create_dir_all(&folder)?;
+        for (name, html) in &pages {
+            fs::write(base.join(name), html)?;
+        }
+    }
+    for (name, html) in &pages {
+        if fs::read_to_string(base.join(name)).ok().as_ref() != Some(html) {
+            return Err(format!("Guide à refaire avec --aide · {name}").into());
+        }
+    }
+    if fs::read_dir(&folder)?.count() != pages.len() {
+        return Err("Fichier inattendu dans le dossier Aide.".into());
+    }
+    Ok(())
+}
 fn check(mode: &str) -> Result<()> {
-    if !matches!(mode, "--manifest" | "--finaliser" | "--verifier") {
-        return Err("Choix attendu parmi --manifest, --finaliser et --verifier.".into());
+    if !matches!(mode, "--aide" | "--manifest" | "--finaliser" | "--verifier") {
+        return Err("Choix attendu parmi --aide, --manifest, --finaliser et --verifier.".into());
     }
     let project = Path::new(env!("CARGO_MANIFEST_DIR"));
     let package = project.parent().unwrap().join("DEMO00-WaptExternalTools");
     let base = package.join("pack/WAPTEXT");
+    help(project.parent().unwrap(), &base, matches!(mode, "--aide" | "--manifest"))?;
+    if mode == "--aide" {
+        println!("Dossier Aide refait. {} pages.", waptext::aide::files().len());
+        return Ok(());
+    }
+    let files: Vec<String> = FILES.iter().map(|s| s.to_string()).chain(waptext::aide::files()).collect();
     let mut table = BTreeMap::new();
-    for name in FILES {
-        table.insert(*name, sha(&base.join(name))?);
+    for name in &files {
+        table.insert(name.as_str(), sha(&base.join(name))?);
     }
     let file = project.join("dist-manifest.json");
     if mode == "--manifest" {
@@ -70,7 +102,7 @@ fn check(mode: &str) -> Result<()> {
     }
     let update = mode == "--finaliser";
     let mut size = fs::metadata(&manager)?.len();
-    for f in FILES {
+    for f in &files {
         size += fs::metadata(base.join(f))?.len()
     }
     field(
@@ -85,7 +117,7 @@ fn check(mode: &str) -> Result<()> {
         &size.to_string(),
         update,
     )?;
-    println!("Distribution vérifiée. Neuf fichiers, {size} octets.");
+    println!("Distribution vérifiée. {} fichiers, {size} octets.", files.len() + 1);
     Ok(())
 }
 fn main() -> Result<()> {

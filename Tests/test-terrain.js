@@ -93,7 +93,11 @@ function mock(views){
    assert.equal(await page.locator('#'+module+' [data-studio]').getAttribute('data-revision'),'7');
   };
   const nav=id=>goToPage(page,id);
-  const open=id=>invoke(id,()=>nav(id),{op:'open'});
+  const open=async id=>{
+   // Un mode de « Sites et codes » s’ouvre depuis cet écran, une demande par geste.
+   if(['Pack','Entreprise'].includes(id)&&!await page.locator('[data-mode-page="'+id+'"]').isVisible())await invoke('Lieux',()=>nav('Lieux'),{op:'open'});
+   return invoke(id,()=>nav(id),{op:'open'})
+  };
   const theme=async mode=>{
    await page.getByRole('button',{name:'Thème de l’interface',exact:true}).click();
    await click('#wxThemeMenu [data-theme-choice="'+mode+'"]');

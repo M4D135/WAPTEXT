@@ -260,7 +260,7 @@ En tapant dans le champ du haut, jusqu’à huit postes du relevé s’affichent
 | **Retrait d’une fiche WAPT** | `removeHost` | **éteint** |
 | **Vidage du cache WAPT** | `cachePurge` | **éteint** |
 
-**Tout réactiver** n’allume pas les deux dernières. Il faut cocher leur case. Une configuration commune plus ancienne les laisse éteintes.
+**Tout activé** n’allume pas les deux dernières. Il faut cocher leur case. Une configuration commune plus ancienne les laisse éteintes.
 
 La lecture seule bloque le réveil, la recherche, le retrait, le vidage et le Bureau à distance. Les lectures restent ouvertes.
 

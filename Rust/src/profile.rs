@@ -23,6 +23,8 @@ const NO_CERT: &str =
     "Certificat public introuvable ou inaccessible. Vérifiez le chemin et vos droits de lecture.";
 const NOT_DIRECT: &str = "Choisissez le certificat public directement, sans lien ni raccourci.";
 const NOT_VALID: &str = "Aucun certificat HTTPS actuellement valide dans ce fichier.";
+const EXPIRED: &str = "Le certificat de l’autorité a expiré. Choisissez un certificat à jour dans « Serveur et certificat ».";
+const EXPIRED_PERSONAL: &str = "Le certificat personnel a expiré. Choisissez le certificat public renouvelé.";
 const NO_PROFILE: &str = "Profil Windows local indisponible.";
 const NO_FOLDER: &str = "Dossier du profil WAPTEXT inaccessible.";
 const NO_READ: &str = "Lecture du fichier de configuration ou du certificat impossible.";
@@ -89,6 +91,8 @@ pub fn config() -> Result<PathBuf, String> {
 }
 
 pub(crate) mod client;
+mod expiry;
+pub(crate) use expiry::certificates;
 mod servers;
 pub(crate) use servers::servers;
 
@@ -96,7 +100,7 @@ pub(crate) use servers::servers;
 /// module. Un message inconnu reste sans cause, donc sans action proposée.
 pub(crate) fn cause(error: &str) -> &'static str {
     match error {
-        BAD_CERT | SHARE_ERROR | PICK_REQUIRED | NO_CERT | NOT_DIRECT | NOT_VALID => "ca",
+        BAD_CERT | SHARE_ERROR | PICK_REQUIRED | NO_CERT | NOT_DIRECT | NOT_VALID | EXPIRED => "ca",
         MODIFIED | NO_PROFILE | NO_FOLDER | NO_READ | NOT_SAVED => "profile",
         TO_CONFIRM => "missing",
         _ => "",
@@ -626,7 +630,7 @@ fn normalize_cert(raw: &[u8]) -> Result<Vec<u8>, String> {
         }
     }
     if !valid {
-        return Err(NOT_VALID.into());
+        return Err(if expiry::expired(raw) { EXPIRED } else { NOT_VALID }.into());
     }
     Ok(normalized)
 }
@@ -1012,13 +1016,17 @@ pub fn check_personal(selection: &str) -> Result<Value, String> {
     inspect_personal(path)
 }
 fn inspect_personal(path: &str) -> Result<Value, String> {
-    read_public(path, true, validate_personal)?;
+    let until = read_public(path, true, |raw| validate_personal(raw).map(|()| expiry::until(raw)))?;
+    let until = until.map(|day| format!(" jusqu’au {day}")).unwrap_or_default();
     Ok(
-        json!({"message":"Certificat public personnel accessible et en cours de validité. La clé privée n’a pas été vérifiée.","personal":path,"personalRemote":remote(path)}),
+        json!({"message":format!("Certificat public personnel accessible et en cours de validité{until}. La clé privée n’a pas été vérifiée."),"personal":path,"personalRemote":remote(path)}),
     )
 }
 
 fn validate_personal(bytes: &[u8]) -> Result<(), String> {
+    if expiry::head_expired(bytes) {
+        return Err(EXPIRED_PERSONAL.into());
+    }
     normalize_cert(bytes).map_err(|_| BAD_PERSONAL)?;
     // Dans un bundle, contrôler la date du certificat de tête indépendamment
     // des autorités éventuellement encore valides qui le suivent.

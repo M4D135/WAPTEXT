@@ -104,6 +104,14 @@ pub(crate) fn refused() -> bool {
     state().refused
 }
 /// Un fichier refusé ne doit jamais rediriger une écriture vers le profil Windows.
+/// Dossier du programme, et la raison de s’en méfier.
+pub(crate) fn folder() -> (std::path::PathBuf, Result<(), &'static str>) {
+    portable::folder()
+}
+/// Dossier du fichier refusé, retenu à la lecture. La page n’en fournit jamais.
+pub(crate) fn refused_folder() -> Option<&'static std::path::Path> {
+    state().place.as_deref()
+}
 pub(crate) fn portable_for_save() -> Result<bool, String> {
     if refused() {
         return Err(format!("{} Le profil Windows reste inchangé.", summary()));
@@ -119,6 +127,32 @@ pub(crate) fn save(changes: &[(&str, &Value)]) -> Result<Value, String> {
 pub(crate) fn save_supervision(previous: &Value, next: &Value) -> Result<(), String> {
     state().update(|current| edits::replace_supervision(current, previous, next))?;
     Ok(())
+}
+/// Fichier maître tel qu’il s’applique, rubriques absentes comprises.
+pub(crate) fn current() -> Option<Value> {
+    state().value()
+}
+pub(crate) use portable::copies::Copy;
+pub(crate) fn copies() -> Result<Vec<Copy>, String> {
+    state().copies()
+}
+pub(crate) fn copy_warning() -> Option<String> {
+    let text = state().summary();
+    text.find("Copie de sécurité impossible").map(|i| format!("Réglage enregistré. {}", &text[i..]))
+}
+pub(crate) fn before_last() -> Option<Value> {
+    state().before_last()
+}
+pub(crate) fn replace(expected: &Value, next: &Value) -> Result<(), String> {
+    state().replace(expected, next)
+}
+/// État obtenu en reprenant ces rubriques, sans rien écrire.
+pub(crate) fn merged(current: &Value, changes: &[(&str, &Value)]) -> Result<Value, String> {
+    edits::apply(current, changes)
+}
+/// Lecture d’un fichier choisi, avec la cause exacte du refus.
+pub(crate) fn proposed(text: &str) -> Result<Value, String> {
+    checked(text).ok_or_else(|| portable::why(text).to_owned())
 }
 pub fn sites() -> Option<Value> {
     item("sites")

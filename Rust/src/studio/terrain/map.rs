@@ -145,6 +145,33 @@ pub(super) fn spread(x: f64, y: f64, used: &[(f64, f64)]) -> (f64, f64) {
     (x, y)
 }
 
+/// Petite carte hors ligne d’un seul point, et de l’ancien s’il change de place.
+pub(super) fn mini(h: &mut String, at: Point, old: Option<Point>) {
+    const SCALE: f64 = 62.0;
+    let old = old.filter(|p| *p != at);
+    let (mut land, project) = (String::new(), |p| anchor(p, at, SCALE));
+    fond::draw(&mut land, false, at, SCALE, project, &[(320.0, 193.0)]);
+    let known = land.contains("geo-land");
+    h.push_str(r#"<div class="lx-mini">"#);
+    if known {
+        let _ = write!(h, r#"<svg viewBox="0 0 640 400" role="img" aria-label="Point du lieu sur la carte locale"><rect class="lx-sea" x="0" y="0" width="640" height="400"/>{land}"#);
+        if let Some((x, y)) = old.map(project).filter(|p| (0.0..640.0).contains(&p.0) && (0.0..400.0).contains(&p.1)) {
+            let _ = write!(h, r#"<line class="lx-move" x1="{x:.1}" y1="{y:.1}" x2="320" y2="193"/><circle class="lx-old" cx="{x:.1}" cy="{y:.1}" r="8"/>"#);
+        }
+        h.push_str(r#"<circle class="lx-halo" cx="320" cy="193" r="19"/><circle class="lx-point" cx="320" cy="193" r="8"/></svg>"#);
+    }
+    let _ = write!(h, "<p><strong>Point à enregistrer</strong> · {:.6} · {:.6}</p>", at.0, at.1);
+    if let Some(p) = old {
+        let _ = write!(h, "<p>Point actuel · {:.6} · {:.6}</p>", p.0, p.1);
+    }
+    h.push_str(if known {
+        "<small>Fond local, sans connexion. Les limites sont celles des départements.</small>"
+    } else {
+        "<small>La carte locale ne couvre pas cette zone. Vérifiez les deux nombres : la latitude vient en premier.</small>"
+    });
+    h.push_str("</div>");
+}
+
 pub(super) fn located<'a>(sites: &'a Sites, p: &Places) -> Vec<(&'a str, Point)> {
     sites
         .keys()

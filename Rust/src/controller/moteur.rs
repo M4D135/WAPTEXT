@@ -199,7 +199,9 @@ fn recus(ecran: Numerote) -> impl FnMut(usize) + 'static {
 /// Demande qui ouvre, ferme ou change la session ou le compte.
 fn rupture(v: &Value) -> bool {
     match string(&v["action"]) {
-        "ApiLogout" | "UseAccount" | "SaveAccount" | "SessionAccount" | "DeleteAccount" => true,
+        "ApiLogout" => true,
+        // L’aperçu ne change rien : les lectures en cours continuent.
+        "UseAccount" | "SaveAccount" | "SessionAccount" | "DeleteAccount" => v["preview"] != true,
         "Api" => matches!(string(&v["op"]), "probe" | "connect" | "kept"),
         "Admin" => string(&v["op"]) == "SetupTLS",
         _ => false,
@@ -219,7 +221,7 @@ fn annuaire(v: &Value) -> bool {
 fn conservees(v: &Value) -> bool {
     match string(&v["action"]) {
         "KeptFleet" | "Summaries" => true,
-        "Admin" => matches!(string(&v["op"]), "LocalState" | "LocalKeep" | "LocalErase"),
+        "Admin" => matches!(string(&v["op"]), "LocalState" | "LocalKeep" | "LocalErase" | "LocalPreview" | "LocalClear"),
         _ => false,
     }
 }
@@ -339,6 +341,10 @@ pub(crate) struct Moteur<'a> {
     gardes: usize,
     garde_ratee: bool,
     fermee: bool,
+    // Après une rupture, une lecture peut encore attendre sa réponse dans un fil.
+    // La démonstration reste interdite jusqu’à la fin effective de ce travail.
+    oubliees: usize,
+    exercice: Option<demonstration::Options>,
     patience: Duration,
     lancer: Lanceur,
     #[cfg(test)]
@@ -366,6 +372,8 @@ impl<'a> Moteur<'a> {
             gardes: 0,
             garde_ratee: false,
             fermee: false,
+            oubliees: 0,
+            exercice: None,
             patience: PATIENCE,
             lancer: dans_un_fil,
             #[cfg(test)]
@@ -373,7 +381,10 @@ impl<'a> Moteur<'a> {
         }
     }
     /// Boucle du contrôleur, jusqu’à la fermeture de la fenêtre.
-    pub(crate) fn tourner(mut self, demandes: &Receiver<Evenement>) {
+    pub(crate) fn tourner(
+        mut self,
+        demandes: &Receiver<Evenement>,
+    ) -> Option<demonstration::Options> {
         while !self.fermee {
             let suite = match demandes.recv_timeout(Duration::from_millis(500)) {
                 Ok(e) => self.traiter(e),
@@ -388,7 +399,9 @@ impl<'a> Moteur<'a> {
                 break;
             }
         }
+        let exercice = self.exercice.take();
         self.fermer(demandes);
+        exercice
     }
     /// Faux demande la fermeture.
     pub(crate) fn traiter(&mut self, e: Evenement) -> bool {
@@ -468,9 +481,36 @@ impl<'a> Moteur<'a> {
             Route::Native(v) => v,
         };
         drop(raw);
+        if v["action"] == "Demonstration" {
+            return self.essayer(v);
+        }
         self.ranger(v);
         true
     }
+    /// Entrée volontaire. Contrairement à la fermeture ordinaire, aucune attente
+    /// écourtée : un travail encore vivant impose de réessayer après sa fin.
+    fn essayer(&mut self, v: Value) -> bool {
+        let refus = if !self.console.started || v["approved"] != true {
+            Some("Confirmez d’abord la fermeture de cette session.")
+        } else if switches(&v).iter().any(|id| self.console.off(id)) {
+            Some(OFF)
+        } else if self.console.pending.is_some() {
+            Some(CONFIRMATION)
+        } else if !self.file.is_empty() || !self.cours.is_empty() || self.oubliees != 0
+            || self.gardes != 0 || self.arrets.table().fermeture
+        {
+            Some("Attendez la fin des opérations et des lectures avant de lancer la démonstration.")
+        } else {
+            None
+        };
+        if let Some(reason) = refus {
+            self.refuser(numero(&v), "Demonstration", reason, "");
+            return true;
+        }
+        self.exercice = Some(demonstration::Options::depuis(&self.console));
+        false
+    }
+
     /// Mettre une demande contrôlée à sa place dans la file.
     fn ranger(&mut self, mut v: Value) {
         let rid = numero(&v);
@@ -803,6 +843,7 @@ impl<'a> Moteur<'a> {
     /// Fin d’un fil de lecture. Rien d’une session précédente n’est gardé.
     fn finir(&mut self, fin: Fin) {
         if fin.generation != self.generation {
+            self.oubliees = self.oubliees.saturating_sub(1);
             return;
         }
         match fin.retour {
@@ -949,6 +990,7 @@ impl<'a> Moteur<'a> {
     /// Une lecture qui finit après ce point ne trouve plus personne.
     fn oublier(&mut self) {
         self.generation += 1;
+        self.oubliees += self.cours.len();
         for c in std::mem::take(&mut self.cours) {
             c.noter("stopped");
             self.arrets.liberer(c.rid);

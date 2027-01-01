@@ -150,7 +150,7 @@
  // Un nom par mesure, le même sur les cartes, les courbes, la Supervision et ses exports.
  const names={total:'Postes du parc',online:'Joignables',offline:'Hors ligne',error:'En erreur',upgrade:'À mettre à jour',stale:'Contact ancien',undated:'Sans date de contact',
   anomaly:'Anomalies',auditError:'Audits en erreur',unassigned:'Sans site métier',untagged:'Sans version d’agent'};
- const validDays=x=>Math.max(1,Math.min(3650,Math.floor(Number(x))||30));
+ const validDays=x=>Math.max(1,Math.min(3650,Math.floor(Number(x))||window.wxSeuils.contact));
  function normalize(h){
   const name=clean(h.name)||clean(h.fqdn);
   const site=clean(h.businessSite??h.site);
@@ -210,7 +210,7 @@
  query.placeholder='Nom, IP, utilisateur…';query.maxLength=180;
  const site=select('site','Site'),version=select('version','Version WAPT'),status=select('status','État WAPT'),scope=select('scope','Sélection rapide');
  const days=input('number','days','Seuil d’ancienneté du dernier contact en jours');
- days.min='1';days.max='3650';days.value='30';days.title='Dernier contact de plus de ce nombre de jours';
+ days.min='1';days.max='3650';days.value=String(window.wxSeuils.contact);days.title='Dernier contact de plus de ce nombre de jours';
  const scopes={all:'Tous',...Object.fromEntries(['online','offline','error','upgrade','stale','undated','anomaly'].map(k=>[k,names[k]]))};
  for(const [k,v] of Object.entries(scopes))scope.add(new Option(v,k));
  const filters=box('db-controls',field('Recherche',query),field('Site métier',site),field('Agent',version),field('État WAPT',status),field('Sélection',scope),field('Jours',days));
@@ -441,7 +441,7 @@
   const active=!!snapshot;
   snapshot=null;rows=[];filtered=[];
   dropGroups(active);
-  query.value='';scope.value='all';days.value='30';
+  query.value='';scope.value='all';days.value=String(window.wxSeuils.contact);
   for(const s of [site,status,version])s.replaceChildren();
   sub.textContent='Accédez aux postes visibles avec votre compte WAPT.';
   absent.hidden=false;
@@ -733,6 +733,8 @@
   options(site,'Tous','site');filter()
  });
  for(const event of ['wxQuery','wxStaged','wxStale'])window.addEventListener(event,invite);
+ // Le champ « Jours » part du seuil du parc. Un nombre choisi ici reste en place.
+ window.addEventListener('wxThresholds',({detail})=>{if(validDays(days.value)!==detail.contact)return;days.value=String(window.wxSeuils.contact);if(snapshot)filter()});
  window.addEventListener('wxLogout',forget);
  window.addEventListener('wxClear',forget);
  window.addEventListener('wxViews',e=>restoreViews(e.detail));

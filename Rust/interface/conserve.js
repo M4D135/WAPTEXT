@@ -71,24 +71,24 @@
  const list=el('table'),rows=el('tbody'),trouble=el('p','kp-trouble'),empty=el('small','','Rien n’est gardé sur ce PC pour l’instant.');
  let state=null;
  panel.id='wxKept';choice.id='wxKeptDays';trouble.setAttribute('role','status');
- head.append(icon('box'),el('strong','','Données gardées sur ce PC'),brief);
+ head.append(icon('box'),el('strong','','Données locales de ce profil'),brief);
  field.append(el('span','','Garder le dernier relevé complet du parc'),choice);
  {
   const line=el('tr'),top=el('thead');
-  for(const name of ['Donnée','Date','Contenu','Taille']){const th=el('th','',name);th.scope='col';line.append(th)}
-  list.setAttribute('aria-label','Données gardées sur ce PC');top.append(line);list.append(top,rows)
+  for(const name of ['Donnée','Date','Contenu','Taille','Action']){const th=el('th','',name);th.scope='col';line.append(th)}
+  list.setAttribute('aria-label','Données locales de ce profil');top.append(line);list.append(top,rows)
  }
- const erase=press('Effacer tout ce qui est gardé sur ce PC','trash','outline',()=>{
+ const erase=press('Effacer relevés, notes et fichiers gardés','trash','outline',()=>{
   const days=state.days;
   confirmBox('Tout effacer de ce PC ?','L’effacement est définitif. Il concerne tous les serveurs et tous les comptes WAPT utilisés avec votre session Windows.',
    'Tout effacer',()=>call('LocalErase',{},head,d=>{
     draw(d);propose();window.wxCampagne?.forgotten();notice(d.erased?plural(d.erased,'fichier effacé','fichiers effacés')+' de ce PC.':'Il n’y avait rien à effacer.','ok')
    },load),true,'',{effects:state.entries.map(e=>'Effacer « '+e.label+' », '+(e.files>1?plural(e.files,'fichier')+', le dernier du ':'')+at(e.written)+'.'),
-    untouched:['Le relevé affiché reste à l’écran.','Le serveur WAPT et l’annuaire ne changent pas.',
+    untouched:['Le relevé affiché reste à l’écran.','Les reçus, le journal des interventions et le profil du générateur restent.','Le serveur WAPT et l’annuaire ne changent pas.',
      ...days?['La durée de '+plural(days,'jour')+' reste choisie. Le prochain relevé complet sera gardé.']:[],
      ...window.wxFeatures.can('resume')?['La prochaine vue ouverte sera de nouveau retenue.']:[]]})
  });
- panel.append(head,el('small','','WAPTEXT chiffre ces données dans votre profil Windows. Elles ne partent ni avec la configuration portable, ni avec un export.'),
+ panel.append(head,el('small','','Ces données restent dans votre profil Windows, chiffrées dès qu’elles portent un nom. Elles ne partent ni avec la configuration portable, ni avec un export. Les comptes Windows se retirent dans Comptes, les copies d’annuaire dans Annuaire.'),
   field,trouble,list,empty,erase);
  $('wxMaskCard').after(panel);
  function choose(){
@@ -102,18 +102,34 @@
   choice.disabled=!state||off;
   if(off)choice.dataset.why='La fonction « Relevé du parc gardé sur ce PC » est désactivée.';else delete choice.dataset.why
  }
+ // Une seule catégorie : Rust compte, dit ce qui part et ce qui reste, puis efface si rien n’a bougé.
+ const local=()=>window.wxFeatures?.can('localData')!==false;
+ function clear(e){
+  call('LocalPreview',{part:e.usage},head,seen=>confirmBox('Effacer « '+seen.label+' » ?','L’effacement est définitif et ne concerne que cette ligne.','Effacer',
+   ()=>call('LocalClear',{part:seen.part,seal:seen.seal},head,d=>{
+    draw(d);if(['parc','veille'].includes(seen.part))propose();
+    window.dispatchEvent(new CustomEvent('wxLocalCleared',{detail:seen.part}));notice('« '+d.cleared+' » : données effacées de ce PC.','ok')
+   },load),true,'',{effects:seen.effects,untouched:seen.untouched}),load)
+ }
+ function eraser(e){
+  const cell=el('td','do');if(!local()||!e.erase&&!e.why)return cell;
+  const b=press('Effacer…','trash','link',()=>clear(e));b.setAttribute('aria-label','Effacer '+e.label);
+  if(!e.erase){b.disabled=true;b.dataset.why=e.why}
+  cell.append(b);return cell
+ }
  function draw(data){
   state=data;choose();
-  const size=data.entries.reduce((n,e)=>n+e.bytes,0);
-  brief.textContent=data.entries.length?bytes(size):'Rien n’est gardé';
+  const all=[...data.entries,...local()?arr(data.stores):[]];
+  const kept=all.filter(e=>e.count!==0);
+  brief.textContent=kept.length?plural(kept.length,'catégorie')+' · '+bytes(kept.reduce((n,e)=>n+(e.bytes||0),0)):'Rien n’est gardé';
   trouble.textContent=str(data.error);trouble.hidden=!data.error;
-  rows.replaceChildren(...data.entries.map(e=>{
-   const line=el('tr'),content=[e.problem||(e.hosts!=null?hosts(e.hosts):''),e.files>1?plural(e.files,'fichier'):''].filter(Boolean).join(' · ');
-   line.append(...[e.label,at(e.written),content||'–',bytes(e.bytes)].map(t=>el('td','',t)));
+  rows.replaceChildren(...all.map(e=>{
+   const line=el('tr'),content=[e.problem||(e.hosts!=null?hosts(e.hosts):e.detail||(e.count===0?'Aucun':'')),e.files>1?plural(e.files,'fichier'):'',e.held].filter(Boolean).join(' · ');
+   line.append(...[e.label,e.written?at(e.written):'–',content||'–',e.bytes!=null?bytes(e.bytes):'–'].map(t=>el('td','',t)),eraser(e));
    if(e.problem)line.dataset.problem='';
    return line
   }));
-  list.hidden=!data.entries.length;empty.hidden=!!data.entries.length;
+  list.hidden=!all.length;empty.hidden=!!all.length;
   erase.disabled=!data.entries.length;
   if(erase.disabled)erase.dataset.why='Rien n’est gardé sur ce PC.';else delete erase.dataset.why
  }
@@ -134,7 +150,7 @@
  choice.onchange=()=>keep(Number(choice.value),choice,choose);
  panel.addEventListener('toggle',()=>{if(panel.open)load()});
  window.addEventListener('wxPage',()=>setTimeout(load));
- window.addEventListener('wxFeaturesChanged',()=>{choose();if(!can())close()});
+ window.addEventListener('wxFeaturesChanged',()=>{choose();if(state)draw(state);if(!can())close()});
  window.wxConserve={propose};
  choose();
  document.head.append(el('style','',`
@@ -158,6 +174,7 @@
  #wxKept table{width:100%;border-collapse:collapse;font-size:13px}
  #wxKept :is(th,td){padding:7px 10px 7px 0;text-align:left;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
  #wxKept th{font-size:12px;font-weight:600;color:var(--secondary)}
+ #wxKept td.do{white-space:nowrap;padding-block:3px}#wxKept td.do button{min-height:28px;padding:3px 8px;font-size:12.5px}
  #wxKept td{font-variant-numeric:tabular-nums}
  #wxKept :is([data-problem] td:nth-child(3),.kp-trouble){color:var(--wx-warn)}
  `))

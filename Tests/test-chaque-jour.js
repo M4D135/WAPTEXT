@@ -293,7 +293,7 @@ const suites={
   assert.match(await page.evaluate(()=>document.querySelector('dialog[open]').innerText),/Semaine d’avant/);await t.shot('jours-pages');
   assert.deepEqual((await page.evaluate(n=>natif.calls.slice(n).map(q=>q.action),sent)).filter(a=>!['LastView','SaveStyle','Taskbar'].includes(a)),[]);
   await page.locator('#wxPresentation').getByText(/· Semaine d’avant/).first().click();await t.settle();
-  assert.equal((await page.locator('#wxPresentation').innerText()).match(/En erreur\s+(\d+)/g)?.map(x=>x.replace(/\D+/,'')).join(' '),'9 12 3','Avant, après, écart');await page.locator('#wxPresentation').getByText(/^1 · /).first().click();await t.settle();
+  assert.equal((await page.locator('#wxPresentation .pr-canvas:visible').innerText()).match(/En erreur\s+(\d+)/g)?.map(x=>x.replace(/\D+/,'')).join(' '),'9 12 3','Avant, après, écart');await page.locator('#wxPresentation').getByText(/^1 · /).first().click();await t.settle();
   // Enregistrer garde les pages du tableau, jamais celles que la réunion ajoute.
   const deck=page.locator('#wxPresentation');await deck.locator('input[type=text],input:not([type])').first().fill('Ouverture');await deck.getByRole('button',{name:'Enregistrer',exact:true}).click();await t.settle();
   const slides=(await page.evaluate(()=>{const s=natif.saves.at(-1);return s.boards.find(b=>b.id===s.active).slides}));

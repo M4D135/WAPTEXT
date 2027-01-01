@@ -221,7 +221,8 @@ fn la_lecture_seule_portable_vaut_des_l_ouverture() {
         (host, style)
     };
     let (mut host, style) = ouvrir();
-    assert_eq!(style, json!({"theme":"dark","pane":"none","readOnly":false}));
+    let origin = json!({"disabled":"portable","thresholds":"portable"});
+    assert_eq!(style, json!({"theme":"dark","pane":"none","readOnly":false,"origin":origin}));
     let r = dire(&mut host, json!({"action":"ReadOnly","on":true}));
     assert_eq!(r["data"], json!({"on":true,"refresh":[]}));
     assert!(fichier().contains(r#""readOnly": true"#));
@@ -234,7 +235,7 @@ fn la_lecture_seule_portable_vaut_des_l_ouverture() {
     assert_eq!(r["error"], REFUSED);
     // L’affichage reste réglable, sans toucher à la protection.
     let r = dire(&mut host, json!({"action":"SaveStyle","style":{"theme":"light","mask":10}}));
-    let attendu = json!({"theme":"light","pane":"none","readOnly":true,"mask":10});
+    let attendu = json!({"theme":"light","pane":"none","readOnly":true,"mask":10,"origin":{"disabled":"portable","thresholds":"portable"}});
     assert_eq!(r["data"]["style"], attendu);
     let r = dire(&mut host, json!({"action":"SaveStyle","style":{"readOnly":false}}));
     assert_eq!(r["ok"], false);

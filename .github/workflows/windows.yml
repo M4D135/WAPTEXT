@@ -188,7 +188,12 @@ jobs:
           assert not re.search(r"^\s*(signature|signer|signed_attributes)\s*:", control, re.M | re.I)
           manifest = json.loads(Path("Rust/dist-manifest.json").read_text())
           names = set(manifest) | {"WAPTEXT-Gestion.exe"}
-          assert names == {"WAPTEXT.exe", "waptext-cli.exe", "WAPTEXT-Gestion.exe",
+          guides = {f"Aide/{name}.html" for name in (
+                    "index", "GUIDE", "CONSOLE", "RECHERCHE-ET-LIENS", "TABLEAU-DE-BORD", "SUPERVISION", "SUIVRE-ET-PRESENTER",
+                    "POSTES", "FICHE-DU-POSTE", "AGIR-SUR-LE-POSTE", "CONNAITRE-LE-PARC", "CARTE",
+                    "CAMPAGNES", "DEPLOYER", "SUIVI-REQUETES", "ANNUAIRE", "ANNUAIRE-AU-QUOTIDIEN", "COMPTES-AD", "APPARTENANCES-AD", "COPIES-AD",
+                    "MIGRATION-HORS-LIGNE", "CONFIGURATION", "LIGNE-DE-COMMANDE")}
+          assert names == guides | {"WAPTEXT.exe", "waptext-cli.exe", "WAPTEXT-Gestion.exe",
                            "Web/index.html", "WebView2Loader.dll", "Licences-Rust.txt",
                            "WebView2/LICENSE.txt", "WebView2/NOTICE.txt", "wapt_tools.json"}
           payload = {name:(pack/name).read_bytes() for name in sorted(names)}

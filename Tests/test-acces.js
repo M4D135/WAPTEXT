@@ -25,6 +25,13 @@ function bridge({remote,local,user,secret,savedId}){
     for(const fn of subscribers)fn({data:{action,data,ok:!error,error}})
    },25);
    const invalid=message=>{window.unexpected.push(message);return send({},message)};
+   // Question préalable, sans identifiant : ce qu’un changement de compte abandonnerait.
+   if(v.preview){
+    if('password' in v||'user' in v)return invalid('Secret dans un aperçu');
+    return send(action==='DeleteAccount'?{waiting:window.waiting||[],...window.impact}:{waiting:window.waiting||[]})
+   }
+   if(JSON.stringify(v.abandon)!==(window.waiting?JSON.stringify(window.waiting):undefined)&&['UseAccount','SaveAccount','SessionAccount','DeleteAccount'].includes(action))return invalid('Aperçus en attente non annoncés');
+   window.lastAsk=v.password?null:v;
    // Seuls le nom de commande et les résultats des contrôles sont conservés.
    window.interactions.push(action);
    if(!account&&('password' in v||JSON.stringify(v).includes(secret)))return invalid('Secret dans une commande ordinaire');
@@ -201,6 +208,37 @@ function bridge({remote,local,user,secret,savedId}){
   await page.evaluate(()=>{window.noAcl=true;wxSource.hosts(()=>{},true)});await ready();
   assert.equal(await page.locator('#accessWaptRights .ac-item').count(),0);
   assert.match(await page.textContent('#accessWaptRights summary'),/non déterminés/);
+  // Comptes : deux cartes, puis « Qui fait quoi ».
+  await page.evaluate(()=>show('Compte'));
+  assert.deepEqual(await page.locator('#Compte .card h2').evaluateAll(l=>l.slice(0,3).map(n=>n.textContent)),['Serveur WAPT','Usages Windows d’assistance','Qui fait quoi']);
+  const who=()=>page.locator('#accessWho tbody tr').evaluateAll(l=>l.map(r=>[...r.cells].map(c=>c.textContent)));
+  let table=await who();
+  assert.deepEqual(table.map(r=>r[0]),['Serveur WAPT','Postes distants','Annuaire','Windows LAPS','WAPTEXT sur ce PC']);
+  assert.deepEqual(table[0].slice(1,4),['compte-wapt','Session WAPT','Aucun connu']);
+  const usages=()=>page.locator('#accessScopes [data-usage]').evaluateAll(l=>l.map(n=>n.textContent));
+  assert((await usages()).every(x=>['Par défaut','Dédié','–'].includes(x)));
+  // Une vérification de mot de passe se date, puis tombe dès qu’un usage change.
+  const profil=await page.evaluate(()=>accounts[0].id);
+  await page.evaluate(id=>{const windowsToken={user:'local',elevated:false};wxAccess.result('TestAccount',{ok:true,data:{windowsToken}},{context:{profile:id}});active=id;wxAccess.profiles()},profil);
+  assert.match((await who())[1][4],/^Lu à/);
+  await page.evaluate(()=>wxAccess.result('UseAccount',{ok:true,data:{}},{context:{preview:true}}));await page.evaluate(()=>wxAccess.profiles());
+  assert.match((await who())[1][4],/^Lu à/,'un aperçu n’efface rien');
+  await page.evaluate(()=>{wxAccess.result('UseAccount',{ok:true,data:{}},{context:{}});wxAccess.profiles()});
+  assert.equal((await who())[1][4],'–');
+  // Aperçus en attente : annuler ne change rien, accepter les renvoie par type.
+  await page.evaluate(()=>{window.waiting=['Déploiement à confirmer','Déplacement d’un poste']});
+  let count=(await calls()).length;
+  await page.click('#windowsProfile');await page.waitForSelector('#confirmDialog[open]');
+  assert.match(await page.textContent('#confirmFacts'),/Abandonner : Déploiement à confirmer\..*Abandonner : Déplacement d’un poste\./s);
+  await page.click('#cancelConfirm');await ready();assert.equal((await calls()).length,count,'annuler n’envoie rien');
+  await page.click('#windowsProfile');await page.waitForSelector('#confirmDialog[open]');await page.check('#confirmReviewed');await page.click('#approve');
+  await page.waitForFunction(n=>window.interactions.length>n,count);await ready();
+  assert.deepEqual(await page.evaluate(()=>[lastAsk.action,lastAsk.abandon]),['UseAccount',['Déploiement à confirmer','Déplacement d’un poste']]);
+  await page.evaluate(()=>{delete window.waiting;window.impact={default:true,seal:'empreinte',usages:[{name:'Annuaire',kind:'Compte dédié',next:'Session Windows · local'}]}});
+  count=(await calls()).length;
+  await page.locator('#profiles').getByRole('button',{name:'Supprimer'}).first().click();await page.waitForSelector('#confirmDialog[open]');
+  assert.match(await page.textContent('#confirmFacts'),/Annuaire : compte dédié retiré\. Remplacé par : Session Windows · local\..*Plus aucun profil par défaut/s);
+  await page.click('#cancelConfirm');await ready();assert.equal((await calls()).length,count);
   await click('#manageApi');await submit('#apiLogout','ApiLogout');
   assert.equal(await page.textContent('#accessWaptRights'),'');
   assert(!(await page.textContent('#apiAccount')).includes('compte-wapt'));

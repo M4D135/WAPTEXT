@@ -8,11 +8,14 @@
  const support=[['depasse','Dépassée','Windows sans support','Fin de support passée. Aucun correctif gratuit n’arrive plus.'],['30j','30 jours au plus','Support · 30 jours au plus','Support terminé dans 30 jours au plus.'],
   ['90j','31 à 90 jours','Support · 31 à 90 jours','Support terminé dans 31 à 90 jours.'],['180j','91 à 180 jours','Support · 91 à 180 jours','Support terminé dans 91 à 180 jours.'],
   ['inconnu','Inconnue','Support inconnu','Version absente du relevé ou de la table. Ce poste n’est classé dans aucune échéance.']];
- const lists=Object.freeze([
+ const S=window.wxSeuils,days=n=>window.wxFormat.plural(n,'jour');
+ // Refaite quand un seuil change : la recherche écrite dit toujours la valeur employée.
+ const make=()=>Object.freeze([
   ['erreurs','Erreurs joignables','statut:erreur connexion:joignable','Paquets en erreur sur un poste qui répond.'],
-  ['contact','Contact ancien','contact:>30j','Aucun échange avec le serveur depuis plus de 30 jours.'],
+  ['contact','Contact ancien','contact:>'+S.contact+'j','Aucun échange avec le serveur depuis plus de '+days(S.contact)+'.'],
   ['agent','Agent en retard','agent:[retard]','Agent WAPT plus ancien que la version de référence.'],
   ['inventaire','Sans inventaire','inventaire:[absent]','Aucun inventaire reçu.'],
+  ['inventaire-ancien','Inventaire ancien','inventaire:>'+S.inventory+'j','Dernier inventaire reçu il y a plus de '+days(S.inventory)+'.'],
   ...support.map(([mark,choice,name,help])=>['support-'+mark,name,'support:['+mark+']',help+' '+wide,{pick:'support',group:'Fin de support',choice,first:mark==='depasse'}]),
   ['disque','Disque presque plein','disque:[plein]','Moins de '+limits.diskPercent+' % ou de '+limits.diskGib+' Gio libres sur le disque système. '+wide],
   ['memoire','Mémoire faible','memoire:[faible]','Moins de '+limits.memoryGib+' Gio de mémoire installée. '+wide],
@@ -22,6 +25,8 @@
   ['redemarrage','Redémarrage en attente','redemarrage:[attendu]','Attendu par Windows ou par un paquet, quel que soit le motif. '+wide],
   ['ecarts','Écarts de site','ecart:[present]','Le nom et l’unité ne désignent pas le même site.']
  ].map(([id,name,query,help,more={}])=>Object.freeze({id,key:'livree:'+id,name,query,help,extended:help.endsWith(wide),...more})));
+ let lists=make();
+ window.addEventListener('wxThresholds',()=>{lists=make()});
  const of=id=>lists.find(l=>l.id===id)||null;
  const screen=()=>window.wxPostes?.screen;
 
@@ -77,16 +82,16 @@
    return {value:mine.length,points,hosts:refs(mine),caption:'Échéances d’après la table du '+window.wxSupport.checked.split('-').reverse().join('/'),from}
   }
   if(id==='silence'){
-   const groups=window.wxAnalyses.silent(mine,30),unknown=groups.reduce((n,g)=>n+g.unknown,0),rows=groups.flatMap(g=>g.rows);
-   return {value:rows.length,points:groups.filter(g=>g.rows.length).map(g=>({label:g.site+' (effectif '+g.total+')',value:g.rows.length,hosts:refs(g.rows)})),hosts:refs(rows),caption:'Sans contact depuis plus de 30 jours · '+people(unknown)}
+   const groups=window.wxAnalyses.silent(mine,S.contact),unknown=groups.reduce((n,g)=>n+g.unknown,0),rows=groups.flatMap(g=>g.rows);
+   return {value:rows.length,points:groups.filter(g=>g.rows.length).map(g=>({label:g.site+' (effectif '+g.total+')',value:g.rows.length,hosts:refs(g.rows)})),hosts:refs(rows),caption:'Sans contact depuis plus de '+days(S.contact)+' · '+people(unknown)}
   }
   if(!l)return {missing:'Source de widget manquante.'};
   const got=kept(l.query);if(!got.rows)return got;
-  const field=l.query.split(':')[0],blank=l.extended||id==='agent'||id==='contact'?read(field+':'+(field==='support'?'[inconnu]':'[absent]')).rows?.filter(r=>wanted.has(r.host)).length??null:null;
+  const field=l.query.split(':')[0],blank=l.extended||id==='agent'||id==='contact'||id==='inventaire-ancien'?read(field+':'+(field==='support'?'[inconnu]':'[absent]')).rows?.filter(r=>wanted.has(r.host)).length??null:null;
   const by=new Map();for(const r of got.rows){const k=r.site||'Non renseigné';by.set(k,[...by.get(k)||[],r.host])}
   return {value:got.rows.length,hosts:refs(got.rows),query:l.query,points:[...by].map(([label,hosts])=>({label,value:hosts.length,hosts})).sort((a,b)=>b.value-a.value||natural(a.label,b.label)),
    denominator:mine.length,note:blank===null?'':people(blank),help:l.help,from}
  }
 
- window.wxParc=Object.freeze({indicators,indicator,lists,of,read,reference,newest,open:query=>window.wxPostes?.open(query)||false})
+ window.wxParc=Object.freeze({indicators,indicator,get lists(){return lists},of,read,reference,newest,open:query=>window.wxPostes?.open(query)||false})
 })();

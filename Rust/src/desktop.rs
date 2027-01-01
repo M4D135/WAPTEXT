@@ -76,7 +76,7 @@ fn csv(rows: &[Value]) -> Res<String> {
     }
     Ok(out)
 }
-fn decode(bytes: &[u8]) -> Res<String> {
+pub(crate) fn decode(bytes: &[u8]) -> Res<String> {
     let bad = "Format de liste invalide. Enregistrez en UTF-8 ou UTF-16.";
     if bytes.len() > MAX_INPUT {
         return Err("Limite de 4 Mo par fichier.".into());
@@ -134,6 +134,55 @@ pub(crate) fn open_directory(dir: &Path) -> Res<()> {
         .spawn()
         .map_err(|_| ERROR)?;
     Ok(())
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static LAUNCHED: std::cell::RefCell<std::ffi::OsString> = std::cell::RefCell::default();
+}
+/// Ouvre une adresse ou un fichier déjà vérifié avec le programme que Windows lui associe.
+pub(crate) fn launch(target: &std::ffi::OsStr, failed: &str) -> Res<()> {
+    #[cfg(all(windows, not(test)))]
+    {
+        use windows::core::{w, HSTRING, PCWSTR};
+        use windows::Win32::{
+            System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED},
+            UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL},
+        };
+        let target = HSTRING::from(target);
+        // Le contrôleur s'exécute en dehors du thread de la fenêtre.
+        let result = unsafe {
+            CoInitializeEx(None, COINIT_APARTMENTTHREADED)
+                .ok()
+                .map_err(|_| failed)?;
+            let result = ShellExecuteW(
+                None,
+                w!("open"),
+                &target,
+                PCWSTR::null(),
+                PCWSTR::null(),
+                SW_SHOWNORMAL,
+            );
+            CoUninitialize();
+            result.0 as isize
+        };
+        if result <= 32 {
+            return Err(failed.into());
+        }
+        Ok(())
+    }
+    // L’essai s’arrête avant le navigateur et garde la cible.
+    #[cfg(test)]
+    {
+        let _ = failed;
+        LAUNCHED.set(target.to_owned());
+        Ok(())
+    }
+    #[cfg(not(any(windows, test)))]
+    {
+        let _ = (target, failed);
+        Err("Ouverture du navigateur indisponible dans cet environnement.".into())
+    }
 }
 
 pub(crate) fn export_config(kind: &str, bytes: &[u8]) -> Res<Value> {

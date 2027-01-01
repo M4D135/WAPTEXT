@@ -5,6 +5,7 @@ use super::*;
 const INVALID: &str = "Comptes locaux illisibles. Aucun enregistrement modifié.";
 const MISSING: &str = "Compte introuvable. Actualisez la fenêtre.";
 const BAD: &str = "Saisissez un identifiant et un mot de passe.";
+const STALE_BOOK: &str = "Les comptes ont changé depuis l’aperçu. Aucun profil supprimé. Recommencez.";
 const LABEL: &str = "Libellé invalide. Limitez-le à 100 caractères.";
 const BAD_SCOPE: &str = "Affectation invalide. Choisissez un usage et un profil enregistré.";
 const BLOCKED: &str = "Le profil affecté à cet usage est inaccessible. Vérifiez le compte ou retirez son affectation.";
@@ -30,6 +31,13 @@ impl Scope {
             Self::Remote => "remote",
             Self::Directory => "directory",
             Self::Laps => "laps",
+        }
+    }
+    fn title(self) -> &'static str {
+        match self {
+            Self::Remote => "Postes distants",
+            Self::Directory => "Annuaire",
+            Self::Laps => "Windows LAPS",
         }
     }
     fn matches(self, row: &Value) -> bool {
@@ -250,7 +258,46 @@ use system::windows_user as session_user;
 fn session_user() -> String {
     String::new()
 }
+// Une affectation, un favori ou un compte actif changé après l’aperçu l’annule.
+fn book_seal(rows: &[Value], active: &str) -> String {
+    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+    use ring::digest::{digest, SHA256};
+    let seen = public(rows, active, "").to_string();
+    URL_SAFE_NO_PAD.encode(&digest(&SHA256, seen.as_bytes()).as_ref()[..18])
+}
 impl Directory {
+    /// Déplacement ou renommage qu’un changement de compte abandonne, par type.
+    pub(crate) fn waiting(&mut self) -> Option<&'static str> {
+        self.expire();
+        self.pending.as_ref().map(|p| match p.plan.change {
+            Change::Move(_) => "Déplacement d’un poste",
+            Change::Rename { .. } => "Renommage d’un poste",
+        })
+    }
+    /// Avant de supprimer un profil : usages touchés et compte qui prend la suite.
+    pub(crate) fn delete_preview(&self, v: &Value) -> Data {
+        self.delete_effects(&load()?, field(v, "id"))
+    }
+    fn delete_effects(&self, rows: &[Value], id: &str) -> Data {
+        let row = rows.iter().find(|r| !id.is_empty() && field(r, "id").eq_ignore_ascii_case(id)).ok_or(MISSING)?;
+        let common = self.active.eq_ignore_ascii_case(id);
+        let session = || match session_user() {
+            name if name.is_empty() => "Session Windows".to_owned(),
+            name => format!("Session Windows · {name}"),
+        };
+        let next = match &self.account {
+            _ if self.bindings.default_blocked => "Aucun : usage bloqué tant qu’un compte commun n’est pas choisi".to_owned(),
+            Some(c) if !common => format!("Compte commun · {}", c.user),
+            _ => session(),
+        };
+        let usages: Vec<_> = [Scope::Remote, Scope::Directory, Scope::Laps]
+            .into_iter()
+            .filter(|s| s.matches(row) || common && !rows.iter().any(|r| s.matches(r)))
+            .map(|s| json!({"name":s.title(),"kind":if s.matches(row) { "Compte dédié" } else { "Compte commun" },"next":next}))
+            .collect();
+        Ok(json!({"label":row["label"],"user":row["user"],"default":row["default"],"usages":usages,
+            "seal":book_seal(rows, &self.active)}))
+    }
     // Les restrictions du carnet concernent la résolution des profils.
     // Elles ne changent ni l'identité ni les privilèges du processus local.
     pub(crate) fn windows_token(&self) -> Value {
@@ -483,7 +530,12 @@ impl Directory {
             #[cfg(any(windows, test))]
             {
                 let _guard = system::lock("Accounts")?;
-                let rows = update(load()?, id, None)?;
+                let rows = load()?;
+                // L’aperçu montré à l’écran doit encore dire vrai.
+                if field(v, "seal") != book_seal(&rows, &self.active) {
+                    return Err(STALE_BOOK.into());
+                }
+                let rows = update(rows, id, None)?;
                 system::write_book(&rows)?;
                 if self.active.eq_ignore_ascii_case(id) {
                     self.activate("", None);
@@ -606,6 +658,50 @@ mod tests {
             invalid[0]["scopes"] = bad;
             assert!(book(&invalid).is_err());
         }
+    }
+    #[test]
+    fn l_apercu_de_suppression_nomme_les_usages_et_le_repli() {
+        let id = "b".repeat(32);
+        let mut rows = vec![row(), second()];
+        assign(&mut rows, &id, Scope::Directory).unwrap();
+        assign(&mut rows, &id, Scope::Laps).unwrap();
+        let mut d = Directory::default();
+        d.activate(ID, Some(fake("commun")));
+        d.bindings.refresh(&rows);
+        let names = |v: &Value| v["usages"].as_array().unwrap().iter()
+            .map(|u| format!("{} · {}", string_of(&u["name"]), string_of(&u["next"]))).collect::<Vec<_>>();
+        let seen = d.delete_effects(&rows, &id).unwrap();
+        let common = format!("Compte commun · {}", fake("commun").user);
+        assert_eq!(names(&seen), [format!("Annuaire · {common}"), format!("Windows LAPS · {common}")]);
+        // Le compte commun lui-même : seuls les usages sans profil dédié changent.
+        let seen = d.delete_effects(&rows, ID).unwrap();
+        assert_eq!(seen["default"], true);
+        assert!(matches!(&names(&seen)[..], [one] if one.starts_with("Postes distants · Session Windows")));
+        // Un autre profil enregistré, sans usage ni activité, ne touche rien.
+        assign(&mut rows, "", Scope::Laps).unwrap();
+        assign(&mut rows, "", Scope::Directory).unwrap();
+        assert!(names(&d.delete_effects(&rows, &id).unwrap()).is_empty());
+        // Un compte commun bloqué n’est jamais présenté comme un repli.
+        assign(&mut rows, &id, Scope::Laps).unwrap();
+        d.activate("", None);
+        d.bindings.default_blocked = true;
+        assert!(names(&d.delete_effects(&rows, &id).unwrap())[0].contains("bloqué"));
+        for bad in ["", "c"] {
+            assert_eq!(d.delete_effects(&rows, bad).unwrap_err(), MISSING);
+        }
+        let text = d.delete_effects(&rows, &id).unwrap().to_string();
+        assert!(!text.contains("protected") && !text.contains("caca"));
+    }
+    #[test]
+    fn un_usage_modifie_apres_l_apercu_annule_la_suppression() {
+        let mut rows = vec![row(), second()];
+        let first = book_seal(&rows, ID);
+        assert_ne!(first, book_seal(&rows, ""));
+        assign(&mut rows, ID, Scope::Laps).unwrap();
+        assert_ne!(first, book_seal(&rows, ID));
+    }
+    fn string_of(v: &Value) -> &str {
+        v.as_str().unwrap()
     }
     #[test]
     fn affectation_et_retrait_explicites_seulement() {

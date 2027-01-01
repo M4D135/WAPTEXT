@@ -40,7 +40,7 @@ pub(crate) fn branch_in_scope(dn: &str) -> bool {
 #[path = "directory/ldap/card.rs"]
 mod card;
 pub(crate) mod desk;
-mod journal;
+pub(crate) mod journal;
 mod laps;
 #[cfg(any(windows, test))]
 mod ldap;

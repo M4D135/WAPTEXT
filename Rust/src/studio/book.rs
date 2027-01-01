@@ -1,7 +1,7 @@
 //! Journal opérateur en mémoire. Un ticket contient un code d'action connu
 //! et deux horloges. Ni la requête ni la réponse ne sont conservées.
 //! Les confirmations, les accès et les opérations restent dans le contrôleur.
-mod journal;
+pub(crate) mod journal;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::VecDeque;

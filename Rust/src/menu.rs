@@ -17,7 +17,9 @@ const LIMIT: usize = 16 * 1024 * 1024;
 const INVALID: &str = "Sauvegarde invalide ou destinée à un autre fichier INI.";
 const CLOSED: &str = "Fermez la console WAPT avant la mise à jour du menu.";
 const MISSING: &str = "Fichier INI introuvable. Ouvrez puis fermez la console WAPT.";
-const VERSION: &str = "3.5-32";
+const MOVED: &str =
+    "Le menu a changé depuis la comparaison. Comparez de nouveau avant de le remplacer.";
+pub(crate) const VERSION: &str = "3.5-33";
 static SERIAL: Mutex<()> = Mutex::new(());
 
 fn same_path(value: &Value, p: &Path) -> bool {
@@ -123,6 +125,7 @@ fn operation(
     copy: Option<&Path>,
     dir: &Path,
     live: bool,
+    seen: Option<&str>,
 ) -> Result<Value> {
     if !matches!(mode, "sync" | "replace" | "remove" | "restore" | "audit")
         || copy.is_some() != (mode == "restore")
@@ -181,6 +184,9 @@ fn operation(
         return Err(CLOSED.into());
     }
     let doc = Ini::parse(io::read(ini, LIMIT)?)?;
+    if seen.is_some_and(|s| s != stamp_of(&doc.bytes)) {
+        return Err(MOVED.into());
+    }
     let mut result = idle("Menu déjà à jour.", false);
     let mut operation = "Replace";
     let next;
@@ -289,6 +295,7 @@ fn preview(root: &Path, ini: &Path) -> Result<Value> {
         Err(reason) => json!({"unreadable":reason,"proposed":18}),
     };
     result["ini"] = json!(ini);
+    result["target"] = json!(ini.with_file_name(format!("{}<date>.json", prefix(ini)?)));
     result["revision"] = json!(stamp_of(&doc.bytes));
     result["copies"] = copies(ini, &doc)?;
     Ok(result)
@@ -329,16 +336,38 @@ fn stamp_of(bytes: &[u8]) -> String {
     hash.as_ref().iter().map(|x| format!("{x:02x}")).collect()
 }
 
-/// Point d'entrée de production. Le profil cible est toujours celui du
-/// processus utilisateur. Les chemins de l'INI et des journaux restent locaux.
-pub fn apply(root: &Path, mode: &str, backup: Option<&Path>) -> Result<Value> {
+/// Dossier des journaux et INI du profil Windows en cours.
+fn profile() -> Result<(PathBuf, PathBuf)> {
     let base = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .ok_or("Profil utilisateur manquant.")?;
-    let dir = base.join("DEMO00-WaptExternalTools");
-    let ini = base.join("waptconsole").join("waptconsole.ini");
-    let outcome = operation(root, &ini, mode, backup, &dir, true);
+    Ok((
+        base.join("DEMO00-WaptExternalTools"),
+        base.join("waptconsole").join("waptconsole.ini"),
+    ))
+}
+/// Comparaison affichée avant le remplacement. Lecture seule.
+#[allow(dead_code)]
+pub fn preview_profile(root: &Path) -> Result<Value> {
+    preview(root, &profile()?.1)
+}
+/// Remplacement confirmé après comparaison. Il ne vaut que pour le fichier comparé.
+#[allow(dead_code)]
+pub fn replace(root: &Path, revision: &str) -> Result<Value> {
+    if revision.len() != 64 {
+        return Err("Comparez les deux menus avant le remplacement.".into());
+    }
+    launch(root, "replace", None, Some(revision))
+}
+/// Point d'entrée de production. Le profil cible est toujours celui du
+/// processus utilisateur. Les chemins de l'INI et des journaux restent locaux.
+pub fn apply(root: &Path, mode: &str, backup: Option<&Path>) -> Result<Value> {
+    launch(root, mode, backup, None)
+}
+fn launch(root: &Path, mode: &str, backup: Option<&Path>, seen: Option<&str>) -> Result<Value> {
+    let (dir, ini) = profile()?;
+    let outcome = operation(root, &ini, mode, backup, &dir, true, seen);
     if mode != "audit" && io::exists(&dir).unwrap_or(false) {
         let status = match &outcome {
             Ok(data) if data["pending"] == true => {
@@ -359,5 +388,5 @@ pub fn apply(root: &Path, mode: &str, backup: Option<&Path>) -> Result<Value> {
 /// Le marqueur de version de test est écrit à côté de la copie de l'INI.
 #[cfg_attr(not(test), allow(dead_code))]
 pub fn apply_at(root: &Path, ini: &Path, mode: &str, backup: Option<&Path>) -> Result<Value> {
-    operation(root, ini, mode, backup, ini.parent().ok_or(MISSING)?, false)
+    operation(root, ini, mode, backup, ini.parent().ok_or(MISSING)?, false, None)
 }

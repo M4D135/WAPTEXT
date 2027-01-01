@@ -114,21 +114,21 @@ try{
  for(const width of [510,780,1280]){
   await page.setViewportSize({width,height:800});
   const targets=await page.locator('nav [data-go]').evaluateAll(els=>els.map(e=>e.dataset.go));
-  assert.equal(targets.length,28);assert.equal(new Set(targets).size,28);assert(targets.includes('Lots')&&!targets.includes('deploiement')&&!targets.includes('Operations'),'Déploiement a une seule entrée');assert(targets.includes('Traiter'));assert(!targets.includes('Inventaire'),'La fiche a une seule entrée');assert(targets.includes('Supervision'));assert(!targets.includes('Liste'));assert(targets.includes('ClientWapt'));assert(targets.includes('Pack'));assert(targets.includes('Lots'));assert(targets.includes('Console'));
+  assert.equal(targets.length,26);assert.equal(new Set(targets).size,26);assert(targets.includes('Lots')&&!targets.includes('deploiement')&&!targets.includes('Operations'),'Déploiement a une seule entrée');assert(targets.includes('Traiter'));assert(!targets.includes('Inventaire'),'La fiche a une seule entrée');assert(targets.includes('Supervision'));assert(!targets.includes('Liste'));assert(targets.includes('ClientWapt'));assert(targets.includes('Lieux')&&!targets.includes('Pack')&&!targets.includes('Entreprise'));assert(targets.includes('Lots'));assert(targets.includes('Console'));
   if(width<=1010){
    assert.equal(await page.locator('#nav .wx-disclosure:visible').count(),0);
-   assert.equal(await page.locator('#nav button[data-go]:visible').count(),28);
+   assert.equal(await page.locator('#nav button[data-go]:visible').count(),26);
    assert(await page.locator('#nav').evaluate(n=>n.scrollWidth<=n.clientWidth+1&&
     Array.from(n.querySelectorAll('button[data-go]')).every(b=>b.title&&b.title===b.getAttribute('aria-label')&&b.getBoundingClientRect().width<=n.clientWidth)));
-   const ids=['ClientWapt','Pack','Entreprise','Lieux','Reglages','Compte','Menu'];
+   const ids=['ClientWapt','Lieux','Reglages','Compte','Menu'];
    const shapes=await page.evaluate(ids=>ids.map(id=>document.querySelector('#nav [data-go="'+id+'"] path').getAttribute('d')),ids);
    assert.equal(new Set(shapes).size,ids.length);
    const client=page.locator('#nav [data-go=ClientWapt]'),hint=page.locator('#wx-nav-hint');
    await client.scrollIntoViewIfNeeded();await client.hover();await hint.waitFor();
    assert.equal(await hint.textContent(),'Client WAPT');
    await client.focus();await page.keyboard.press('ArrowDown');
-   assert.equal(await page.evaluate(()=>document.activeElement.dataset.go),'Pack');
-   assert.equal(await hint.textContent(),'Configuration portable');
+   assert.equal(await page.evaluate(()=>document.activeElement.dataset.go),'Lieux');
+   assert.equal(await hint.textContent(),'Sites et codes');
    for(const [key,target] of [['Home','Parc'],['End','Menu']]){
     await page.keyboard.press(key);
     await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
@@ -206,10 +206,10 @@ try{
  assert.equal(await page.locator('#Interventions').evaluate(n=>getComputedStyle(n).animationName),'none');
  await nav('Reglages');await ready();
  await page.evaluate(()=>{window.rejectStyle=true});
- await settings.getByRole('button',{name:'Tout réactiver'}).click();await apply.click();
+ await settings.getByRole('button',{name:'Tout activé'}).click();await apply.click();
  await page.waitForFunction(()=>!displayState.pending());assert(!await feature('Console').isChecked());
  await page.evaluate(()=>{window.rejectStyle=false});
- await settings.getByRole('button',{name:'Tout réactiver'}).click();await apply.click();
+ await settings.getByRole('button',{name:'Tout activé'}).click();await apply.click();
  await page.waitForFunction(()=>!displayState.pending());assert(await feature('Console').isChecked());
  assert(await page.locator('#finder').isVisible());
  assert.deepEqual(await page.evaluate(()=>styleSent.disabled),[]);

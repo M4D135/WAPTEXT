@@ -38,7 +38,9 @@ function bridge(target){
      if(!v.approved)return reply({},{action:op,error:'Opération annulée. Rien n’a été envoyé.',decision:'cancelled',effect:'none'});
      return reply({message:'Demande acceptée.',Confirmed:true,NewName:'P990001AA001013'},{action:op});
     case 'Service':return reply({state:'En cours',mode:'Automatique',path:'C:\\Demo\\service.exe'});
-    case 'DeleteAccount':return reply({message:'Profil supprimé.',accounts:[account('a','Assistance')],active:'a'});
+    case 'DeleteAccount':
+     if(v.preview){window.calls.pop();return reply({waiting:[],usages:[{name:'Annuaire',kind:'Compte dédié',next:'Compte commun · DEMO\\\\assistance'}],seal:'e1'})}
+     return reply({message:'Profil supprimé.',accounts:[account('a','Assistance')],active:'a'});
     // Les vues composées par Rust ne servent pas ici.
     case 'Studio':return reply({},{error:'Vue absente du banc.'});
     case 'Admin':return window.admin(v,reply)
@@ -126,8 +128,9 @@ function bridge(target){
   // Une confirmation locale n’expire pas et garde son rappel.
   await goToPage(page,'Compte');await page.locator('#profiles').getByRole('button',{name:'Supprimer'}).last().click();
   await page.waitForSelector('#confirmDialog[open]');
-  assert.ok(await seen('#confirmImpact'));assert.ok(!await seen('#confirmFacts'));assert.ok(!await seen('#confirmTime'));
-  assert.equal(await page.locator('#confirmTime *,#confirmFacts *').count(),0,'Rien ne reste de la confirmation précédente');
+  assert.ok(await seen('#confirmFacts'));assert.ok(!await seen('#confirmTime'));
+  assert.match((await page.textContent('#confirmFacts')).replace(/\s+/g,' '),/Annuaire : compte dédié retiré\. Remplacé par : Compte commun · DEMO/);
+  assert.equal(await page.locator('#confirmTime *').count(),0,'Rien ne reste de la confirmation précédente');
   await run(600000);assert.ok(await seen('#confirmDialog'));
   await reset();await approve();await ready();
   assert.deepEqual((await calls()).map(c=>c.action),['DeleteAccount']);

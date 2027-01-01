@@ -255,7 +255,7 @@ pub(super) const RULES: [&str; 5] = [
     "linkedCodes",
 ];
 
-fn complete(current: &mut Value, incoming: &Value) -> Result<(), String> {
+pub(super) fn complete(current: &mut Value, incoming: &Value) -> Result<(), String> {
     let before = string(&current["code"]);
     let after = string(&incoming["code"]);
     if valid_code(before) && valid_code(after) && before != after {

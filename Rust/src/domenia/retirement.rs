@@ -47,8 +47,11 @@ impl Report {
     }
 
     /// Rend vrai si une suite pouvait encore être préparée depuis ce dossier.
+    pub(super) fn armed(&self) -> bool {
+        self.current() || self.removable
+    }
     pub(super) fn disarm(&mut self) -> bool {
-        let armed = self.current() || self.removable;
+        let armed = self.armed();
         self.closed = true;
         self.removable = false;
         armed

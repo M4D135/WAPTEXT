@@ -31,7 +31,7 @@ impl Fixture {
         let result = Self(base);
         let pack = result.pack();
         fs::create_dir(&pack).unwrap();
-        for dir in ["Web", "WebView2"] {
+        for dir in ["Web", "WebView2", "Aide"] {
             fs::create_dir(pack.join(dir)).unwrap();
         }
         for name in builder::FILES {
@@ -50,7 +50,27 @@ impl Drop for Fixture {
 }
 
 #[test]
-fn installer_requires_nine_nonempty_files() {
+fn installer_includes_only_the_shipped_guides() {
+    let guides = waptext::aide::files();
+    let listed: Vec<_> = builder::FILES
+        .into_iter()
+        .filter(|name| name.starts_with("Aide/"))
+        .collect();
+    assert_eq!(listed, guides);
+    let recipe = include_str!("../../Tests/installation-personnelle.ps1");
+    let section = recipe
+        .split_once("$expected = @(")
+        .unwrap()
+        .1
+        .split_once("\n)")
+        .unwrap()
+        .0;
+    let names: Vec<_> = section.split('\'').skip(1).step_by(2).collect();
+    assert_eq!(names, builder::FILES);
+}
+
+#[test]
+fn installer_requires_all_nonempty_files() {
     let fixture = Fixture::new();
     let pack = fixture.pack();
     assert_eq!(
@@ -71,13 +91,22 @@ fn installer_requires_nine_nonempty_files() {
 fn installer_refuses_unlisted_files_and_directories() {
     let fixture = Fixture::new();
     let pack = fixture.pack();
-    for extra in ["exemple.ini", "Web/notes.txt", "WebView2/test.log"] {
+    for extra in [
+        "exemple.ini",
+        "Web/notes.txt",
+        "WebView2/test.log",
+        "Aide/INATTENDU.html",
+        "Aide/notes.js",
+    ] {
         fs::write(pack.join(extra), b"demo").unwrap();
         assert!(builder::checked_payload(&pack).is_err(), "{extra}");
         fs::remove_file(pack.join(extra)).unwrap();
     }
-    fs::create_dir(pack.join("Web/archive")).unwrap();
-    assert!(builder::checked_payload(&pack).is_err());
+    for folder in ["Web/archive", "Aide/archive"] {
+        fs::create_dir(pack.join(folder)).unwrap();
+        assert!(builder::checked_payload(&pack).is_err());
+        fs::remove_dir(pack.join(folder)).unwrap();
+    }
 }
 
 #[cfg(unix)]
@@ -92,8 +121,8 @@ fn installer_refuses_linked_root_ancestor_directory_and_file() {
     let parent = fixture.0.join("parent");
     symlink(&fixture.0, &parent).unwrap();
     assert!(builder::checked_payload(&parent.join("pack")).is_err());
-    for name in ["Web", "WAPTEXT.exe"] {
-        let original = fixture.0.join(name);
+    for name in ["Web", "WAPTEXT.exe", "Aide", "Aide/index.html"] {
+        let original = fixture.0.join("original");
         fs::rename(pack.join(name), &original).unwrap();
         symlink(&original, pack.join(name)).unwrap();
         assert!(builder::checked_payload(&pack).is_err(), "{name}");

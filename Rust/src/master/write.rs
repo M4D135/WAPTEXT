@@ -30,7 +30,17 @@ impl Origin {
         }
     }
 
-    pub(super) fn persist(&self, expected: &Value, next: &Value) -> Result<()> {
+    pub(super) fn dir(&self) -> &Path {
+        &self.dir
+    }
+    /// `strict` : sans copie de l’état actuel, rien n’est remplacé. Sinon l’échec de la
+    /// copie revient à l’appelant, à dire à côté du succès.
+    pub(super) fn persist(
+        &self,
+        expected: &Value,
+        next: &Value,
+        strict: bool,
+    ) -> Result<Option<&'static str>> {
         let mut name = self.name.try_lock().map_err(|_| BUSY)?;
         let _parents = directory(&self.dir)?.ok_or(BAD_PATH)?;
         let current = self.dir.join(*name);
@@ -62,7 +72,7 @@ impl Origin {
         };
         check(&mut file)?;
         if replacing && next == expected {
-            return Ok(());
+            return Ok(None);
         }
 
         let mut text = serde_json::to_string_pretty(next).map_err(|_| FORMAT)?;
@@ -75,6 +85,12 @@ impl Origin {
         if checked(&text).as_ref() != Some(next) {
             return Err(FORMAT);
         }
+        // Une archive ou un marqueur restent en place : seul le JSON a besoin d’une copie.
+        let warning = match replacing.then(|| super::copies::keep(&self.dir, &mut file)) {
+            Some(Err(reason)) if strict => return Err(reason),
+            Some(Err(reason)) => Some(reason),
+            _ => None,
+        };
         let temp = Temporary::prepare(&self.dir, text.as_bytes())?;
         // Le fichier a pu être renommé pendant la préparation. Contrôler de
         // nouveau les parents, le contenu et l'identité à l'emplacement final.
@@ -87,7 +103,7 @@ impl Origin {
         let _ = file.unlock();
         publish(&temp.path, &target, replacing, id)?;
         *name = JSON;
-        Ok(())
+        Ok(warning)
     }
 }
 
@@ -188,12 +204,12 @@ fn original(path: &Path, replacing: bool) -> Result<File> {
     })
 }
 
-struct Temporary {
-    path: PathBuf,
-    id: Identity,
+pub(super) struct Temporary {
+    pub(super) path: PathBuf,
+    pub(super) id: Identity,
 }
 impl Temporary {
-    fn prepare(dir: &Path, bytes: &[u8]) -> Result<Self> {
+    pub(super) fn prepare(dir: &Path, bytes: &[u8]) -> Result<Self> {
         use ring::rand::{SecureRandom, SystemRandom};
         let mut nonce = [0; 16];
         SystemRandom::new().fill(&mut nonce).map_err(|_| WRITE)?;
@@ -248,7 +264,7 @@ impl Drop for Temporary {
 }
 
 #[cfg(unix)]
-fn publish(temp: &Path, target: &Path, replacing: bool, _: Identity) -> Result<()> {
+pub(super) fn publish(temp: &Path, target: &Path, replacing: bool, _: Identity) -> Result<()> {
     if replacing {
         fs::rename(temp, target)
     } else {
@@ -266,7 +282,7 @@ fn publish(temp: &Path, target: &Path, replacing: bool, _: Identity) -> Result<(
 }
 
 #[cfg(windows)]
-fn publish(temp: &Path, target: &Path, replacing: bool, id: Identity) -> Result<()> {
+pub(super) fn publish(temp: &Path, target: &Path, replacing: bool, id: Identity) -> Result<()> {
     use windows::{
         core::HSTRING,
         Win32::Storage::FileSystem::{MoveFileW, ReplaceFileW, REPLACE_FILE_FLAGS},

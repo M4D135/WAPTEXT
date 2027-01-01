@@ -24,6 +24,7 @@ __pycache__/
 !Tests/decoupage.json
 !DEMO00-WaptExternalTools/pack/WAPTEXT/wapt_tools.json
 DEMO00-WaptExternalTools/pack/WAPTEXT/Web/
+DEMO00-WaptExternalTools/pack/WAPTEXT/Aide/
 out/
 private/
 secrets/

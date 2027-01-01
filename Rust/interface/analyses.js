@@ -17,10 +17,10 @@
  const push=(map,key,value)=>{const list=map.get(key);if(list)list.push(value);else map.set(key,[value])};
 
  // Versions d’agent face à une référence. Sans référence lisible, personne n’est en retard.
- function agents(rows,reference){
+ function agents(rows,reference,agentParts){
   const parse=v=>/^\d{1,9}(?:\.\d{1,9}){1,5}$/.test(clean(v))?clean(v).split('.').map(Number):null;
   const order=(a,b)=>{for(let i=0;i<Math.max(a.length,b.length);i++){const d=(a[i]||0)-(b[i]||0);if(d)return d}return 0};
-  const ref=parse(reference),out={reference:ref?clean(reference):'',late:[],same:[],newer:[],unknown:[],versions:[]},seen=new Map();
+  const known=parse(reference),ref=known&&known.slice(0,window.wxSeuils.parts(clean(reference),agentParts)),out={reference:known?clean(reference):'',late:[],same:[],newer:[],unknown:[],versions:[]},seen=new Map();
   for(const r of rows){
    const v=parse(r.version);
    if(!v){out.unknown.push(r);continue}
@@ -62,7 +62,8 @@
  }
  const systemDrive=w=>{const list=Array.isArray(w?.drives)?w.drives:[];return list.find(d=>d?.system===true)||list.find(d=>/^c:?$/i.test(clean(d?.name)))||null};
  // Les seuils de toutes les listes « Matériel à renouveler », dits à côté de chaque nombre.
- const LIMITS=Object.freeze({diskPercent:10,diskGib:10,memoryGib:8,ageYears:5});
+ // La place libre se règle dans Réglages, « Seuils du parc ».
+ const LIMITS=Object.freeze({get diskPercent(){return window.wxSeuils.diskPercent},get diskGib(){return window.wxSeuils.diskGib},memoryGib:8,ageYears:5});
  // Windows lit un peu moins que la mémoire achetée : 7,8 Gio pour une barrette de 8 Go.
  const SHARE=.93;
  function hardware(rows,extended,{diskPercent=LIMITS.diskPercent,diskGib=LIMITS.diskGib,memoryGib=LIMITS.memoryGib,ageYears=LIMITS.ageYears}={},now=Date.now()){
@@ -70,8 +71,8 @@
   for(const row of rows){
    const w=wide(row),measured=time(w?.measured),disk=systemDrive(w);
    if(disk&&disk.size>0&&Number.isFinite(disk.free)){
-    const percent=100*disk.free/disk.size,free=disk.free/GIB;
-    if(percent<diskPercent||free<diskGib)out.disk.push({row,value:disk.free,percent,measured,source:'Disque '+clean(disk.name)})
+    const percent=100*disk.free/disk.size;
+    if(window.wxSeuils.low(disk.free,disk.size,{diskPercent,diskGib}))out.disk.push({row,value:disk.free,percent,measured,source:'Disque '+clean(disk.name)})
    }else out.unknown.disk++;
    if(w?.memory>0){if(w.memory<memoryGib*SHARE*GIB)out.memory.push({row,value:w.memory,measured,source:'Mémoire vive'})}
    else out.unknown.memory++;

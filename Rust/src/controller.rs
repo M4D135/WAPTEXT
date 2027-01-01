@@ -10,6 +10,7 @@ use std::sync::{
 use crate::clock::Instant;
 use std::time::Duration;
 
+pub(crate) mod demonstration;
 mod moteur;
 pub(crate) use moteur::*;
 
@@ -115,7 +116,7 @@ fn response(action: &str, r: Data) -> String {
 fn phase(action: &str) -> &'static str {
     match action {
         "Init" => "init",
-        "ApplyMenu" | "RestoreMenu" => "menu",
+        "PreviewMenu" | "ApplyMenu" | "RestoreMenu" => "menu",
         "Fleet" => "fleet",
         "UseAccount" | "DeleteAccount" | "TestAccount" | "SaveAccount" | "SessionAccount" => {
             "accounts"
@@ -142,10 +143,20 @@ fn phase(action: &str) -> &'static str {
         _ => "",
     }
 }
+/// L’essai s’arrête avant l’Explorateur.
+fn open_folder(dir: &std::path::Path) -> Result<(), String> {
+    #[cfg(all(windows, not(test)))]
+    return crate::desktop::open_directory(dir);
+    #[cfg(not(all(windows, not(test))))]
+    {
+        let _ = dir;
+        Ok(())
+    }
+}
 const OFF: &str = "Fonction désactivée dans la configuration.";
 /// Cases de Fonctionnalités dont dépend une demande. Une seule coupée la refuse, d’où
 /// qu’elle vienne : bouton, raccourci, console ou menu contextuel.
-fn switches(v: &Value) -> &'static [&'static str] {
+fn operation_switches(v: &Value) -> &'static [&'static str] {
     match (string(&v["action"]), string(&v["op"])) {
         ("QuickCheck", _) => &["Toolbox", "quickCheck"],
         ("Protection", _) => &["Toolbox", "protection"],
@@ -203,15 +214,13 @@ fn switches(v: &Value) -> &'static [&'static str] {
         ("Api", "fleetAudit") => &["Applications", "fleetAudit"],
         ("BoardMemory", "versions") => &["Supervision", "boardVersions"],
         ("BoardMemory", _) => &["Supervision", "slideAnon"],
-        ("SaveStyle", _) if v["style"].get("software").is_some() => &["Applications", "softwareRules"],
         ("Admin", "Capabilities") if v["packages"].is_array() => &["preflight"],
         ("Admin", "SetAside") if v["reason"] != "" => &["setAside"],
-        ("Waves", _) | ("Admin", "CampaignPreview") if v["mode"] == "one" => &["wavePreview"],
+        ("Waves", _) if v["mode"] == "one" => &["waves", "wavePreview"],
+        ("Admin", "CampaignPreview") if v["mode"] == "one" => &["deploiement", "campaign", "wavePreview"],
         ("Admin", "wake") => &["Toolbox", "wake"],
         ("Admin", "wuaScan") => &["Toolbox", "wuaScan"],
         ("Admin", "removeHost" | "HostCopy") => &["Toolbox", "removeHost"],
-        ("SaveStyle", _) if v["style"].get("campaignModels").is_some() => &["campaign", "campaignModels"],
-        ("SaveStyle", _) if v["style"].get("packageProfiles").is_some() => &["packageProfiles"],
         // Effacer la campagne gardée et fermer la simulation restent toujours possibles.
         ("Admin", "CampaignKeep" | "CampaignRestore") => &["deploiement", "campaign", "campaignKeep"],
         ("Admin", "CampaignDecide" | "CampaignRetry") => &["deploiement", "campaign", "campaignRule"],
@@ -223,6 +232,99 @@ fn switches(v: &Value) -> &'static [&'static str] {
         ("Admin", "CampaignPrepare") => &["deploiement", "campaign", "send", "deploy.install"],
         ("Admin", "CampaignPreview" | "CampaignRead") => &["deploiement", "campaign"],
         _ => &[],
+    }
+}
+/// Les autres actions suivent leur écran et les options du profil.
+fn switches(v: &Value) -> Vec<&str> {
+    let extra = operation_switches(v);
+    if !extra.is_empty() && !matches!(string(&v["action"]), "Studio" | "SaveStyle") {
+        return extra.to_vec();
+    }
+    if v["action"] == "Studio" {
+        // Chaque écran se coupe en entier, puis geste par geste. L’annuaire a ses propres règles.
+        let module = string(&v["module"]);
+        let feature = match (module, string(&v["form"]["op"])) {
+            ("Lieux", "importPlaces" | "dropPlaces" | "mapPlaces") => "siteImport",
+            ("Lieux", "exportPlaces") => "siteExport",
+            ("Lieux", "deletePlace") => "removeSite",
+            ("Lieux", "googleMaps") => "geo",
+            ("Lieux", "mergePlaces") => "placeChecks",
+            ("Pack", "compareMaster") => "masterCompare",
+            ("Pack", "copyMaster" | "undoMaster") => "masterCopies",
+            ("ClientWapt", "dates") => "certDates",
+            ("Terrain", "sheet") => "print",
+            ("Operations", op) if op.starts_with("journal") => "operationJournal",
+            _ => module,
+        };
+        if module == "Reglages" {
+            return vec![];
+        }
+        let mut keys = vec![module, feature];
+        keys.extend_from_slice(extra);
+        return keys;
+    }
+    let op = string(&v["op"]);
+    match string(&v["action"]) {
+        "Demonstration" => vec!["demonstration", "Postes", "Lots", "Annuaire"],
+        "Move" => vec!["move"],
+        "FindOU" => vec!["Ou"],
+        "Rename" => vec!["rename"],
+        "Names" | "FindName" => vec!["Renommer"],
+        "Share" => vec!["Partage"],
+        "Ping" => vec!["Ping"],
+        "Service" => vec!["Service"],
+        "Cache" => vec!["Cache"],
+        "OpenCache" => vec!["openCache"],
+        "Journaux" => vec!["Journaux"],
+        "OpenLogs" => vec!["openLogs"],
+        "Laps" => vec!["Laps"],
+        "CopyLaps" => vec!["copyLaps"],
+        "Console" => vec!["Console"],
+        "DirectoryCard" => vec!["Annuaire"],
+        "DirectoryAccount" => vec!["quickAccounts"],
+        "CreateHours" => vec!["schedule"],
+        "BuildWapt" => vec!["build"],
+        "SignWapt" => vec!["sign"],
+        "UploadWapt" => vec!["upload"],
+        "SaveAccount" | "DeleteAccount" => vec!["profiles"],
+        "RepairHost" => vec!["repair"],
+        "Fleet" | "ExportFleet" => vec!["windows"],
+        "Convert" | "ImportList" => vec!["names"],
+        "Waves" => vec!["waves"],
+        "ExportPresentation" if string(&v["format"]).starts_with("board") => vec!["boardFiles"],
+        "ExportPresentation" => vec!["slides"],
+        "SavePins" => vec!["widgets"],
+        "AppState" | "OpenMaster" => vec!["appState"],
+        "OpenGuide" => vec!["guides"],
+        "NewsSeen" => vec!["news"],
+        "PreviewMenu" => vec!["Menu"],
+        "ApplyMenu" => vec!["menuWrite"],
+        "RestoreMenu" => vec!["menuRestore"],
+        "Notes" => vec!["Traiter"],
+        "SaveStyle" => [("software", "softwareRules"), ("thresholds", "thresholds"), ("campaignModels", "campaignModels"), ("packageProfiles", "packageProfiles")]
+            .into_iter()
+            .filter_map(|(key, feature)| v["style"].get(key).map(|_| feature))
+            .chain(v["style"].get("campaignModels").map(|_| "campaign"))
+            .collect(),
+        "Api" => match op {
+            "notes" => vec!["Traiter"],
+            "software" => vec!["software"],
+            "host" => vec!["packages"],
+            "updates" => vec!["updates"],
+            "equipment" => vec!["hardware"],
+            "agentUsers" => vec!["agentUsers"],
+            "inventory" => vec!["Inventaire"],
+            "tracking" | "tasks" => vec!["tracking"],
+            "report" | "reports" => vec!["reports"],
+            _ => vec![],
+        },
+        "Admin" => match op {
+            "TestServer" => vec!["serverTest"],
+            "LocalPreview" | "LocalClear" => vec!["localData"],
+            "SendsRead" | "SendsPurge" | "SendsPurgeConfirm" => vec!["sendReceipts"],
+            _ => vec![],
+        },
+        _ => vec![],
     }
 }
 // Seul un libellé de la liste fermée est journalisé, jamais l'erreur brute.
@@ -303,10 +405,7 @@ impl<'a> Controller<'a> {
         if self.started
             && !self.prete
             && self.pending.is_none()
-            && !self.disabled.as_array().is_some_and(|ids| {
-                ids.iter()
-                    .any(|id| id == "Annuaire" || id == "adDesk" || id == "adMaintenance")
-            })
+            && !self.off("adMaintenance")
         {
             self.backup_clock.poll(Instant::now(), || {
                 let started = Instant::now();
@@ -363,6 +462,8 @@ impl<'a> Controller<'a> {
             result["summaryDays"] = json!(crate::prefs::summary_days(None).ok().flatten());
         }
         result["notes"] = json!(true);
+        result["appState"] = json!(!self.off("appState"));
+        result["help"] = crate::aide::init();
         result["connection"] = admin::init_info();
         self.serveur = string(&result["connection"]["server"])
             .trim_end_matches('/')
@@ -398,11 +499,17 @@ impl<'a> Controller<'a> {
     fn mark(&self, style: &mut Value) {
         if style.is_object() {
             style["readOnly"] = json!(self.read_only);
+            style["origin"] = json!({"disabled":prefs::origin("disabled"),"thresholds":prefs::origin("thresholds")});
         }
     }
     /// Réglages d’affichage relus. Couper la reprise efface la vue déjà retenue.
     fn suivre(&mut self, style: &mut Value) {
-        self.disabled = prefs::switched_off(style);
+        let off = prefs::switched_off(style);
+        // Un aperçu préparé par une fonction coupée depuis ne part plus.
+        if off != self.disabled {
+            self.session.cancel_plans();
+        }
+        self.disabled = off;
         // Dès la case décochée : plus rien ne pourrait rendre ces postes depuis l’écran.
         if self.off("setAside") {
             self.session.drop_aside();
@@ -487,20 +594,14 @@ impl<'a> Controller<'a> {
         if action == "Studio" && v["module"].as_str() != Some(string(&v["module"])) {
             return Err("Nom de module invalide.".into());
         }
-        if (action == "Notes" || action == "Api" && v["op"] == "notes") && self.off("Traiter") {
-            return Err(OFF.into());
-        }
         // Chronologie et plantages lisent les mêmes événements : l’une des deux suffit.
-        if action == "Crashes" && self.off("history") && (self.off("Toolbox") || self.off("crashes")) {
+        if action == "Crashes" && self.off("history") && self.off("crashes") {
             return Err(OFF.into());
         }
         if switches(v).iter().any(|id| self.off(id)) {
             return Err(OFF.into());
         }
         if matches!(action.as_str(), "Api" | "Admin") {
-            if v["op"] == "TestServer" && self.off("serverTest") {
-                return Err("Fonction désactivée dans la configuration.".into());
-            }
             // Le réglage décide des serveurs à lister, jamais la demande reçue.
             if matches!(string(&v["op"]), "probe" | "DiscoverTLS") {
                 v["servers"] = json!(!self.off("serverList"));
@@ -514,29 +615,16 @@ impl<'a> Controller<'a> {
                 return Err("Fonction désactivée dans la configuration.".into());
             }
         }
-        if action == "DirectoryAccount" && (self.off("Annuaire") || self.off("quickAccounts")) {
-            return Err("Fonction désactivée dans la configuration.".into());
-        }
         if action == "Studio"
             && v["module"] == "Terrain"
             && v["form"].get("background").is_some()
-            && self.disabled.as_array().is_some_and(|ids| {
-                ids.iter()
-                    .any(|id| matches!(id.as_str(), Some("Terrain" | "map" | "mapOnline")))
-            })
+            && self.off("mapOnline")
         {
-            return Err("Fonction désactivée dans la configuration.".into());
-        }
-        if action == "Studio" && v["module"] == "Terrain" && v["form"]["op"] == "sheet" && self.off("print") {
             return Err("Fonction désactivée dans la configuration.".into());
         }
         if action == "Studio" && v["module"] == "Annuaire" {
             let op = string(&v["form"]["op"]);
-            let blocked = |id: &str| {
-                self.disabled
-                    .as_array()
-                    .is_some_and(|a| a.iter().any(|v| v == id))
-            };
+            let blocked = |id: &str| prefs::cut(&self.disabled, id);
             self.studio
                 .directory
                 .measure_performance(!blocked("adPerformance"));
@@ -583,6 +671,11 @@ impl<'a> Controller<'a> {
                     && blocked("adMembershipBatch")
                 || matches!(op, "adPrepareDraft" | "adDraftNext") && blocked("directoryEdit")
                 || op == "ldapPreview" && blocked("ldapSearch")
+                || matches!(
+                    op,
+                    "records" | "saveCard" | "saveSearch" | "reopenSearch" | "recordA" | "recordB"
+                        | "checkRecord" | "forgetRecord"
+                ) && blocked("records")
                 || op.starts_with("adTimings") && blocked("adPerformance")
                 || op == "adTimeline"
                     && (blocked("adDesk") || blocked("adIndex") || blocked("objectHistory"))
@@ -964,6 +1057,8 @@ impl<'a> Controller<'a> {
             let receipt = self.studio.book.begin(&v);
             let reset = action == "ApiLogout"
                 || matches!(string(&v["op"]), "probe" | "connect" | "kept" | "SetupTLS");
+            let effacees = action == "Admin"
+                && (v["op"] == "LocalErase" || v["op"] == "LocalClear" && v["part"] == "console");
             let previous = self.session.revision;
             self.session.sends_off = self.off("sendReceipts");
             self.session.back_off = self.off("rollback");
@@ -981,6 +1076,10 @@ impl<'a> Controller<'a> {
             let closed = previous != 0 && self.session.revision == 0;
             if closed || action == "ApiLogout" {
                 self.directory.reset_laps();
+            }
+            if effacees {
+                // Les commandes tenues en mémoire réécriraient le fichier effacé.
+                self.console = Default::default();
             }
             if reset || closed {
                 self.directory.clear_plans();
@@ -1076,6 +1175,14 @@ impl<'a> Controller<'a> {
         self.session.marquer(&mut reply);
         reply.to_string()
     }
+    /// Aperçus qu’un changement de compte abandonne, par type, sans nom ni cible.
+    fn waiting(&mut self) -> Vec<&'static str> {
+        let mut out: Vec<_> = self.directory.waiting().into_iter().collect();
+        out.extend(self.studio.waiting());
+        out.extend(self.session.waiting());
+        out.extend(self.simulation.waiting().then_some("Réparation simulée"));
+        out
+    }
     /// Un relevé qui devient périmé retire les demandes préparées d’après lui, une
     /// seule fois : l’annuaire peut en préparer d’autres ensuite.
     fn suivre_releve(&mut self) {
@@ -1090,9 +1197,7 @@ impl<'a> Controller<'a> {
         self.session.a_garder().filter(|_| !self.off("keepFleet"))
     }
     fn off(&self, id: &str) -> bool {
-        self.disabled
-            .as_array()
-            .is_some_and(|ids| ids.iter().any(|k| k == id))
+        prefs::cut(&self.disabled, id)
     }
     fn execute(
         &mut self,
@@ -1114,6 +1219,13 @@ impl<'a> Controller<'a> {
             }
             "KeptFleet" => self.session.veille(),
             "Summaries" => self.session.resumes(v),
+            "AppState" => Ok(crate::etat::read(&self.session.hosts, !self.off("certDates"))),
+            "OpenMaster" => crate::master::refused_folder()
+                .ok_or_else(|| "Aucun fichier maître refusé depuis l’ouverture de WAPTEXT.".to_owned())
+                .and_then(open_folder)
+                .map(|()| json!({"message":"Ouverture demandée dans l’Explorateur."})),
+            "OpenGuide" => crate::aide::open(self.root, string(&v["guide"])),
+            "NewsSeen" => crate::aide::seen(),
             "LiveHardware" | "RemoteDesktop" => {
                 self.session.identity()?;
                 let request = ops::hardware_request(v, &self.session.hosts, self.session.revision)?;
@@ -1124,10 +1236,6 @@ impl<'a> Controller<'a> {
             }
             #[cfg(windows)]
             "CreateHours" => crate::schedule::save(v),
-            // L’interface refuse aussi la planification quand la page Lots est masquée.
-            "Waves" if self.off("waves") || self.off("Lots") => {
-                Err("Fonction désactivée dans la configuration.".into())
-            }
             "Waves" => {
                 self.session.identity()?;
                 crate::waves::prepare(v, &self.session.hosts, self.session.revision)
@@ -1170,11 +1278,7 @@ impl<'a> Controller<'a> {
                 }
                 if v["module"] == "Annuaire" && v["form"]["op"] == "open" {
                     self.studio.directory.allow_default =
-                        !crate::domenia::desk::blocked("deskBase", |id| {
-                            self.disabled
-                                .as_array()
-                                .is_some_and(|ids| ids.iter().any(|k| k == id))
-                        });
+                        !crate::domenia::desk::blocked("deskBase", |id| self.off(id));
                 }
                 let mut result =
                     self.studio
@@ -1210,10 +1314,7 @@ impl<'a> Controller<'a> {
                                 return self.directory.membership_check(req, stop);
                             }
                             if req["ldap"].is_string()
-                                && self
-                                    .disabled
-                                    .as_array()
-                                    .is_some_and(|a| a.iter().any(|v| v == "ldapSearch"))
+                                && prefs::cut(&self.disabled, "ldapSearch")
                             {
                                 return Err(
                                     "Recherche LDAP désactivée dans la configuration.".into()
@@ -1241,9 +1342,7 @@ impl<'a> Controller<'a> {
                                 return self.directory.changes(req, stop);
                             }
                             if req["action"] == "DirectoryDesk" {
-                                let maintenance = !self.disabled.as_array().is_some_and(|ids| {
-                                    ids.iter().any(|id| id == "adMaintenance" || id == "adDesk")
-                                });
+                                let maintenance = !prefs::cut(&self.disabled, "adMaintenance");
                                 return self.directory.desk_with_policy(req, maintenance);
                             }
                             if req["action"] == "DirectoryRecords" {
@@ -1284,6 +1383,10 @@ impl<'a> Controller<'a> {
                         return Err("Export disponible sous Windows.".into());
                     }
                 }
+                if v["module"] == "ClientWapt" && !self.off("certDates") {
+                    let network = v["form"]["op"] == "dates";
+                    result["certificates"] = json!(crate::profile::certificates(network));
+                }
                 Ok(result)
             }
             "RefreshAdMetrics" => {
@@ -1293,11 +1396,7 @@ impl<'a> Controller<'a> {
                     return Err("Le parc a changé. Rechargez la supervision.".into());
                 }
                 self.session.identity()?;
-                let off = |id: &str| {
-                    self.disabled
-                        .as_array()
-                        .is_some_and(|ids| ids.iter().any(|k| k == id))
-                };
+                let off = |id: &str| prefs::cut(&self.disabled, id);
                 self.studio.directory.refresh_metrics(
                     string(&v["family"]),
                     &self.session.hosts,
@@ -1420,6 +1519,21 @@ impl<'a> Controller<'a> {
                 ) {
                     ops::validate(string(&v["target"]))?;
                 }
+                if matches!(action, "UseAccount" | "SaveAccount" | "SessionAccount" | "DeleteAccount") {
+                    let waiting = self.waiting();
+                    if v["preview"] == true {
+                        let mut seen = match action {
+                            "DeleteAccount" => self.directory.delete_preview(v)?,
+                            _ => json!({}),
+                        };
+                        seen["waiting"] = json!(waiting);
+                        return Ok(seen);
+                    }
+                    // Un aperçu préparé entre la question et l’accord doit être nommé lui aussi.
+                    if !waiting.is_empty() && v["abandon"] != json!(waiting) {
+                        return Err(format!("Des aperçus sont en attente : {}. Le compte n’a pas changé. Recommencez pour les abandonner.", waiting.join(", ")));
+                    }
+                }
                 let mut result = if matches!(action, "Move" | "Rename") {
                     self.directory.recorded_plan(v)?
                 } else if action == "FindOU" && v.get("resumeReceipt").is_some() {
@@ -1451,7 +1565,9 @@ impl<'a> Controller<'a> {
                 self.directory.run(v)
             }
             #[cfg(windows)]
-            "ApplyMenu" => crate::menu::apply(self.root, "replace", None),
+            "PreviewMenu" => crate::menu::preview_profile(self.root),
+            #[cfg(windows)]
+            "ApplyMenu" => crate::menu::replace(self.root, string(&v["revision"])),
             #[cfg(windows)]
             "RestoreMenu" => {
                 crate::menu::apply(self.root, "restore", Some(&crate::native::pick("backup")?))
@@ -1546,6 +1662,8 @@ mod conserve;
 mod perime;
 #[cfg(test)]
 mod poste;
+#[cfg(test)]
+mod interrupteurs;
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2262,14 +2380,87 @@ mod tests {
         assert_eq!(refus["ok"], false);
         let copie = dossier.join("copie.json");
         crate::directory::banc::fichiers::choisir(Some(copie.clone()));
-        let export = envoi(pack(json!({"op":"exportPortable","sites":"1"})));
-        assert_eq!(export["ok"], true);
+        // Le contenu est montré d’abord. Aucun fichier n’existe avant l’accord.
+        let vu = envoi(pack(json!({"op":"exportPortable","sites":"1"})));
+        assert_eq!((&vu["data"]["recap"]["places"], &vu["data"]["recap"]["server"]), (&json!(1), &json!(false)));
+        assert!(!copie.exists());
+        let export = envoi(pack(json!({"op":"save","key":"1"})));
+        assert_eq!(export["ok"], true, "{export}");
+        for mot in ["pilote", "fictif", "password", "certificat"] {
+            assert!(!std::fs::read_to_string(&copie).unwrap().contains(mot), "{mot}");
+        }
+        // Le même nom ne se remplace pas, et l’aperçu ne sert qu’une fois.
+        envoi(pack(json!({"op":"exportPortable","sites":"1"})));
+        let avant = std::fs::read(&copie).unwrap();
+        crate::directory::banc::fichiers::choisir(Some(copie.clone()));
+        assert_eq!(envoi(pack(json!({"op":"save","key":"2"})))["ok"], false);
+        assert_eq!(std::fs::read(&copie).unwrap(), avant);
         let texte = std::fs::read_to_string(copie).unwrap();
         assert!(
             texte.contains("Atelier") && !texte.contains("Ancien site"),
             "{} · {texte}",
             export["data"]["message"]
         );
+    }
+
+    #[test]
+    fn comparer_reprendre_puis_revenir_au_fichier_maitre() {
+        let origine = r#"{"format":"WAPTEXT-Master-2","sites":{"format":"WAPTEXT-Sites-1","places":[{"label":"Ancien site","town":"","aliases":[],"code":"ZZ"}]}}"#;
+        let Some(dossier) = crate::master::dossier_portable(
+            "controller::tests::comparer_reprendre_puis_revenir_au_fichier_maitre", origine) else {
+            return;
+        };
+        let maitre = dossier.join("WAPTEXT-Master.json");
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let flag = AtomicU8::new(0);
+        let mut envoi =
+            |v: Value| serde_json::from_str::<Value>(&host.handle(v, &tx, &flag)).unwrap();
+        let pack = |form: Value| json!({"action":"Studio","module":"Pack","form":form,"selected":[],"revision":0});
+        let lieux = |v: &Value| v["data"]["proposal"]["rows"][1].clone();
+        envoi(json!({"action":"Init"}));
+        // Un fichier refusé ne propose rien et dit pourquoi.
+        for (texte, cause) in [("{", "invalide"), (r#"{"format":"WAPTEXT-Master-9"}"#, "plus récente"), (r#"{"format":"autre"}"#, "invalide")] {
+            crate::settings::pack::choisir(texte);
+            let refus = envoi(pack(json!({"op":"compareMaster"})));
+            assert!(refus["ok"] == false && string(&refus["error"]).contains(cause), "{refus}");
+        }
+        crate::settings::pack::choisir(r#"{"format":"WAPTEXT-Master-2","sites":{"format":"WAPTEXT-Sites-1","places":[{"label":"Ancien site","town":"","aliases":[],"code":"YY"},{"label":"Nouveau","town":"","aliases":[],"code":"AA"}]}}"#);
+        let vu = envoi(pack(json!({"op":"compareMaster"})));
+        let r = lieux(&vu);
+        assert_eq!((&r["now"], &r["next"], &r["added"], &r["changed"], &r["removed"]), (&json!(1), &json!(2), &json!(1), &json!(1), &json!(0)));
+        assert_eq!(std::fs::read_to_string(&maitre).unwrap(), origine);
+        // Une autre clé, puis une demande sans aperçu : rien ne part.
+        assert_eq!(envoi(pack(json!({"op":"applyMaster","key":"99"})))["ok"], false);
+        assert_eq!(envoi(pack(json!({"op":"applyMaster","key":vu["data"]["proposal"]["id"]})))["ok"], false);
+        assert_eq!(std::fs::read_to_string(&maitre).unwrap(), origine);
+        let vu = envoi(pack(json!({"op":"compareMaster"})));
+        let fait = envoi(pack(json!({"op":"applyMaster","key":vu["data"]["proposal"]["id"]})));
+        assert_eq!((&fait["ok"], &fait["data"]["sitesSaved"]), (&json!(true), &json!(true)), "{fait}");
+        assert!(std::fs::read_to_string(&maitre).unwrap().contains("Nouveau"));
+        let copies = fait["data"]["copies"]["rows"].as_array().unwrap().clone();
+        assert_eq!((copies.len(), &copies[0]["places"]), (1, &json!(1)));
+        // Une fonction coupée ou la lecture seule arrêtent aussi un appel direct.
+        for (style, op) in [(json!({"disabled":["masterCopies"]}), "copyMaster"), (json!({"disabled":["masterCompare"]}), "compareMaster")] {
+            assert_eq!(envoi(json!({"action":"SaveStyle","style":style}))["ok"], true);
+            assert_eq!(envoi(pack(json!({"op":op,"key":copies[0]["name"]})))["ok"], false, "{op}");
+        }
+        envoi(json!({"action":"SaveStyle","style":{"disabled":[]}}));
+        assert_eq!(envoi(pack(json!({"op":"copyMaster","key":"../WAPTEXT-Master.json"})))["ok"], false);
+        let retour = envoi(pack(json!({"op":"copyMaster","key":copies[0]["name"]})));
+        assert_eq!(lieux(&retour)["removed"], 1);
+        // Un réglage enregistré entre l’aperçu et l’accord périme l’aperçu.
+        envoi(json!({"action":"SaveStyle","style":{"theme":"dark"}}));
+        let refus = envoi(pack(json!({"op":"applyMaster","key":retour["data"]["proposal"]["id"]})));
+        assert!(string(&refus["error"]).contains("ont changé"), "{refus}");
+        let annuler = envoi(pack(json!({"op":"undoMaster"})));
+        assert_eq!(envoi(pack(json!({"op":"applyMaster","key":annuler["data"]["proposal"]["id"]})))["ok"], true);
+        assert!(!std::fs::read_to_string(&maitre).unwrap().contains("dark"));
+        assert_eq!(envoi(pack(json!({"op":"undoMaster"})))["ok"], false);
+        let retour = envoi(pack(json!({"op":"copyMaster","key":copies[0]["name"]})));
+        assert_eq!(envoi(pack(json!({"op":"applyMaster","key":retour["data"]["proposal"]["id"]})))["ok"], true);
+        let texte = std::fs::read_to_string(&maitre).unwrap();
+        assert_eq!(serde_json::from_str::<Value>(&texte).unwrap(), serde_json::from_str::<Value>(origine).unwrap());
     }
 
     #[cfg(not(windows))]
@@ -2647,6 +2838,23 @@ mod tests {
             v["data"]["style"],
             v["data"]["message"]
         );
+        // Le dossier vient de Rust, la page n’en désigne aucun.
+        let mut dire = |v: Value| -> Value {
+            serde_json::from_str(&host.handle(v, &tx, &AtomicU8::new(0))).unwrap()
+        };
+        assert_eq!(dire(json!({"action":"OpenMaster","path":"C:\\Autre"}))["ok"], true);
+        let rows = dire(json!({"action":"AppState"}))["data"]["rows"].clone();
+        let row = rows.as_array().unwrap().iter().find(|r| r["id"] == "master").unwrap().clone();
+        assert_eq!((&row["state"], &row["brief"]), (&json!("check"), &json!("refusé")));
+        // Studio attend les mêmes dates que la carte. Case coupée : ni date, ni lecture.
+        let page = json!({"action":"Studio","module":"ClientWapt","form":{"op":"open"},"revision":0,"selected":[]});
+        assert!(dire(page.clone())["data"]["certificates"].is_array());
+        host.disabled = json!(["certDates"]);
+        let mut dire = |v: Value| -> Value {
+            serde_json::from_str(&host.handle(v, &tx, &AtomicU8::new(0))).unwrap()
+        };
+        assert!(dire(page)["data"]["certificates"].is_null());
+        assert_eq!(dire(json!({"action":"AppState"}))["data"]["rows"].as_array().unwrap().len(), 5);
     }
 
     #[test]
@@ -2723,9 +2931,15 @@ mod tests {
             (act("RemoteDesktop"), "Toolbox", "remoteDesktop"),
             (act("PingBatch"), "Ping", "pingBatch"),
             (act("PurgeCache"), "Cache", "cachePurge"),
+            (act("AppState"), "appState", "appState"),
+            (act("OpenMaster"), "appState", "appState"),
+            (act("OpenGuide"), "guides", "guides"),
+            (act("NewsSeen"), "news", "news"),
+            (json!({"action":"Studio","module":"ClientWapt","form":{"op":"dates"}}), "ClientWapt", "certDates"),
             (api("wakeInfo"), "wakeInfo", "wakeInfo"),
             (api("extended"), "extended", "extended"),
             (json!({"action":"SaveStyle","style":{"software":[{}]}}), "Applications", "softwareRules"),
+            (json!({"action":"SaveStyle","style":{"thresholds":{"contact":0}}}), "thresholds", "thresholds"),
             (api("fleetRead"), "Applications", "Applications"),
             (api("fleetSoftware"), "Applications", "fleetSoftware"),
             (api("fleetUpdates"), "Applications", "fleetUpdate"),

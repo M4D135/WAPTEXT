@@ -427,7 +427,7 @@
    }
   }else base.missing='Source de widget manquante.';
   if(w.filter!=='all')base.caption=[dash.scopes[w.filter],base.caption].filter(Boolean).join(' · ');
-  const S=window.wxSeuils,by=S.ruleOf(w).by,hosted=base.value!==null&&(Object.hasOwn(fieldNames,m)||!!defs[m]?.[1]||base.hosts.length>0||m.startsWith('list-')||own.mine(m));
+  const S=window.wxSeuilsWidgets,by=S.ruleOf(w).by,hosted=base.value!==null&&(Object.hasOwn(fieldNames,m)||!!defs[m]?.[1]||base.hosts.length>0||m.startsWith('list-')||own.mine(m));
   // L’effectif d’une épingle ou d’une mesure d’annuaire n’est pas celui du parc.
   base.total=hosted&&!m.startsWith('pin-')?rows.length:m.startsWith('trend-')?owner.hosts.length:null;
   base.past=base.value===null?{why:'Donnée absente.'}:past(w,s,base,by);
@@ -707,7 +707,7 @@
   for(const name of new Set(current.widgets.map(r=>r.section).filter(Boolean)))datalist.append(new Option(name,name));
   section.setAttribute('list',datalist.id);
   // La règle vit avec le seuil. « Un nombre », pour tout le widget, reste écrit comme avant.
-  const S=window.wxSeuils,rule=S.ruleOf(w),kind=select('Type de seuil',S.KINDS,rule.kind),by=select('Seuil calculé pour',S.BY,rule.by),formula=el('small','sv-formula'),advanced=S.can();
+  const S=window.wxSeuilsWidgets,rule=S.ruleOf(w),kind=select('Type de seuil',S.KINDS,rule.kind),by=select('Seuil calculé pour',S.BY,rule.by),formula=el('small','sv-formula'),advanced=S.can();
   formula.setAttribute('role','status');
   // Le paquet attendu se nomme ici. Ses installations se lisent ensuite, depuis la carte.
   const want=w.package||{name:'',version:'',exact:false},pack=input(want.name,255),version=input(want.version,80),exact=el('input'),strict=el('label','check'),known=el('datalist');
@@ -970,7 +970,7 @@
   dlg.append(panel);hold(dlg);document.body.append(dlg);dlg.showModal()
  }
  // Les autres vues de Supervision. Chacune porte sur le parc entier et se dessine dans `panel`.
- const vues=new Map(),bands=[()=>window.wxSeuils.band()],tabs=box('sv-vues'),panel=box('sv-vue'),news=box('sv-news');
+ const vues=new Map(),bands=[()=>window.wxSeuilsWidgets.band()],tabs=box('sv-vues'),panel=box('sv-vue'),news=box('sv-news');
  let vue='board';
  tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Vues de Supervision');
  const canVue=id=>vues.has(id)&&window.wxFeatures?.can(vues.get(id).feature)!==false;
@@ -1009,7 +1009,7 @@
    const data=await native('SupervisionDemo',{});
    if(dash.scope().snapshot||!visible)return;
    const snapshot={...data,revision:0,stamp:new Date().toLocaleString('fr-FR')};
-   demo={snapshot,rows:data.hosts.map(dash.normalize),criteria:{},days:30};window.wxJours?.demo(snapshot,demo.rows);refreshView()
+   demo={snapshot,rows:data.hosts.map(dash.normalize),criteria:{},days:window.wxSeuils.contact};window.wxJours?.demo(snapshot,demo.rows);refreshView()
   }catch(e){fail(e)}
  }
  const meeting=btn('Préparer la réunion','copy',()=>{vue='reunion';window.wxSource.hosts(()=>{})},'outline');meeting.type='button';meeting.dataset.vue='reunion';
@@ -1112,7 +1112,7 @@
    const caption=el('small','sv-report',reportLabel(reports,id));
    caption.title=caption.textContent;head.after(caption)
   }
-  if(w.alert){n.dataset.alert='true';n.tabIndex=-1;const said=el('small','sv-alarm','Seuil atteint · '+[w.verdict.text,window.wxSeuils.names(w.verdict)].filter(Boolean).join(' · '));said.title=w.verdict.on.map(l=>(l.group?l.group+' : ':'')+window.wxSeuils.said(l)).join('\n');head.after(said)}
+  if(w.alert){n.dataset.alert='true';n.tabIndex=-1;const said=el('small','sv-alarm','Seuil atteint · '+[w.verdict.text,window.wxSeuilsWidgets.names(w.verdict)].filter(Boolean).join(' · '));said.title=w.verdict.on.map(l=>(l.group?l.group+' : ':'')+window.wxSeuilsWidgets.said(l)).join('\n');head.after(said)}
   if(w.expired&&!w.missing){head.after(el('small','sv-stale','Validité dépassée · '+(w.metric.startsWith('adw-')?'relire les widgets AD':'recalculer les sondes')))}
   const link=!demo&&!edit&&w.hosts.length;
   // Le nombre d’inconnus a son propre bouton sous la carte : la légende ne le répète pas.
@@ -1301,7 +1301,7 @@
   e.detail.mark=[doc?.active,history.length,future.length].join(' ');
   e.detail.montrer=()=>window.wxFraicheur.point($('sv-edit'))
  });
- for(const event of ['wxReportsChanged','wxExtended','wxReference','wxLogiciels','wxJours','wxIndicators','wxFleetRead'])window.addEventListener(event,refresh);
+ for(const event of ['wxReportsChanged','wxExtended','wxReference','wxThresholds','wxLogiciels','wxJours','wxIndicators','wxFleetRead'])window.addEventListener(event,refresh);
  window.addEventListener('wxFeaturesChanged',()=>{if(!canAdWidgets()||window.wxFeatures?.can('auto')===false)stopAD();refresh()});
  function loadMetrics(data){
   const d=data||{};
@@ -1325,7 +1325,7 @@
   for(const b of doc.boards)for(const w of b.widgets){
    if(w.threshold===null)continue;
    s=s||whole();
-   const r=read(w,s,now),{kind,by}=window.wxSeuils.ruleOf(w);
+   const r=read(w,s,now),{kind,by}=window.wxSeuilsWidgets.ruleOf(w);
    if(r.value===null||r.expired)continue;
    for(const l of r.verdict.lines)found.push({...l,id:[b.id,w.id,w.metric,w.filter,s.days,w.threshold,kind,by,l.group].join(' '),title:w.title,board:b.title,text:r.verdict.text,at:r.from.time||window.wxFormat.instant(owner.stamp)?.time||now,open:()=>point(b.id,w.id)})
   }
@@ -1345,8 +1345,8 @@
   // Le Tableau de bord peut se dessiner avant Supervision : partir du relevé affiché.
   const snap=demo?owner:window.wxSource.current(),held=snap&&(snap===owner?doc:snap.supervision);if(!held)return [];
   const metric=measure==='auditError'?['auditError','trend-audit']:[measure,'trend-'+measure],seen=new Map();
-  for(const b of held.boards)for(const w of b.widgets)if(w.threshold!==null&&w.filter==='all'&&metric.includes(w.metric)&&window.wxSeuils.ruleOf(w).by==='all'&&['count','percent'].includes(window.wxSeuils.ruleOf(w).kind)){
-   const value=w.rule?.kind==='percent'?Math.ceil(w.threshold*snap.hosts.length/100):w.threshold;if(!seen.has(value))seen.set(value,{value,title:w.title+' '+window.wxSeuils.formula(w)+' · '+b.title})
+  for(const b of held.boards)for(const w of b.widgets)if(w.threshold!==null&&w.filter==='all'&&metric.includes(w.metric)&&window.wxSeuilsWidgets.ruleOf(w).by==='all'&&['count','percent'].includes(window.wxSeuilsWidgets.ruleOf(w).kind)){
+   const value=w.rule?.kind==='percent'?Math.ceil(w.threshold*snap.hosts.length/100):w.threshold;if(!seen.has(value))seen.set(value,{value,title:w.title+' '+window.wxSeuilsWidgets.formula(w)+' · '+b.title})
   }
   return [...seen.values()].slice(0,3)
  }

@@ -20,7 +20,7 @@ const BAD_AGENT: &str = "Le client WAPT trouvé n’indique aucune adresse HTTPS
 const DISAGREE: &str = "La console et le client WAPT n’indiquent pas le même serveur. Au premier lancement, WAPTEXT retient celui de la console.";
 
 /// Profil enregistré. `Err` signale un fichier présent mais inutilisable.
-fn saved() -> Result<Option<Fields>, ()> {
+pub(super) fn saved() -> Result<Option<Fields>, ()> {
     let path = config().map_err(|_| ())?;
     if !path.exists() {
         return Ok(None);

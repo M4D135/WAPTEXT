@@ -6,7 +6,7 @@ Pour essayer sans serveur, choisissez **Essayer la démonstration**, puis **Pré
 
 ## Choisir ce qui reste sur le PC
 
-Ouvrez **Configuration → Réglages et transferts → Données gardées sur ce PC**. Les deux durées se règlent séparément.
+Ouvrez **Configuration → Réglages et transferts → Données locales de ce profil**. Les deux durées se règlent séparément.
 
 | Pour retrouver… | Ce qu’il faut garder | Durée au choix |
 | --- | --- | --- |

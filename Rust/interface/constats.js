@@ -15,14 +15,14 @@
  };
  const status=v=>{const s=fold(v).replace(/_/g,'-');return Object.keys(lists).find(k=>lists[k].includes(s))||''};
  // Segment par segment : 2.6.1.9 est plus ancienne que 2.6.1.17765.
- function order(a,b){
+ function order(a,b,parts=Infinity){
   const read=v=>/^\d{1,9}(?:\.\d{1,9}){1,5}$/.test(clean(v))?clean(v).split('.').map(Number):null,x=read(a),y=read(b);
   if(!x||!y)return null;
-  for(let i=0;i<Math.max(x.length,y.length);i++)if((x[i]||0)!==(y[i]||0))return (x[i]||0)<(y[i]||0)?-1:1;
+  for(let i=0;i<Math.min(parts,Math.max(x.length,y.length));i++)if((x[i]||0)!==(y[i]||0))return (x[i]||0)<(y[i]||0)?-1:1;
   return 0
  }
  // Une seule règle pour la fiche et la carte du disque.
- const room=d=>{const share=100*d.free/d.size,free=d.free/GIB;return share<3||free<2?'bad':share<10||free<10?'warn':'ok'};
+ const room=d=>{const share=100*d.free/d.size,free=d.free/GIB;return !window.wxSeuils.low(d.free,d.size)?'ok':share<3||free<2?'bad':'warn'};
  const system=drives=>(Array.isArray(drives)?drives:[]).find(d=>d?.system===true)||(Array.isArray(drives)?drives:[]).find(d=>/^c:?$/i.test(clean(d?.name)))||null;
 
  // Correctifs lus pour un poste, comptés par état. Un code non reconnu reste inconnu, jamais installé.
@@ -46,8 +46,10 @@
  // true, false, ou null quand on ne peut pas conclure.
  const sameUnit=(a,b)=>!clean(a)||!clean(b)?null:unit(a)===unit(b)||(rooted(a)&&rooted(b)?false:null);
 
- // failing : paquets en erreur, si leur liste a été lue. reference : version d’agent la plus répandue.
- function list({host,card=null,extended=null,updates=null,failing=null,reference='',now=Date.now()}){
+ // failing : paquets en erreur, si leur liste a été lue. reference : version d’agent à atteindre, et d’où elle vient.
+ // Sans source, c’est la version la plus répandue.
+ function list({host,card=null,extended=null,updates=null,failing=null,reference='',from='',now=Date.now()}){
+  const {contact:late,inventory:old}=window.wxSeuils;
   const h=host||{},wapt='Relevé WAPT',wide='Inventaire de l’agent',ad='Active Directory',wu='Windows Update';
   const contact=time(h.contact),inventory=time(h.inventory),seen=contact===null?null:now-contact;
   // Au-delà de dix minutes d’avance, l’horloge du poste est en cause.
@@ -73,7 +75,7 @@
   const ping=go('Vérifier la connexion','Ping');
   if(contact===null)add('contact','Dernier contact','unknown','Inconnu',wapt,null,ping);
   else if(ahead(contact))add('contact','Dernier contact','warn','Date dans le futur',wapt,contact,ping);
-  else add('contact','Dernier contact',seen<=DAY?'ok':seen<=30*DAY?'info':seen<=90*DAY?'warn':'bad',when(now,contact),wapt,contact,seen<=DAY?null:ping);
+  else add('contact','Dernier contact',seen<=DAY?'ok':seen<=late*DAY?'info':seen<=3*late*DAY?'warn':'bad',when(now,contact),wapt,contact,seen<=DAY?null:ping);
   // Hors ligne n’est pas une anomalie : un portable éteint l’est aussi.
   add('reachable','Connexion',online?'ok':offline?'info':'unknown',online?'Joignable':offline?'Hors ligne':'Inconnue',wapt,contact,online?null:ping,false);
 
@@ -87,18 +89,18 @@
   if(inventory===null)add('inventory','Inventaire','unknown','Date inconnue',wapt,null,look);
   else if(ahead(inventory))add('inventory','Inventaire','warn','Date dans le futur',wapt,inventory,look);
   else if(contact!==null&&!ahead(contact)&&contact-inventory>DAY)add('inventory','Inventaire','warn','Contact '+(seen<=DAY?'récent':'plus récent')+', inventaire '+when(now,inventory).replace('il y a ','vieux de '),wapt,inventory,look);
-  else add('inventory','Inventaire',now-inventory<=DAY?'ok':'info',when(now,inventory),wapt,inventory);
+  else add('inventory','Inventaire',now-inventory<=DAY?'ok':now-inventory<=old*DAY?'info':'warn',when(now,inventory),wapt,inventory,now-inventory<=old*DAY?null:look);
 
-  const cmp=order(h.version,reference);
+  const cmp=order(h.version,reference,window.wxSeuils.parts(clean(reference)));
   if(cmp===null)add('agent','Agent WAPT','unknown',clean(h.version)||'Version inconnue',wapt,null,null,!clean(h.version)||!!clean(reference));
-  else if(cmp<0)add('agent','Agent WAPT','warn',clean(h.version)+', la version la plus répandue est '+clean(reference),wapt,null,go('Client WAPT','ClientWapt'));
+  else if(cmp<0)add('agent','Agent WAPT','warn',clean(h.version)+(from?', en retard sur '+clean(reference)+'. '+from:', la version la plus répandue est '+clean(reference)),wapt,null,go('Client WAPT','ClientWapt'));
   else add('agent','Agent WAPT','ok',clean(h.version),wapt);
 
   const measured=time(extended?.measured),disk=system(extended?.drives),fetch=extended?null:go('Lire l’inventaire','Inventaire');
   if(!disk||!(disk.size>0)||typeof disk.free!=='number')add('disk','Disque système','unknown',extended?'Non mesuré':'Inventaire non lu',wide,measured,fetch,false);
   else{
-   const share=100*disk.free/disk.size,free=disk.free/GIB;
-   add('disk','Disque système',room(disk),number(free)+' Gio libres sur '+number(disk.size/GIB)+' ('+number(share)+' %)',wide,measured,share<10||free<10?look:null)
+   const share=100*disk.free/disk.size,free=disk.free/GIB,tone=room(disk);
+   add('disk','Disque système',tone,number(free)+' Gio libres sur '+number(disk.size/GIB)+' ('+number(share)+' %)',wide,measured,tone==='ok'?null:look)
   }
   const boot=time(extended?.boot),restart=go('Préparer un redémarrage','Reboot');
   if(updates?.reboot===true)add('boot','Redémarrage','warn','Attendu par Windows Update',wu,boot,restart);
@@ -128,7 +130,7 @@
    row('system','Système',h.os,card.OS,by(os));
    // Un compte désactivé contredit un poste qui répond encore. Un compte actif ne prouve rien d’un poste muet.
    compare.push({key:'active',title:'Activation',wapt:contact===null?'–':'Contact '+when(now,contact),ad:card.Enabled===true?'Actif':card.Enabled===false?'Désactivé':'–',
-    same:contact===null||typeof card.Enabled!=='boolean'?null:card.Enabled?seen<=30*DAY||null:seen<7*DAY?false:null});
+    same:contact===null||typeof card.Enabled!=='boolean'?null:card.Enabled?seen<=late*DAY||null:seen<7*DAY?false:null});
    compare.push({key:'changed',title:'Modification',wapt:h.inventory??'',ad:card.Changed??'',same:null,type:'date'})
   }
   const rank={bad:0,warn:1,unknown:2};

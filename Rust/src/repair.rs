@@ -184,6 +184,9 @@ fn stamp() -> Result<String, String> {
 }
 
 impl Simulation {
+    pub(crate) fn waiting(&self) -> bool {
+        self.0.is_some()
+    }
     pub fn run(&mut self, v: &Value, hosts: &[Value], revision: u64) -> Data {
         // Toute validation consomme l'aperçu précédent, succès ou échec.
         let prior = self.0.take();

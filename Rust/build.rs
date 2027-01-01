@@ -4,9 +4,9 @@ use std::{
     process::Command,
 };
 
-// Seuls ces neuf chemins peuvent apparaître dans les include_bytes! du setup.
+// Seuls les chemins du paquet et des guides énumérés ici peuvent apparaître dans les include_bytes! du setup.
 // Contrôler les entrées avant canonicalize, qui suivrait les liens et jonctions.
-pub(crate) const FILES: [&str; 9] = [
+pub(crate) const FILES: [&str; 32] = [
     "Licences-Rust.txt",
     "WAPTEXT-Gestion.exe",
     "WAPTEXT.exe",
@@ -16,10 +16,33 @@ pub(crate) const FILES: [&str; 9] = [
     "WebView2Loader.dll",
     "waptext-cli.exe",
     "wapt_tools.json",
+    "Aide/index.html",
+    "Aide/GUIDE.html",
+    "Aide/CONSOLE.html",
+    "Aide/RECHERCHE-ET-LIENS.html",
+    "Aide/TABLEAU-DE-BORD.html",
+    "Aide/SUPERVISION.html",
+    "Aide/SUIVRE-ET-PRESENTER.html",
+    "Aide/POSTES.html",
+    "Aide/FICHE-DU-POSTE.html",
+    "Aide/AGIR-SUR-LE-POSTE.html",
+    "Aide/CONNAITRE-LE-PARC.html",
+    "Aide/CARTE.html",
+    "Aide/CAMPAGNES.html",
+    "Aide/DEPLOYER.html",
+    "Aide/SUIVI-REQUETES.html",
+    "Aide/ANNUAIRE.html",
+    "Aide/ANNUAIRE-AU-QUOTIDIEN.html",
+    "Aide/COMPTES-AD.html",
+    "Aide/APPARTENANCES-AD.html",
+    "Aide/COPIES-AD.html",
+    "Aide/MIGRATION-HORS-LIGNE.html",
+    "Aide/CONFIGURATION.html",
+    "Aide/LIGNE-DE-COMMANDE.html",
 ];
 
 fn invalid() -> io::Error {
-    io::Error::other("Distribution incomplète ou inattendue. Vérifiez les neuf fichiers, sans liens ni jonctions.")
+    io::Error::other("Distribution incomplète ou inattendue. Vérifiez les fichiers du paquet et du dossier Aide, sans liens ni jonctions.")
 }
 
 fn plain(path: &Path) -> io::Result<fs::Metadata> {
@@ -51,7 +74,7 @@ pub(crate) fn checked_payload(base: &Path) -> io::Result<PathBuf> {
         .map(PathBuf::from)
         .into_iter()
         .collect::<std::collections::BTreeSet<_>>();
-    for dir in ["", "Web", "WebView2"] {
+    for dir in ["", "Web", "WebView2", "Aide"] {
         let folder = base.join(dir);
         if !plain(&folder)?.is_dir() {
             return Err(invalid());
@@ -60,7 +83,10 @@ pub(crate) fn checked_payload(base: &Path) -> io::Result<PathBuf> {
             let item = item?;
             let relative = Path::new(dir).join(item.file_name());
             let meta = plain(&item.path())?;
-            if meta.is_dir() && (relative == Path::new("Web") || relative == Path::new("WebView2"))
+            if meta.is_dir()
+                && ["Web", "WebView2", "Aide"]
+                    .iter()
+                    .any(|name| relative == Path::new(name))
             {
                 continue;
             }

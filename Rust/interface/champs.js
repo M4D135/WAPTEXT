@@ -187,7 +187,7 @@
   const fields=[...columns.map(c=>({...c,value:stamps.includes(c.key)?r=>r[c.key]:r=>r.folded(c.key),shown:r=>r.folded(c.key),
     ...(derived.includes(c.key)?{}:{known:filled(c.key)}),...own[c.key]})),
    extended('disk','','',w=>typeof disk(w)?.free==='number',{type:'number',units:sizes,unit:'go',labels,example:'<10go',value:r=>r.at('disk'),
-    marks:{plein:{title:'presque plein, moins de '+limits.diskPercent+' % ou de '+limits.diskGib+' Gio libres',test:r=>worn('disk').has(r)}}}),
+    marks:{plein:{title:()=>'presque plein, moins de '+limits.diskPercent+' % ou de '+limits.diskGib+' Gio libres',test:r=>worn('disk').has(r)}}}),
    extended('memory','','',w=>w?.memory>0,{type:'number',units:sizes,unit:'go',labels,example:'<8go',value:r=>r.at('memory'),
     marks:{faible:{title:'moins de '+limits.memoryGib+' Gio installés',test:r=>worn('memory').has(r)}}}),
    extended('age','','',w=>!!window.wxAnalyses.aged(w,now()),{type:'number',units:{an:1,ans:1},unit:'ans',labels:{an:'an',ans:'ans'},example:'>5',value:r=>r.at('age'),
@@ -229,5 +229,6 @@
  // Pourquoi un poste est à recontacter. La recherche décide, ceci ne fait que le dire.
  const followQuery=days=>'connexion:"hors ligne" contact:>'+days+'j inventaire:[absent]|>'+days+'j';
  const followReason=(r,now=Date.now())=>['Hors ligne','contact '+age(r.contact,now),r.inventory===null?'aucun inventaire':'inventaire '+age(r.inventory,now)].join(' · ');
- window.wxChamps=Object.freeze({create,columns,extras,reach,time,conflict,followDays:Object.freeze([7,30,90]),followQuery,followReason})
+ window.wxChamps=Object.freeze({create,columns,extras,reach,time,conflict,// Le seuil réglé pour tout le parc est toujours proposé.
+  get followDays(){return [...new Set([7,30,90,window.wxSeuils.contact])].sort((a,b)=>a-b)},followQuery,followReason})
 })();

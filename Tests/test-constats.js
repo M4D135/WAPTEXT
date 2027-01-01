@@ -4,7 +4,7 @@ process.env.TZ='Europe/Paris';
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'../Rust/interface');
 global.window={};
-require(root+'/constats.js');
+require(root+'/seuils.js');require(root+'/constats.js');
 // Chaque bouton mène à une page existante ou à un onglet de la fiche.
 const views=new Set([...fs.readFileSync(root+'/index.html','utf8').split('\nconst pages={')[1].split('\n};')[0].matchAll(/^ (\w+):\[/gm)].map(m=>m[1]).concat('tracking','packages','updates'));
 const targets=[...fs.readFileSync(root+'/constats.js','utf8').matchAll(/go\('[^']+','(\w+)'\)/g)].map(m=>m[1]);
@@ -44,7 +44,7 @@ assert.equal(disk(200,19.9).value,'19,9 Gio libres sur 200 (10 %)');
 // Inventaire en retard : seulement si le poste a parlé depuis. Ancien, il n’est jamais « vérifié ».
 for(const [inventory,contact,state,value] of [
  [NOW-3*DAY,NOW-HOUR,'warn','Contact récent, inventaire vieux de 3 jours'],[NOW-3*DAY,NOW-3*DAY,'info','il y a 3 jours'],
- [NOW-80*DAY,NOW-25*HOUR,'warn','Contact plus récent, inventaire vieux de 80 jours'],[NOW-200*DAY,NOW-200*DAY,'info','il y a 200 jours'],
+ [NOW-80*DAY,NOW-25*HOUR,'warn','Contact plus récent, inventaire vieux de 80 jours'],[NOW-200*DAY,NOW-200*DAY,'warn','il y a 200 jours'],[NOW-30*DAY,NOW-30*DAY,'info','il y a 30 jours'],
  [NOW-DAY,NOW-MIN,'ok','il y a 24 heures'],[NOW-2*DAY,null,'info','il y a 2 jours'],[NOW-2*DAY,NOW+HOUR,'info','il y a 2 jours'],
  [NOW+9*MIN,NOW-HOUR,'ok','il y a moins d’une heure'],[NOW+DAY,NOW-HOUR,'warn','Date dans le futur'],[null,NOW-HOUR,'unknown','Date inconnue']
 ]){const c=at(run({inventory,contact}),'inventory');assert.deepEqual([c.state,c.value,!!c.go],[state,value,['warn','unknown'].includes(state)])}
@@ -126,4 +126,14 @@ const worst=run({status:'ERROR',contact:NOW-100*DAY,inventory:null,audit:'WARNIN
 assert.deepEqual(keys(worst),['status','contact','disk','audit','agent','inventory']);
 assert.ok(worst.findings.every(f=>f.value&&f.source&&f.go!==undefined));
 assert.equal(system([{name:'E:',system:true},{name:'C:'}]).name,'E:');assert.equal(system([{name:'c'}]).name,'c');assert.equal(system([{name:'D:'}]),null);assert.equal(system(null),null);
+// Les seuils du parc décident ici aussi, et une source nommée remplace la version la plus répandue.
+{
+ const values={contact:10,inventory:60,diskPercent:2,diskGib:1,agentParts:3},kept=window.wxSeuils;
+ window.wxSeuils={...values,parts:r=>kept.parts(r,values.agentParts),low:(free,size)=>kept.low(free,size,values)};
+ const c=run({contact:NOW-20*DAY,inventory:NOW-45*DAY,version:'2.6.1.17000'},{extended:{...extended,drives:[{name:'C:',size:100*GIB,free:5*GIB}]}});
+ assert.deepEqual(['contact','disk','agent'].map(k=>at(c,k).state),['warn','ok','ok']);
+ assert.equal(at(run({contact:NOW-31*DAY,inventory:NOW-31*DAY}),'contact').state,'bad','trois fois le seuil');assert.equal(at(run({contact:NOW-31*DAY,inventory:NOW-31*DAY}),'inventory').state,'info');
+ assert.equal(at(run({version:'2.6.0.9'},{reference:'2.6.1',from:'Version du serveur WAPT'}),'agent').value,'2.6.0.9, en retard sur 2.6.1. Version du serveur WAPT');
+ window.wxSeuils=kept
+}
 console.log('Constats OK · seuils, états, annuaire, valeurs absentes et ordre');

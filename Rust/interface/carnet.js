@@ -329,6 +329,7 @@
   shown:h=>usable()&&!!clean(h?.uuid),reason:h=>why||(doubt(h)?REFUSED:''),run:forHost});
  window.wxCarnet=Object.freeze({init(on){ready=on===true;fill()},label:code=>LABELS[code]?.[0]||'',loaded:()=>usable()&&!!book,open,of,chips,away,render,from});
  // Se connecter avec un autre compte remplace le relevé sans fermer la session : son carnet n’est pas celui-ci.
+ window.addEventListener('wxLocalCleared',e=>{if(e.detail==='carnet'){forget();load()}});
  window.addEventListener('wxData',()=>{if(book&&owner===who()){changed();return}if(book)forget();queueMicrotask(load)});
  window.addEventListener('wxPage',e=>{if(e.detail==='Traiter')load();remind()});
  window.addEventListener('wxFiche',slot);

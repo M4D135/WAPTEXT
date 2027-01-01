@@ -20,6 +20,7 @@ const READY: &[&str] = &[
     "contact",
     "agent",
     "inventaire",
+    "inventaire-ancien",
     "disque",
     "memoire",
     "age",

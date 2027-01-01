@@ -94,7 +94,7 @@ L’offre n’apparaît que pour le même serveur et le même compte, dans deux 
 
 Un relevé partiel ou périmé n’est jamais gardé. Le dernier relevé d’un jour précédent reste à côté du dernier, pour comparer d’un jour à l’autre.
 
-**Configuration → Réglages et transferts → Données gardées sur ce PC** montre ce qui est gardé, sa date et sa taille. Pour le relevé complet, choisissez de ne rien garder ou de le conserver 1, 7 ou 30 jours. Un relevé plus ancien n’est plus proposé. Il s’efface au relevé complet suivant, à la prochaine connexion sans réponse ou à l’ouverture de ce volet. **Effacer tout ce qui est gardé sur ce PC** agit après confirmation, pour tous les serveurs et tous les comptes de la session Windows.
+**Configuration → Réglages et transferts → Données locales de ce profil** montre ce qui est gardé, sa date et sa taille. Pour le relevé complet, choisissez de ne rien garder ou de le conserver 1, 7 ou 30 jours. Un relevé plus ancien n’est plus proposé. Il s’efface au relevé complet suivant, à la prochaine connexion sans réponse ou à l’ouverture de ce volet. **Effacer relevés, notes et fichiers gardés** agit après confirmation pour tous les serveurs et tous les comptes de la session Windows. Les reçus, le journal des interventions et le profil du générateur restent en place.
 
 **Depuis hier** utilise un relevé complet d’un jour précédent. Les [résumés de Tendances](SUIVRE-ET-PRESENTER.md#choisir-ce-qui-reste-sur-le-pc) ont leur propre réglage de conservation, avec un choix de 30, 90 ou 365 jours. Ils contiennent les effectifs, les noms et les codes des sites, sans les fiches des postes.
 
@@ -294,7 +294,7 @@ Un clic droit sur un compte, un groupe, une unité, un site ou un paquet propose
 | Groupe | Explorateur AD : résultats, groupes d’un compte, groupes imbriqués, copies locales. Vue du poste : Annuaire | Lire la fiche et les membres, rechercher, membres imbriqués, ajouter un membre, corriger, déplacer, supprimer un groupe vide |
 | Lien entre un compte et un groupe | Explorateur AD : groupes d’un compte, membres d’un groupe | Retirer le compte de ce groupe, ou retirer ce membre du groupe |
 | Unité | Explorateur AD : arborescence, favoris, recensement. Serveur WAPT : Unités d’organisation. Répartitions du tableau de bord, de Supervision et de l’analyse du parc | Afficher le contenu, charger les sous-unités, voir les postes, favori, créer une sous-unité ou un groupe, examiner avant retrait |
-| Site | Sites et carte : tableau et repères. Configuration → Sites et lieux. Serveur WAPT : Sites AD. Les mêmes répartitions | Voir dans Postes, examiner les signaux, préparer un lot, voir dans Sites et carte, imprimer la fiche, modifier, dupliquer ou supprimer le lieu |
+| Site | Sites et carte : tableau et repères. Configuration → Sites et codes → Sites et lieux. Serveur WAPT : Sites AD. Les mêmes répartitions | Voir dans Postes, examiner les signaux, préparer un lot, voir dans Sites et carte, imprimer la fiche, modifier, dupliquer ou supprimer le lieu |
 | Paquet | Dépôt, Analyse du parc → Requêtes serveur | Installations, suivre cette version, préparer une installation |
 | Paquet d’un poste | Vue du poste : Paquets. Analyse du parc → Requêtes serveur, quand la ligne cite un poste du relevé | File et journal du paquet, débloquer ce paquet |
 

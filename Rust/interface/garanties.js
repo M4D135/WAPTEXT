@@ -270,6 +270,7 @@
 
  window.wxGestes.add('host','warranty',{title:'Garantie…',icon:'shield',group:'Suivi',effect:'edit',words:['garantie'],feature:['Garanties','Inventaire'],shown:h=>usable()&&!!clean(h?.uuid),reason:()=>why,run:h=>window.wxFiche.open(h,'Matériel')});
  window.wxGaranties=Object.freeze({init(on){ready=on===true;fill()},of,known,open,here:()=>{const {row,serial:own,read}=here();return {row,serial:own,read,loaded:!!book}},left});
+ window.addEventListener('wxLocalCleared',e=>{if(e.detail==='garanties'){forget();load()}});
  window.addEventListener('wxData',()=>{if(book&&owner===who()){changed();return}if(book)forget();queueMicrotask(load)});
  window.addEventListener('wxPage',e=>{if(e.detail==='Garanties')load()});
  window.addEventListener('wxFiche',slots);

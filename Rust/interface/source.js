@@ -749,9 +749,16 @@
   if(q.op==='hosts')Object.assign(asked,{page:q.page,label:readNames.hosts,away:q.page!==page});
   for(const done of q.done)done(data)
  }
+ function exercice(data){
+  snapshot=data;hide('homeLinks',true);emit('wxData',snapshot);targetChanged()
+ }
  function run(op,arg,done,refresh=false,automatic=false){
   if(locked())return false;
   if(op==='hosts'&&!refresh&&snapshot){done?.(snapshot);return true}
+  if(window.wxDemonstration?.active&&op==='hosts')return send('RelireExercice',{},{direct:true,reply:r=>{
+   if(!r.ok)return notice(r.error,'warn');
+   exercice(r.data);notice('Parc fictif relu.','ok');done?.(snapshot)
+  }});
   if(!online()){
    if(automatic)return false;
    // La demande faite sur l’ancien relevé vise une fiche qui ne sera plus la bonne.
@@ -917,6 +924,9 @@
   package:(name,fn)=>run('package',name,fn),catalog:fn=>run('catalog','',fn),extended:fn=>run('extended','',fn),
    server:fn=>run('server','',fn),host:(uuid,fn)=>run('host',uuid,fn),report:(id,fn)=>run('report',id,fn),
   saveViews:views=>send('SaveViews',{views}),
-  init(data){connectionInfo(data.connection);initDone=true;local=data.local||'';updateTarget();readyToProbe=!!data.api;reportDirectory=data.reportDirectory===true;emit('wxViews',data.views||[]);badge();pageChanged(page)}
+  init(data){connectionInfo(data.connection);initDone=true;local=data.local||'';updateTarget();readyToProbe=!!data.api;reportDirectory=data.reportDirectory===true;emit('wxViews',data.views||[]);
+   if(data.exercice)exercice(data.exercice.parc);
+   badge();pageChanged(page)
+  }
  }
 })();

@@ -115,6 +115,21 @@ fn open(stored: Stored) -> Result<Vec<Receipt>, String> {
         Stored::Unreadable => Err(UNREADABLE.into()),
     }
 }
+/// Contenu pour les données locales. Reste tout envoi en cours, ou dont le résultat n’a
+/// jamais été relu : c’est lui qui empêche un second envoi.
+pub(crate) fn stock(text: &str) -> Option<crate::local::Stock> {
+    let mut book = open(Stored::Text(text.into())).ok()?;
+    let now = clock::utc().unix_timestamp_nanos() as u64;
+    let last = book.iter().map(|r| r.t / 1_000_000_000).max();
+    let total = book.len();
+    book.retain(|r| !r.removable(now));
+    Some(crate::local::Stock {
+        count: total - book.len(),
+        held: book.len(),
+        last,
+        rest: if book.is_empty() { String::new() } else { serde_json::to_string(&book).ok()? },
+    })
+}
 /// Lecture, décision et écriture sous le même verrou. `false` ne réécrit rien.
 fn edit<T>(
     apply: impl FnOnce(&mut Vec<Receipt>, u64) -> Result<(bool, T), String>,
