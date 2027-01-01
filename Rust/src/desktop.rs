@@ -138,7 +138,7 @@ pub(crate) fn open_directory(dir: &Path) -> Res<()> {
 
 #[cfg(test)]
 thread_local! {
-    pub(crate) static LAUNCHED: std::cell::RefCell<std::ffi::OsString> = const { std::cell::RefCell::new(std::ffi::OsString::new()) };
+    pub(crate) static LAUNCHED: std::cell::RefCell<std::ffi::OsString> = std::cell::RefCell::default();
 }
 /// Ouvre une adresse ou un fichier déjà vérifié avec le programme que Windows lui associe.
 pub(crate) fn launch(target: &std::ffi::OsStr, failed: &str) -> Res<()> {

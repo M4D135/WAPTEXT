@@ -158,13 +158,17 @@ window.addEventListener('load',async()=>{
   await click('#Annuaire [data-view=prepareOne]');tag('prepare');expect(sent.at(-1).form.op==='prepareHost'&&sent.at(-1).form.key==='0');
   tag('options');show('Reglages');await next();await click('#wxFeatures summary');
   expect(wxFeatures.size>150&&document.querySelectorAll('#wxFeatures [data-feature]').length===wxFeatures.size);
+  // Un bouton par page principale. Les onglets n'ajoutent pas de destination.
+  const destinations=()=>Array.from(document.querySelectorAll('#nav [data-go]:not([hidden])'),n=>n.dataset.go);
+  const initial=destinations();
+  expect(initial.length===26&&new Set(initial).size===26&&initial.includes('Lots')&&initial.includes('Reglages'));
   const all=()=>document.querySelectorAll('#wxFeatures .wx-group-switch>label:first-child input').forEach(n=>n.click());
   all();await click('#wxFeatures .actions .gradient');
   tag('disabled');expect(sent.at(-1).action==='SaveStyle'&&!wxFeatures.can('deploy.install'));
-  expect(document.querySelectorAll('#nav [data-go]:not([hidden])').length===1&&!get('#Reglages').hidden);
+  expect(destinations().length===1&&destinations()[0]==='Reglages'&&!get('#Reglages').hidden);
   const count=sent.length;expect(send('Admin',{op:'Deploy',operation:'install'})===false&&sent.length===count);
   all();await click('#wxFeatures .actions .gradient');
-  tag('enabled');expect(wxFeatures.can('deploy.install')&&document.querySelectorAll('#nav [data-go]:not([hidden])').length===29)
+  tag('enabled');expect(wxFeatures.can('deploy.install')&&JSON.stringify(destinations())===JSON.stringify(initial))
 
 """,
     )
