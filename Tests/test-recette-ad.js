@@ -901,7 +901,7 @@ const scenarios={
    ['Déverrouiller…','Encadré · Déverrouiller le compte utilisateur'],['Réinitialiser le mot de passe…','Encadré · Changer le mot de passe…'],
    ['Exiger un nouveau mot de passe…','Aperçu · Annuler'],['Modifier l’échéance…','Encadré · Modifier l’expiration du compte'],
    ['Ajouter à un groupe…','Encadré · Gérer les groupes directs'],['Corriger la fiche…','Encadré · Corriger la fiche'],['Déplacer…','Encadré · Déplacer l’utilisateur'],
-   ['Désactiver…','Aperçu · Annuler'],['Options de sécurité…','Encadré · Options de sécurité du compte'],['Préparer un départ…','Lu · Départ en cours · Camille Exemple'],['Examiner avant retrait…','Lu · Étudier le retrait de ce compte']]);
+   ['Désactiver…','Aperçu · Annuler'],['Options de sécurité…','Encadré · Options de sécurité du compte'],['Aligner ses groupes…','Lu · Aligner'],['Préparer un départ…','Lu · Départ en cours · Camille Exemple'],['Examiner avant retrait…','Lu · Étudier le retrait de ce compte']]);
   // Un mot de passe sans expiration ajoute un geste. Le motif du refus, puis l’aperçu, viennent de la fiche.
   const dominique=ligne('Dominique Essai'),retablir='Rétablir l’expiration du mot de passe…';
   await contenu('Utilisateurs','Accueil');assert.match(await geste(dominique,retablir),/^Encadré · /);
