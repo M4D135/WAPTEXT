@@ -10,6 +10,8 @@
 
 La vue **Postes** ouvre un périmètre de consultation. La préparation d’un lot, elle, sélectionne explicitement les fiches du site. Après une actualisation du parc, rouvrez la liste des sites avant de reprendre une sélection. Le contrôleur vérifie la révision du relevé et recalcule les indices sur les fiches disponibles.
 
+**Cause dominante** indique un motif commun à au moins deux postes et à un tiers des fiches à traiter sur le site. Demandez le **Relevé étendu** pour examiner les paquets en erreur. Cliquez sur le motif ou un service pour consulter ses postes. **Lot signal seul** remplace la sélection par les postes du site avec signal. **Lot sur ces sites…** affiche les effectifs par site avant **Préparer ce lot**.
+
 ## Afficher la carte
 
 **Carte** et **Liste des sites** basculent entre les deux présentations sans changer le filtre, le site actif ou la sélection. Un repère correspond au site de rattachement des fiches du relevé WAPT. Ses coordonnées proviennent du référentiel des lieux. Elles ne donnent pas la position physique d’un poste ou d’une personne.
@@ -24,6 +26,8 @@ Survolez un repère ou donnez-lui le focus pour lire son libellé et ses effecti
 | Postes | Effectif filtré puis code | Effectif total filtré puis nombre de lieux |
 | Avec signal | Postes à examiner puis code | Postes à examiner puis nombre de lieux |
 
+Depuis [Supervision → Sites](SUIVRE-ET-PRESENTER.md#repérer-les-sites-à-examiner), **Voir sur la carte** ouvre la couche **Dégradation**. Elle compare les erreurs à celles du relevé précédent. Une variation d’effectif supérieure à 20 % rend la comparaison impossible.
+
 Un repère individuel rose signale une erreur WAPT ou d’audit. L’ocre indique un autre signal, par exemple une mise à jour, une indisponibilité ou un rattachement à vérifier. Le vert indique qu’aucun de ces signaux n’apparaît dans le relevé. Le gris correspond à un lieu sans poste dans la vue. Un poste qui cumule plusieurs motifs compte une seule fois dans **Avec signal**. Les colonnes par motif peuvent donc totaliser davantage que le nombre de fiches.
 
 ## Choisir un fond
@@ -36,13 +40,14 @@ Un repère individuel rose signale une erreur WAPT ou d’audit. L’ocre indiqu
 
 Le contrôleur utilise le [service WMS Raster de la Géoplateforme](https://cartes.gouv.fr/aide/fr/guides-utilisateur/utiliser-les-services-de-la-geoplateforme/diffusion/wms-raster/) de l’IGN. Il calcule la zone depuis le cadre de la vue, sans accepter d’URL de la page. Les deux couches sont `GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2` et `ORTHOIMAGERY.ORTHOPHOTOS`. L’appel HTTPS direct à `data.geopf.fr` ne réutilise ni session WAPT, ni certificat client, ni identifiants. Le dernier fond demandé peut être réutilisé en mémoire. Aucun cache de photos n’est écrit dans le dossier portable.
 
-En cas d’erreur réseau, de réponse invalide ou de cadrage incompatible, WAPTEXT indique que le fond IGN est indisponible et conserve les repères locaux. La couverture dépend de la couche, du territoire et du niveau de zoom. Le fournisseur peut renvoyer une image partiellement ou entièrement vide. Le mode en ligne nécessite un accès HTTPS direct.
+En cas d’erreur réseau, de réponse invalide ou de cadrage incompatible, WAPTEXT indique que le fond IGN est indisponible et conserve les repères locaux. Vérifiez l’heure de la demande puis cliquez sur **Réessayer** si nécessaire. La couverture dépend de la couche, du territoire et du niveau de zoom. Le fournisseur peut renvoyer une image partiellement ou entièrement vide. Le mode en ligne nécessite un accès HTTPS direct.
 
 ## Naviguer
 
 - **Agrandir la carte** donne toute la largeur disponible au fond et place le panneau du site en dessous. **Échap** revient à la présentation initiale.
 - Utilisez **+** et **−** pour parcourir les trois niveaux de rapprochement. Le zoom se centre sur le site actif géolocalisé ou sur le premier site disponible dans le classement. **Vue d’ensemble** retrouve l’emprise initiale du filtre.
 - Après un zoom, faites glisser le fond ou utilisez les flèches lorsque la carte a le focus. Au clavier, **Tabulation** parcourt les repères, **Entrée** ou **Espace** les active. Les touches **+**, **−** et **Début** pilotent aussi le cadrage.
+- Sur un repère, les flèches passent au voisin et **Entrée** ouvre le lieu ou le groupe. **Vue précédente** retrouve jusqu’à vingt cadrages antérieurs. Changer de filtre efface cet historique.
 - L’échelle indique une distance approximative au centre de la projection. Le bandeau inférieur affiche le nombre de sites visibles sur le total géolocalisé, puis la latitude et la longitude du centre. Le panneau affiche séparément les coordonnées du site actif.
 
 Les lieux proches sont regroupés aux petites échelles. Au dernier niveau, un trait relie un repère décalé à son point réel pour distinguer les lieux superposés. Le tableau reste utilisable quelle que soit la densité.

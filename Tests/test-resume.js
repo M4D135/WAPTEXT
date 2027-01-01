@@ -51,7 +51,8 @@ const seven=n=>W(...'ABCDEFG'.split('').map(x=>[x,10,n]));assert.equal(worst(sev
 const old=[row(1),row(2,bad),row(3),row(4,{contact:NOW-32*DAY}),row(5,{contact:NOW-30*DAY}),row(6),row(7),row(7),row(8,{status:''}),row(10,{},{uuidIssue:'shared'})];
 const now=[row(1,bad),row(2,{},{uuid:'uuid-2'}),row(3,{},{audit:'ERROR'}),row(4),row(5,{contact:NOW-30*DAY}),row(7),row(8,bad),row(9),row(9),row(11,{},{uuid:''}),row(12)];
 const s=since(old,now,{at:NOW-DAY,now:NOW+1}),names=x=>x.map(r=>r.name);
-assert.deepEqual(Object.fromEntries(Object.entries(s).map(([k,v])=>[k,Array.isArray(v)?names(v):v])),{error:['PC-1'],fixed:['PC-2'],audit:['PC-3'],silent:['PC-5'],back:['PC-4'],appeared:['PC-12'],missing:['PC-6'],uncertain:4});
+assert.deepEqual(Object.fromEntries(Object.entries(s).map(([k,v])=>[k,Array.isArray(v)?names(v):v])),{error:['PC-1'],fixed:['PC-2'],offline:[],audit:['PC-3'],silent:['PC-5'],back:['PC-4'],appeared:['PC-12'],missing:['PC-6'],uncertain:4});
+const left=since([row(1),row(2,{reach:'unknown'}),row(3,{reach:'off'})],[1,2,3].map(i=>row(i,{reach:'off'})),{at:NOW-DAY,now:NOW});assert.deepEqual(names(left.offline),['PC-1'],'Un état inconnu hier ne fait pas un nouveau hors ligne');
 assert.equal(s.error[0],now[0]);assert.deepEqual(names(since(null,[row(1)]).appeared),['PC-1']);assert.equal(since(old,null).missing.length,7);
 
 // Plan : gravité, nouveauté, nombre. Une ligne vide ne s’affiche pas.

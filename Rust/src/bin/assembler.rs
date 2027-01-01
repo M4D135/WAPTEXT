@@ -51,6 +51,16 @@ const MODULES: &[&str] = &[
     "imaging",
     "permissions",
     "panorama",
+    "resume",
+    "regles",
+    "seuils",
+    "indicateurs",
+    "versions",
+    "avant",
+    "mural",
+    "anonyme",
+    "partage",
+    "tableaux",
     "supervision",
     "presentation",
     "gestes",
@@ -107,6 +117,11 @@ const MODULES: &[&str] = &[
     "features",
     "garde",
     "conserve",
+    "veille",
+    "jours",
+    "chaleur",
+    "comparatif",
+    "lundi",
     "retour",
     "reprise",
     "ad-selection",
@@ -128,7 +143,11 @@ fn assemble(root: &Path) -> Result<String, String> {
     }
     let template = template.replace("/* NAVIGATION */", &read(&root.join("nav.css"))?);
     let mut scripts = vec![];
-    for m in MODULES {
+    for (i, m) in MODULES.iter().enumerate() {
+        // Un module chargé deux fois pose deux fois ses écouteurs, sans rien signaler à l’écran.
+        if MODULES[..i].contains(m) {
+            return Err(format!("Module chargé deux fois · {m}"));
+        }
         let code = read(&root.join(format!("{m}.js")))?;
         if code.is_empty() || code.to_ascii_lowercase().contains("</script>") {
             return Err(format!("Module invalide · {m}"));

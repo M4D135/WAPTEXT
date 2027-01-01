@@ -27,7 +27,7 @@
  const asks=Object.freeze({
   Annuaire:Object.freeze(['peek','archiveRow','detail','focusRow','observed','prefillUser','findGroup','findMember','findManager','nestedGroups','adTeam','adGroupUse','departureRead','alignOpen','lockouts','lastLogons','adChanges',
    'branch','tree','list','pin','adUnitPolicy','deskItem','deskLive','manageRelation','adRetireAccount','adRetireUnit','prepareAccountDisable','prepareAccountForceChange','prepareAccountEnforceExpiry','prepareGroupDelete']),
-  Terrain:Object.freeze(['open','site','focus','focusFlags','lots','sheet']),Lieux:Object.freeze(['copyPlace','deletePlace'])});
+  Terrain:Object.freeze(['open','site','focus','focusFlags','focusCause','lots','lotsFlags','sheet']),Lieux:Object.freeze(['copyPlace','deletePlace'])});
  // Une étape attend la réponse de la précédente. Un refus ou un changement de vue arrête la suite.
  function ask(view,[step,...rest],then){
   if(!step)return then?.();
@@ -153,12 +153,13 @@
     shown:o=>o.map||o.code||o.ad!==undefined,reason:o=>o.map?bare(o)||empty(o):without(o,'Aucun poste du relevé n’indique ce site.')}],
    ['site-flags','Examiner les signaux','alert',o=>ask('Terrain',[['focusFlags',o.code]]),{feature:'Postes',shown:o=>!!o.map,reason:o=>bare(o)||(o.signals?'':'Aucun signal sur ce site.')}],
    ['site-lot','Préparer un lot','list',o=>ask('Terrain',[['lots',o.code]]),{feature:'Lots',shown:o=>!!o.map,reason:o=>bare(o)||empty(o)}],
+   ['site-lot-signals','Préparer un lot des postes en signal','list',o=>ask('Terrain',[['lotsFlags',o.code]]),{feature:['Lots','signalLot'],words:['lot signal seul'],shown:o=>!!o.map,reason:o=>bare(o)||(o.signals?'':'Aucun signal sur ce site.')}],
    ['site-map','Voir dans Sites et carte','location',o=>ask('Terrain',[['open'],['site',o.code]]),{feature:'Terrain',words:['carte'],shown:o=>!!o.code&&!o.map}],
    ['site-print','Imprimer la fiche…','print',o=>ask('Terrain',[...(o.map?[]:[['open']]),['sheet',o.code]]),{feature:['Terrain','print'],shown:o=>!!o.code}]]],
   ['site','Lieu',[
    ['site-edit','Modifier…','edit',editPlace,{feature:'Lieux',shown:o=>!!o.place}],
    ['site-twin','Dupliquer…','copy',o=>ask('Lieux',[['copyPlace',o.place]]),{feature:'Lieux',shown:o=>!!o.place}],
-   ['site-drop','Supprimer…','trash',o=>ask('Lieux',[['deletePlace',o.place]]),{feature:['Lieux','removeSite'],shown:o=>!!o.place,danger:true}]]],
+   ['site-drop','Supprimer…','trash',o=>ask('Lieux',[['deletePlace',o.place]]),{feature:['Lieux','removeSite'],shown:o=>!!o.place,reason:o=>o.held?wxFormat.plural(o.held,'poste')+' encore sur ce lieu. Donnez-leur un autre site d’abord.':'',danger:true}]]],
   ['site','Copier',[copy('site-name','Copier le nom','name')]],
   ['package','',[
    ['pkg-card','Fiche du paquet','box',o=>window.wxDepot.open(o.name),{effect:'read',feature:['Depot','packageCard'],words:['versions','retour','version d’avant']}],

@@ -4,6 +4,27 @@
 
 [Reprendre dans Claude Code](../RELAIS-CLAUDE-CODE.md) avec le contexte, les limites et les commandes de recette.
 
+## Vérifier la 3.5-32
+
+Le guide [Suivre le parc et préparer une réunion](SUIVRE-ET-PRESENTER.md) distingue l’historique de session, les relevés complets et les résumés par jour.
+
+- Conserver l’ordre des demandes dans les quatre listes de voies. Vérifier en particulier `Summaries` après un raccord de branches.
+- Dans `supervision.js` et `prefs/supervision.rs`, réserver le format 2 aux compositions qui en ont besoin. Vérifier les nouveaux indicateurs même sans paramètres facultatifs, les textes, les cartes, les notes et les seuils avancés. Le fichier maître reste au format 3.
+- Dans `presentation.js`, vérifier les réserves avant la projection ou l’export. Le parcours de démonstration de `bureau-portable.ps1` doit aussi fonctionner quand le panneau ne s’ouvre pas.
+
+| Comportement à conserver | Test |
+| --- | --- |
+| Un résumé exclut les identités de postes et les utilisateurs. Une lecture partielle ne remplace pas la dernière référence complète. | `test-chaque-jour.js`, `resumes.rs` |
+| Un franchissement est signalé une fois. Les comparaisons signalent un effectif trop différent. La réunion ne passe aucune étape sans demande. | `test-chaque-jour.js` |
+| Une lecture incomplète distingue les postes inconnus des paquets absents. Une ouverture de groupe ne coche aucun poste. | `test-conformite.js`, `test-sites-modeles.js` |
+| Sélectionner vingt correctifs ne lance aucune installation. Changer de relevé ou couper la fonction efface la sélection. | `test-applications.js` |
+| Les nouveaux widgets des modèles imposent le format 2. Un ancien tableau reste lisible. | `test-sites-modeles.js`, `prefs/supervision.rs` |
+| Le contrôle tient compte des pages vides, des mesures expirées et des petits effectifs. Les notes restent hors de la projection. | `test-presenter.js`, `test-presentation.js` |
+| Une carte ou un export dont la fonction est coupée est refusé. Annuler le choix du fichier ne doit pas ajouter de correspondance anonyme. | `controller.rs`, `test-anonyme.js` |
+| Le défilement mural ne relance aucune lecture du parc. | `test-mural.js` |
+
+Sur un poste Windows de recette, vérifier les réglages de conservation et l’effacement après changement de compte, la projection et les fichiers dans les applications destinataires. Examiner en particulier les remarques PowerPoint, les graphiques modifiables, les feuilles Excel par section et les recoupements possibles après anonymisation.
+
 ## Vérifier la 3.5-31
 
 Le guide [L’annuaire au quotidien](ANNUAIRE-AU-QUOTIDIEN.md) décrit les parcours. Utiliser uniquement le banc fictif. Exécuter les essais Rust avant les scénarios de la page pour renouveler les vues et le programme du banc.

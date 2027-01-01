@@ -34,7 +34,43 @@
  const levels={ended:'Dépassée',d30:'30 jours au plus',d90:'31 à 90 jours',d180:'91 à 180 jours',later:'Plus de 180 jours',unknown:'Inconnue'};
  const editions={pro:'Famille ou Pro',enterprise:'Entreprise ou Éducation',ltsc:'Longue durée',server:'Server'};
  const withSupport=rows=>rows.map(r=>{const w=screen().champs.measure(r);return {row:r,os:clean(w?.os)||r.os,osVersion:w?.osVersion,osRelease:w?.osRelease}});
+ // Deux relevés étendus de la même session : qui avait déjà ce paquet en erreur, qui ne l’avait pas, qui n’a pas répondu.
+ const canPackages=()=>window.wxFeatures?.can('packageTrend')!==false;
+ let errors=null,errorsBefore=null,fresh=false;
+ function keepErrors(){
+  const at=window.wxEtendu?.at,snap=screen().snapshot();if(!at||!snap||errors?.at===at)return;
+  const mine=errors&&errors.server===snap.server&&errors.user===snap.user;errorsBefore=mine?errors:null;
+  errors={at,server:snap.server,user:snap.user,lists:new Map(screen().rows().filter(r=>!screen().issue(r)).map(r=>[wxUuid.key(r.host),window.wxEtendu.data(r.host.uuid)?.failing??null]))}
+ }
+ function packages(){
+  if(!window.wxEtendu?.at||!errors)return null;
+  const by=new Map(),unknown=[],hit=[],low=list=>list?.map(n=>n.toLowerCase());
+  for(const r of screen().rows()){
+   const id=wxUuid.key(r.host),list=screen().issue(r)?null:errors.lists.get(id);if(!list){unknown.push(r);continue}
+   if(list.length)hit.push(r);
+   const old=low(errorsBefore?.lists.get(id));
+   for(const name of list){
+    const k=name.toLowerCase(),p=by.get(k)||{name,rows:[],added:[],blind:0,solved:0};by.set(k,p);p.rows.push(r);
+    if(errorsBefore)if(!old)p.blind++;else if(!old.includes(k))p.added.push(r)
+   }
+   const now=low(list);for(const [i,k] of (old||[]).entries())if(!now.includes(k)){const p=by.get(k)||{name:errorsBefore.lists.get(id)[i],rows:[],added:[],blind:0,solved:0};by.set(k,p);p.solved++}
+  }
+  return {list:[...by.values()].sort((a,b)=>b.rows.length-a.rows.length||a.name.localeCompare(b.name,'fr')),unknown,hit,all:screen().rows().length}
+ }
  const subjects=[
+  {id:'paquets',title:'Paquets en erreur',wide:true,can:canPackages,
+   card(){
+    const p=packages(),read=p&&p.unknown.length<p.all,added=read&&errorsBefore?p.list.reduce((s,x)=>s+x.added.length,0):null;
+    return {say:!p?'Les paquets en erreur se lisent avec le relevé étendu.':!read?'WAPT ne donne pas les paquets en erreur de ces postes.':F.plural(p.hit.length,'poste')+' avec un paquet en erreur. '+(added===null?'Relisez le relevé étendu pour voir les nouvelles erreurs.':added?F.plural(added,'nouvelle erreur','nouvelles erreurs')+' depuis le '+F.date(errorsBefore.at,{relative:false})+'.':'Aucune nouvelle erreur depuis le '+F.date(errorsBefore.at,{relative:false})+'.'),
+     source:measured(),lines:[...(read?p.list.filter(x=>x.rows.length).slice(0,4).map(x=>({label:x.name,rows:x.rows})):[]),{label:'Paquets inconnus',rows:p?p.unknown:null,why:'Relevé étendu non lu.'}]}
+   },
+   choice:()=>select('Postes à ouvrir',[['all','Tous les postes'],['added','Nouvelles erreurs']],fresh?'added':'all',v=>{fresh=v==='added';draw()}),
+   detail(){
+    const p=packages(),before=!!errorsBefore,only=fresh&&before;
+    return {note:(before?'Comparé au relevé étendu du '+F.date(errorsBefore.at,{relative:false})+'. Un poste sans réponse à cette date est « non comparé ». ':'Un seul relevé étendu dans cette session : rien à comparer. ')+measured(),sort:{key:before?'added':'count',order:-1},
+     columns:[{key:'name',title:'Paquet',pinned:true,value:r=>r.name},number('Postes en erreur',r=>r.count,'count'),number('Nouveaux',r=>before?r.added.length:null,'added'),number('Corrigés',r=>before?r.solved:null,'solved'),number('Non comparés',r=>before?r.blind:null,'blind')],
+     data:(p?.list||[]).map(x=>({...x,count:x.rows.length,rows:only?x.added:x.rows})),name:r=>r.name+(only?' · nouvelles erreurs':'')}
+   }},
   {id:'agents',title:'Agents WAPT',
    card(){
     const ref=P.reference();
@@ -121,7 +157,8 @@
   if(host.hidden||document.body.dataset.page!=='Analyse'){due=true;return}
   due=false;stamp.textContent=dated()+' · '+F.plural(screen().rows().length,'poste');
   const at=host.contains(document.activeElement)&&grid.contains(document.activeElement)?document.activeElement.dataset.focus:'';
-  grid.replaceChildren(...subjects.map(s=>{
+  keepErrors();
+  grid.replaceChildren(...subjects.filter(s=>s.can?.()!==false).map(s=>{
    const c=s.card(),foot=box('bl-foot',node('small','',c.source)),b=action('',shown===s.id?'Fermer le détail':'Détail','scan','outline',()=>toggle(s.id));
    b.dataset.focus=s.id+'-detail';b.setAttribute('aria-expanded',String(shown===s.id));b.setAttribute('aria-controls',detail.id);b.setAttribute('aria-label',b.textContent+' · '+s.title);
    if(c.more){c.more.dataset.focus=s.id+'-more';foot.append(c.more)}foot.append(b);
@@ -133,7 +170,7 @@
   unfold()
  }
  function unfold(){
-  const s=subjects.find(x=>x.id===shown);detail.hidden=!s;if(!s){detail.replaceChildren();table=null;return}
+  const s=subjects.find(x=>x.id===shown&&x.can?.()!==false);detail.hidden=!s;if(!s){detail.replaceChildren();table=null;return}
   // Le relevé du parc se relit parfois seul : le tri, la position et le clavier restent où ils étaient.
   const on=document.activeElement,view=s.id+' '+cut,same=table&&drawn===view,held=same&&detail.contains(on)?on.closest('.bl-tools')?on.id:'table':'',sort=same&&table.layout.sort,top=same?table.root.querySelector('.tw-holder').scrollTop:0;drawn=view;
   const d=s.detail(screen().rows()),tools=box('bl-tools');
@@ -147,12 +184,14 @@
  }
  function toggle(id){shown=shown===id?'':id;draw();if(shown){detail.scrollIntoView({block:'nearest'});table?.focus()}else grid.querySelector('[data-focus="'+id+'-detail"]')?.focus()}
  for(const event of ['wxData','wxExtended','wxReference','wxSitesChanged','wxFeaturesChanged'])window.addEventListener(event,()=>queueMicrotask(draw));
- window.addEventListener('wxClear',()=>{shown='';table=null;detail.replaceChildren();draw()});
+ window.addEventListener('wxExtended',keepErrors);
+ window.addEventListener('wxClear',()=>{errors=errorsBefore=null;shown='';table=null;detail.replaceChildren();draw()});
  window.addEventListener('wxPage',e=>{if(e.detail==='Analyse'&&due)queueMicrotask(draw)});
  // Ctrl + K, Postes et le reste de la console ouvrent un sujet par son nom.
- window.wxBilans=Object.freeze({list:()=>can()&&screen().snapshot()?subjects.map(({id,title})=>({id,title})):[],open(id){
+ window.wxBilans=Object.freeze({list:()=>can()&&screen().snapshot()?subjects.filter(s=>s.can?.()!==false).map(({id,title})=>({id,title})):[],open(id){
   if(!can())return window.wxFeatures.deny();
-  if(!subjects.some(s=>s.id===id)||locked())return false;
+  const subject=subjects.find(s=>s.id===id);if(!subject||locked())return false;
+  if(subject.can?.()===false)return window.wxFeatures.deny();
   shown=id;due=true;window.show('Analyse');draw();detail.scrollIntoView({block:'nearest'});return true
  }})
 })();

@@ -265,7 +265,7 @@ fn explain(reply: &mut Value, error: &str, sso: bool) {
 fn annoter(hosts: &mut [Value]) {
     for host in hosts.iter_mut() {
         if let Some(fields) = host.as_object_mut() {
-            for key in ["siteBeforeLink", "originBeforeLink", "issueBeforeLink"] {
+            for key in ["siteBeforeLink", "originBeforeLink", "issueBeforeLink", "failing"] {
                 fields.remove(key);
             }
         }
@@ -627,6 +627,7 @@ impl Session {
         if op == "extended" {
             // Les fiches lues rejoignent le parc affiché, jamais un autre.
             crate::queries::extended::finish(&self.hosts, &mut data)?;
+            crate::queries::extended::remember(&mut self.hosts, &data["extended"]["rows"]);
             data["revision"] = json!(self.revision);
         }
         if op == "packageCard" && task["backIssue"].is_string() {

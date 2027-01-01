@@ -654,8 +654,10 @@
     const clear=act('Effacer les filtres','Clear',()=>{filters.clear();if(field)needle='';narrow();holder.focus({preventScroll:true})},'link');
     const setup=act('Colonnes','Setup',()=>{panel.hidden=!panel.hidden;setup.setAttribute('aria-expanded',String(!panel.hidden))});
     setup.setAttribute('aria-expanded','false');setup.setAttribute('aria-controls',panel.id);
-    const copy=act('Copier','Copy',()=>api.copy(api.lines())),csv=act('Enregistrer en CSV…','Csv',()=>{if(window.wxFeatures?.can('tableExport')!==false)window.send?.('ExportTable',api.matrix(api.lines()))});
+    const copy=act('Copier','Copy',()=>api.copy(api.lines())),csv=act('Enregistrer en CSV…','Csv',()=>{if(window.wxFeatures?.can('tableExport')!==false)window.send?.('ExportTable',{...api.matrix(api.lines()),...perimeter()})});
     csv.classList.add('tw-export');
+    // Une liste déjà filtrée par son écran dit ce qu’elle couvre. Les filtres du tableau s’y ajoutent.
+    const perimeter=()=>{const said=table.dataset.perimeter,n=api.lines().length;return said?{perimeter:said+(n<data.length?' · '+num(n)+' sur '+lines(data.length):'')}:{}};
     const field=search?name(node('input'),'Search'):null;
     if(field){field.type='search';field.placeholder=search===true?'Rechercher dans toutes les colonnes…':search;field.setAttribute('aria-label','Rechercher · '+o.label);field.oninput=()=>{needle=field.value;narrow()}}
     const update=()=>{
@@ -748,7 +750,7 @@
   old.style.width='auto';const wide=heads.map(h=>h.offsetWidth),lead=Math.max(0,act.indexOf(false));
   const grid=create({id,label:name,filter,remember:lasting,layout:before?.layout,sort:before?.layout.sort||{key:'',order:1},natural:!before?.sorted,
    line:r=>r.tr,part:(r,k)=>r.cells[Number(k.slice(1))],after:r=>after?.(r.tr),
-   columns:keys.map((key,i)=>({key,title:titles[i]||'Action',act:act[i],filter:act[i]?false:undefined,pinned:i<=lead,min:wide[i]||undefined,max:Math.max(wide[i],AUTO),
+   columns:keys.map((key,i)=>({key,title:titles[i]||'Action',help:heads[i].title,act:act[i],filter:act[i]?false:undefined,pinned:i<=lead,min:wide[i]||undefined,max:Math.max(wide[i],AUTO),
     value:r=>r.at[i],text:r=>r.said[i]})),
    empty:()=>rows.length?'Aucune ligne ne correspond aux filtres.':'Aucune ligne à afficher.',
    // Une commande repliée ne part pas d’ici : Entrée déplie d’abord la ligne.

@@ -12,13 +12,16 @@
   deck.slides.forEach((s,i)=>{
    const on='Diapo '+(i+1)+(s.title.trim()?' « '+s.title.trim()+' »':'');
    if(empty(s))return add('empty',on+' : vide.','warn',i);
-   for(const {id} of s.items){
+   for(const {id,kind} of s.items){
+    // Un texte ou une carte n’a ni mesure ni échéance.
+    if(kind)continue;
     const w=widgets.get(id),say=(key,text,level)=>add(key,on+' · '+(w?.title||'Widget')+' : '+text,level,i,id);
     if(!w)say('missing','absent du tableau.');
     else if(w.value===null)say('unread','source indisponible.');
     else if(w.type!=='number'&&!w.rows.length)say('blank','aucune donnée.');
-    // Une mesure indépendante ou un pourcentage n’est pas un effectif. Zéro n’en désigne personne.
-    else if(!w.raw&&!/%/.test(w.caption)&&[w.value,...w.rows.map(r=>r.value)].some(v=>few(v,small)))say('few','moins de '+small+' postes sur une valeur.','info')
+    else if(w.expired)say('expired','mesure expirée.');
+    // Une mesure indépendante n’est pas un effectif. La légende donne souvent la part en pourcentage d’un vrai effectif. Zéro n’en désigne personne.
+    else if(!w.raw&&[w.value,...(w.type==='number'?[]:w.rows.map(r=>r.value))].some(v=>few(v,small)))say('few','moins de '+small+' postes sur une valeur.','info')
    }
   });
   return out

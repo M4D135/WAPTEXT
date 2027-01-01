@@ -17,9 +17,9 @@ assert.deepEqual(run([w('w1')],[slide('Vue','w1')]),[]);
 // Une page de texte ou une carte sans widget n’est vide que si l’appelant le dit.
 assert.deepEqual(keys(run([],[{title:'Mot',items:[],text:'Bonjour'},{title:'Mot',items:[],text:''}],{...fresh,empty:s=>!s.items.length&&!s.text})),['empty']);
 
-// Petits effectifs : de un à quatre, jamais zéro, jamais un pourcentage ni une mesure indépendante.
+// Petits effectifs : de un à quatre, jamais zéro, jamais une mesure indépendante. La part en légende ne change rien.
 const few=o=>keys(run([w('w1',o)],[slide('Vue','w1')])).join();
-for(const [o,said] of [[{value:0},''],[{value:1},'few'],[{value:4},'few'],[{value:5},''],[{value:3,caption:'soit 3 %'},''],[{value:3,raw:true},''],
+for(const [o,said] of [[{value:0},''],[{value:1},'few'],[{value:4},'few'],[{value:5},''],[{value:3,caption:'7,1 % du périmètre'},'few'],[{value:3,raw:true},''],[{value:43,rows:[{label:'Vega',value:3}]},''],
  [{type:'bar',value:20,rows:[{label:'Lyra',value:18},{label:'Vega',value:2}]},'few'],[{type:'bar',value:20,rows:[{label:'Lyra',value:20},{label:'Vega',value:0}]},'']])assert.equal(few(o),said,JSON.stringify(o));
 assert.equal(keys(run([w('w1',{value:3})],[slide('Vue','w1')],{...fresh,small:3})).join(),'');
 assert.deepEqual(run([w('w1',{value:2})],[slide('A','w1'),slide('B','w1')]).map(x=>[x.slide,x.level]),[[0,'info'],[1,'info']],'Un défaut se dit sur chaque diapo');

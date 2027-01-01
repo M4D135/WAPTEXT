@@ -68,7 +68,7 @@ const vues=JSON.parse(read('vues.json')),arbre=JSON.parse(read('arbre-ad.json'))
    // Site, depuis la carte : nombre de postes et signaux du filtre en place.
    await aller('Terrain');await studio('open',vues['Terrain-open']);
    const site=page.locator('#Terrain tbody tr',{hasText:'VA ·'}).first();
-   const carte=['Voir dans Postes','Examiner les signaux','Préparer un lot','Imprimer la fiche…','Copier le nom'];
+   const carte=['Voir dans Postes','Examiner les signaux','Préparer un lot','Préparer un lot des postes en signal','Imprimer la fiche…','Copier le nom'];
    const [tete,gestes]=await open(site);
    assert.match(tete,/^VA · .+ Site · \d+ postes · \d+ postes à examiner$/);assert.deepEqual(gestes,carte);
    await t.shot('Menu-site'+suffix);
@@ -102,8 +102,12 @@ const vues=JSON.parse(read('vues.json')),arbre=JSON.parse(read('arbre-ad.json'))
    await open(lieu);await pick('Modifier…');
    await page.waitForFunction(()=>document.activeElement?.name==='label');
    assert.equal(await page.evaluate(()=>document.activeElement.closest('tr').querySelector('[data-op=deletePlace]').dataset.key),'0');
-   await open(lieu);await pick('Supprimer…');
-   assert.deepEqual((await last()).form,{op:'deletePlace',key:'0'},'Le menu demande l’aperçu, jamais le retrait');
+   // Un lieu qui garde des postes ne se supprime pas, et le menu dit pourquoi. Un lieu vide mène à l’aperçu.
+   await open(lieu);const retrait=page.locator('#wxMenu').getByRole('menuitem',{name:'Supprimer…',exact:true});
+   assert(await retrait.isDisabled());assert.match(await retrait.getAttribute('data-why'),/^218 postes encore sur ce lieu/);await page.keyboard.press('Escape');
+   const vide=page.locator('#Lieux tr[data-object*=\'"held":0\']').first(),key=await vide.evaluate(n=>JSON.parse(n.dataset.object).place);
+   await open(vide);await pick('Supprimer…');
+   assert.deepEqual((await last()).form,{op:'deletePlace',key},'Le menu demande l’aperçu, jamais le retrait');
    await studio('deletePlace',vues['Lieux-deletePlace']);
    assert.match(await t.text('#Lieux'),/Confirmer|Vérifier/);
    // Un aperçu attend sa décision, sans le lieu retiré. Le menu ne propose plus de toucher aux autres.
@@ -111,7 +115,7 @@ const vues=JSON.parse(read('vues.json')),arbre=JSON.parse(read('arbre-ad.json'))
    // Voir sur la carte ouvre l’autre vue, puis choisit le site.
    await pick('Voir dans Sites et carte');assert.equal(await t.on(),'Terrain');
    await studio('open',vues['Terrain-open']);
-   await t.waiting('site');assert.deepEqual((await last()).form,{op:'site',key:'AM'});
+   await t.waiting('site');assert.deepEqual((await last()).form,{op:'site',key:'VA'});
    await studio('site',vues['Terrain-site']);
 
    // Unité, compte et groupe de l’annuaire.

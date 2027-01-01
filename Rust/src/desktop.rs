@@ -136,14 +136,19 @@ pub(crate) fn open_directory(dir: &Path) -> Res<()> {
     Ok(())
 }
 
-#[cfg(any(windows, test))]
 pub(crate) fn export_config(kind: &str, bytes: &[u8]) -> Res<Value> {
+    export_apres_choix(kind, bytes, || Ok(()))
+}
+/// Une annulation du sélecteur ou un nom déjà pris ne doit pas créer
+/// de correspondance dans le profil. Le contrôle a lieu avant la première écriture.
+#[cfg(any(windows, test))]
+pub(crate) fn export_apres_choix(kind: &str, bytes: &[u8], accord: impl FnOnce() -> Res<()>) -> Res<Value> {
     #[cfg(test)]
     use crate::directory::banc::fichiers::pick;
     #[cfg(not(test))]
     use crate::native::pick;
     let file = pick(kind)?;
-    write_config(&file, bytes)
+    write_after_choice(&file, bytes, accord)
 }
 /// Le reçu n’est rendu qu’après relecture du fichier fermé.
 pub(crate) fn export_table(v: &Value) -> Res<Value> {
@@ -155,24 +160,38 @@ pub(crate) fn export_table(v: &Value) -> Res<Value> {
         .unwrap_or("le fichier choisi")
         .to_owned();
     receipt["rows"] = json!(rows);
+    // Le périmètre se lit dans le reçu, pas dans le fichier : une ligne de plus casserait ses colonnes.
+    let scope = v["perimeter"].as_str().unwrap_or_default();
+    let scope: String = scope.chars().filter(|c| !c.is_control()).take(300).collect();
+    let scope = if scope.is_empty() { scope } else { format!(" Périmètre : {scope}.") };
     receipt["message"] = json!(if rows == 1 {
-        format!("1 ligne enregistrée dans {file}.")
+        format!("1 ligne enregistrée dans {file}.{scope}")
     } else {
-        format!("{rows} lignes enregistrées dans {file}.")
+        format!("{rows} lignes enregistrées dans {file}.{scope}")
     });
     Ok(receipt)
 }
 #[cfg(not(any(windows, test)))]
-pub(crate) fn export_config(_: &str, _: &[u8]) -> Res<Value> {
+pub(crate) fn export_apres_choix(_: &str, _: &[u8], _: impl FnOnce() -> Res<()>) -> Res<Value> {
     Err("Export disponible sous Windows.".into())
 }
+#[cfg(test)]
 fn write_config(path: &Path, bytes: &[u8]) -> Res<Value> {
+    write_after_choice(path, bytes, || Ok(()))
+}
+#[cfg(any(windows, test))]
+fn write_after_choice(path: &Path, bytes: &[u8], accord: impl FnOnce() -> Res<()>) -> Res<Value> {
     if bytes.is_empty() {
         return Err("Fichier de configuration vide.".into());
     }
     let mut file = std::fs::File::create_new(path).map_err(|_| {
         "Fichier déjà présent ou dossier inaccessible. Choisissez un autre emplacement."
     })?;
+    if let Err(why) = accord() {
+        drop(file);
+        let _ = std::fs::remove_file(path);
+        return Err(why);
+    }
     if file.write_all(bytes).and_then(|_| file.sync_all()).is_err() {
         drop(file);
         let _ = std::fs::remove_file(path);
@@ -183,6 +202,7 @@ fn write_config(path: &Path, bytes: &[u8]) -> Res<Value> {
 }
 // Seul le sélecteur natif fournit un chemin. Relire le fichier fermé limite
 // aussi la taille relue si le fichier a changé entre-temps.
+#[cfg(any(windows, test))]
 fn verify_config(path: &Path, bytes: &[u8]) -> Res<Value> {
     let mut saved = Vec::new();
     if std::fs::File::open(path)
@@ -478,6 +498,13 @@ mod export_tests {
         assert_eq!(receipt["bytes"], written.len());
         choisir(Some(path.clone()));
         assert!(export_table(&v).unwrap_err().contains("déjà présent"));
+        assert_eq!(std::fs::read(&path).unwrap(), written);
+        std::fs::remove_file(&path).unwrap();
+        // Une liste filtrée par son écran dit son périmètre dans le reçu, jamais dans le fichier.
+        choisir(Some(path.clone()));
+        let scoped = json!({"columns":["Poste"],"rows":[["PC-1"],["PC-2"]],"perimeter":"Tous les sites · 2 sur 9 lignes"});
+        let receipt = export_table(&scoped).unwrap();
+        assert!(receipt["message"].as_str().unwrap().ends_with(".csv. Périmètre : Tous les sites · 2 sur 9 lignes."));
         assert_eq!(std::fs::read(&path).unwrap(), written);
         std::fs::remove_file(&path).unwrap()
     }

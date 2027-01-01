@@ -5,6 +5,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::io::{Cursor, Write as _};
 
+mod blocks;
+mod board;
+mod charts;
+
 type Result<T> = std::result::Result<T, String>;
 const BAD: &str = "Présentation invalide. Vérifiez les pages, les widgets et leurs dimensions.";
 const LARGE: &str = "Présentation trop volumineuse. Réduisez le nombre de widgets ou de lignes.";
@@ -27,12 +31,20 @@ struct Widget<'a> {
     rows: Vec<(&'a str, f64)>,
     visible: Vec<(String, f64)>,
     marks: Vec<Mark<'a>>, // Une par ligne visible, ou aucune en palette standard.
+    masked: bool, // Effectif trop petit pour sortir. Une absence reste « N/D ».
+    from: [&'a str; 3], // Date, source et périmètre propres au widget, vides sinon.
     hidden: usize, // Lignes absentes de l’extrait, hors ligne « Autres ».
     pages: Vec<usize>,
 }
+enum Item<'a> {
+    Widget(usize),
+    Text(blocks::Text<'a>),
+    Map,
+}
 struct Slide<'a> {
     title: &'a str,
-    items: Vec<(usize, [f64; 4])>,
+    notes: &'a str,
+    items: Vec<(Item<'a>, [f64; 4])>,
 }
 struct Deck<'a> {
     title: &'a str,
@@ -41,6 +53,10 @@ struct Deck<'a> {
     context: &'a str,
     widgets: Vec<Widget<'a>>,
     slides: Vec<Slide<'a>>,
+    map: Option<blocks::Map<'a>>,
+    warning: &'a str, // Réserves acceptées, rappelées sur la première page.
+    sections: bool,   // Excel : une feuille de plus par section.
+    charts: bool,     // PowerPoint : graphiques modifiables.
 }
 fn text(v: &Value, max: usize) -> Result<&str> {
     v.as_str()
@@ -132,10 +148,7 @@ fn widget<'a>(v: &'a Value, palette: &[Mark<'a>]) -> Result<Widget<'a>> {
         Some(n) => n.as_u64().filter(|n| (1..=20).contains(n)).ok_or(BAD)? as usize,
         None => 6,
     };
-    let raw = match v.get("raw") {
-        Some(v) => v.as_bool().ok_or(BAD)?,
-        None => false,
-    };
+    let raw = flag(v, "raw")?;
     let shown = visible(&rows, kind, limit, raw);
     // La ligne « Autres » dépasse la limite et annonce déjà le reste.
     let hidden = if shown.len() > limit {
@@ -154,8 +167,20 @@ fn widget<'a>(v: &'a Value, palette: &[Mark<'a>]) -> Result<Widget<'a>> {
             return Err(BAD.into());
         }
     }
+    let mut from = [""; 3];
+    for (slot, key) in from.iter_mut().zip(["date", "source", "scope"]) {
+        if let Some(v) = v["from"].get(key) {
+            *slot = text(v, 512)?;
+        }
+    }
+    let masked = flag(v, "masked")?;
+    if masked && !v["value"].is_null() {
+        return Err(BAD.into());
+    }
     Ok(Widget {
         visible: shown,
+        masked,
+        from,
         marks,
         hidden,
         title: title(&v["title"], 256)?,
@@ -172,14 +197,21 @@ fn widget<'a>(v: &'a Value, palette: &[Mark<'a>]) -> Result<Widget<'a>> {
         pages: Vec::new(),
     })
 }
-fn validate(data: &Value) -> Result<Deck<'_>> {
-    let mut deck = Deck {
+fn flag(v: &Value, key: &str) -> Result<bool> {
+    v.get(key).map_or(Ok(false), |v| v.as_bool().ok_or_else(|| BAD.into()))
+}
+fn frame(data: &Value) -> Result<(Deck<'_>, Vec<Mark<'_>>)> {
+    let deck = Deck {
         title: title(&data["title"], 80)?,
         source: text(&data["source"], 512)?,
         date: text(&data["date"], 96)?,
         context: text(&data["context"], 12000)?,
         slides: Vec::new(),
         widgets: Vec::new(),
+        map: data.get("map").map(blocks::map).transpose()?,
+        warning: data.get("warning").map_or(Ok(""), |v| text(v, 400))?,
+        sections: flag(data, "sections")?,
+        charts: flag(data, "charts")?,
     };
     let mut palette = Vec::new();
     if let Some(list) = data.get("palette") {
@@ -187,6 +219,10 @@ fn validate(data: &Value) -> Result<Deck<'_>> {
             palette.push(mark(v)?);
         }
     }
+    Ok((deck, palette))
+}
+fn validate(data: &Value) -> Result<Deck<'_>> {
+    let (mut deck, palette) = frame(data)?;
     let mut all = BTreeMap::new();
     for v in data["widgets"]
         .as_array()
@@ -207,37 +243,48 @@ fn validate(data: &Value) -> Result<Deck<'_>> {
     {
         let mut slide = Slide {
             title: title(&page["title"], 80)?,
+            notes: page.get("notes").map_or(Ok(""), |v| text(v, 2000))?,
             items: Vec::new(),
         };
         let mut seen = BTreeSet::new();
         for item in page["items"]
             .as_array()
-            .filter(|a| (1..=20).contains(&a.len()))
+            .filter(|a| a.len() <= 20)
             .ok_or(BAD)?
         {
             count += 1;
             if count > 300 {
                 return Err(LARGE.into());
             }
-            let key = id(&item["id"])?;
-            let index = match selected.get(&key) {
-                Some(&i) => i,
+            let content = match item.get("kind") {
+                Some(kind) => match text(kind, 8)? {
+                    "text" => Item::Text(blocks::text_block(item)?),
+                    "map" if deck.map.is_some() => Item::Map,
+                    _ => return Err(BAD.into()),
+                },
                 None => {
-                    let w = widget(all.get(&key).ok_or(BAD)?, &palette)?;
-                    nrows += w.rows.len();
-                    if nrows > 100_000 {
-                        return Err(LARGE.into());
+                    let key = id(&item["id"])?;
+                    let index = match selected.get(&key) {
+                        Some(&i) => i,
+                        None => {
+                            let w = widget(all.get(&key).ok_or(BAD)?, &palette)?;
+                            nrows += w.rows.len();
+                            if nrows > 100_000 {
+                                return Err(LARGE.into());
+                            }
+                            let i = deck.widgets.len();
+                            deck.widgets.push(w);
+                            selected.insert(key, i);
+                            i
+                        }
+                    };
+                    if !seen.insert(index) {
+                        return Err(BAD.into());
                     }
-                    let i = deck.widgets.len();
-                    deck.widgets.push(w);
-                    selected.insert(key, i);
-                    i
+                    deck.widgets[index].pages.push(deck.slides.len() + 1);
+                    Item::Widget(index)
                 }
             };
-            if !seen.insert(index) {
-                return Err(BAD.into());
-            }
-            deck.widgets[index].pages.push(deck.slides.len() + 1);
             let mut coords = [0.; 4];
             for (i, k) in ["x", "y", "w", "h"].into_iter().enumerate() {
                 let n = number(&item[k])? * 10.;
@@ -250,13 +297,18 @@ fn validate(data: &Value) -> Result<Deck<'_>> {
             if w < 50. || h < 50. || x + w > 1000. || y + h > 1000. {
                 return Err(BAD.into());
             }
-            slide.items.push((index, coords));
+            slide.items.push((content, coords));
         }
         deck.slides.push(slide);
     }
     Ok(deck)
 }
 pub(crate) fn build(format: &str, data: &Value) -> Result<Vec<u8>> {
+    if matches!(format, "boardCsv" | "boardHtml") {
+        let deck = board::validate(data)?;
+        let out = if format == "boardCsv" { board::csv(&deck)? } else { board::html(&deck)? };
+        return if out.len() > LIMIT { Err(LARGE.into()) } else { Ok(out.into_bytes()) };
+    }
     let deck = validate(data)?;
     let bytes = match format {
         "html" => html(&deck)?.into_bytes(),
@@ -308,8 +360,12 @@ fn fr(n: f64) -> String {
     }
     s
 }
-fn amount(n: Option<f64>) -> String {
-    n.map(fr).unwrap_or_else(|| "N/D".into())
+fn shown(w: &Widget, absent: &str) -> String {
+    match w.value {
+        Some(n) => fr(n),
+        None if w.masked => "< 5".into(),
+        None => absent.into(),
+    }
 }
 fn pages(w: &Widget) -> String {
     w.pages
@@ -355,7 +411,7 @@ fn csv(deck: &Deck) -> Result<String> {
             .join(";");
         let num = |n: f64| n.to_string().replace('.', ",");
         let caption = protected(w.caption);
-        let total = w.value.map(num).unwrap_or_else(|| "N/D".into());
+        let total = w.value.map(num).unwrap_or_else(|| shown(w, "N/D"));
         for i in 0..w.rows.len().max(1) {
             let (label, value) = w
                 .rows
@@ -388,14 +444,17 @@ struct Rect(f64, f64, f64, f64);
 enum Shape {
     Box(Rect),
     Polygon(Vec<(f64, f64)>),
+    /// Plusieurs contours, évidés quand ils se recouvrent.
+    Area(Vec<Vec<(f64, f64)>>),
     Text {
         area: Rect,
         bold: bool,
         content: String,
     },
 }
+// Le second champ place les graphiques Office : ils remplacent le dessin du widget.
 #[derive(Default)]
-struct Scene<'a>(Vec<(&'a str, Shape)>);
+struct Scene<'a>(Vec<(&'a str, Shape)>, Vec<(usize, Rect)>);
 fn unit(c: char) -> f64 {
     match c {
         ' ' | '.' | ',' | ':' | ';' | '!' | 'l' | 'i' | 'I' | '\'' | '|' => 0.32,
@@ -469,7 +528,7 @@ impl<'a> Scene<'a> {
             ],
         );
     }
-    fn widget(&mut self, w: &Widget<'a>, r: Rect) {
+    fn widget(&mut self, w: &Widget<'a>, r: Rect, native: Option<usize>) {
         let Rect(x, y, dx, dy) = r;
         self.fill(LINE, r);
         self.fill(WHITE, Rect(x + 1., y + 1., dx - 2., dy - 2.));
@@ -480,7 +539,7 @@ impl<'a> Scene<'a> {
         let title_size = (dy / 8.).min(dx / 12.).clamp(7., 20.);
         let top = y + pad + 2.;
         self.text(INK, Rect(left, top, wide, title_size), true, w.title);
-        let v = amount(w.value);
+        let v = shown(w, "N/D");
         let vsize = (dy * 0.26).min(76.).min(wide / width(&v).max(1.)).max(8.);
         let remaining = dy - pad * 2. - title_size - 4.;
         let caption = if w.caption.is_empty() {
@@ -515,6 +574,15 @@ impl<'a> Scene<'a> {
                 true,
                 &v,
             );
+            return;
+        }
+        if let Some(index) = native.filter(|_| charts::fits(w) && chart.3 >= 100. && wide >= 150.) {
+            let mut note = format!("Total {v}");
+            if w.hidden > 0 {
+                let _ = write!(note, " · {} lignes sur {}", w.visible.len(), w.rows.len());
+            }
+            self.text(MUTED, Rect(chart.0, chart.1, wide, 13.), true, &note);
+            self.1.push((index, Rect(chart.0, chart.1 + 18., wide, chart.3 - 18.)));
             return;
         }
         match w.kind {
@@ -645,7 +713,7 @@ impl<'a> Scene<'a> {
         }
         // Le centre décrit l'indicateur entier, même si les secteurs
         // montrent seulement quelques catégories ou des moyennes.
-        let s = amount(w.value);
+        let s = shown(w, "N/D");
         let size = (radius * 1.15 / width(&s)).clamp(9., 36.);
         self.text(
             INK,
@@ -757,7 +825,7 @@ fn context_lines(d: &Deck) -> Vec<String> {
     }
     lines
 }
-fn scenes<'a>(d: &Deck<'a>, append_context: bool) -> Vec<Scene<'a>> {
+fn scenes<'a>(d: &Deck<'a>, append_context: bool, native: bool) -> Vec<Scene<'a>> {
     let extra = if append_context {
         context_lines(d)
     } else {
@@ -782,17 +850,26 @@ fn scenes<'a>(d: &Deck<'a>, append_context: bool) -> Vec<Scene<'a>> {
         let title = page.map(|p| p.title).unwrap_or("Contexte du relevé");
         let size = (1190. / width(title).max(1.)).clamp(18., 34.);
         s.text(WHITE, Rect(35., 44., 1210., size), true, title);
+        if i == 0 {
+            s.text("FFD27A", Rect(35., 82., 1210., 13.), true, d.warning);
+        }
         if let Some(page) = page {
-            for &(j, [x, y, w, h]) in &page.items {
-                s.widget(
-                    &d.widgets[j],
-                    Rect(
-                        32. + 1.216 * x,
-                        114. + 0.549 * y,
-                        1.216 * w - 6.,
-                        0.549 * h - 6.,
-                    ),
+            for (item, [x, y, w, h]) in &page.items {
+                let area = Rect(
+                    32. + 1.216 * x,
+                    114. + 0.549 * y,
+                    1.216 * w - 6.,
+                    0.549 * h - 6.,
                 );
+                match item {
+                    Item::Widget(j) => s.widget(&d.widgets[*j], area, native.then_some(*j)),
+                    Item::Text(t) => s.prose(t, area),
+                    Item::Map => {
+                        if let Some(map) = &d.map {
+                            s.map(map, area)
+                        }
+                    }
+                }
             }
         } else {
             let offset = (i - d.slides.len()) * 19;
@@ -813,6 +890,48 @@ fn scenes<'a>(d: &Deck<'a>, append_context: bool) -> Vec<Scene<'a>> {
     }
     result
 }
+fn svg(out: &mut String, shapes: Vec<(&str, Shape)>) {
+    for (c, shape) in shapes {
+        match shape {
+            Shape::Box(Rect(x, y, w, h)) => {
+                let _ = write!(
+                    out,
+                    r##"<rect fill="#{c}" x="{x:.2}" y="{y:.2}" width="{w:.2}" height="{h:.2}"/>"##
+                );
+            }
+            Shape::Area(rings) => {
+                let _ = write!(out, r##"<path fill="#{c}" fill-rule="evenodd" stroke="#fff" stroke-width=".8" d=""##);
+                for ring in rings {
+                    for (i, (x, y)) in ring.into_iter().enumerate() {
+                        let _ = write!(out, "{}{x:.1} {y:.1}", if i == 0 { 'M' } else { 'L' });
+                    }
+                    out.push('Z');
+                }
+                out.push_str("\"/>");
+            }
+            Shape::Polygon(points) => {
+                let _ = write!(out, r##"<polygon fill="#{c}" points=""##);
+                for (x, y) in points {
+                    let _ = write!(out, "{x:.2},{y:.2} ");
+                }
+                out.push_str("\"/>");
+            }
+            Shape::Text {
+                area: Rect(x, y, _, f),
+                bold,
+                content,
+            } => {
+                let _ = write!(
+                    out,
+                    r##"<text fill="#{c}" x="{x:.2}" y="{:.2}" font-size="{f:.2}" font-weight="{}">{}</text>"##,
+                    y + 0.84 * f,
+                    if bold { 700 } else { 400 },
+                    xml(&content)
+                );
+            }
+        }
+    }
+}
 fn html(d: &Deck) -> Result<String> {
     let mut out = format!(
         r#"<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>{}</title>"#,
@@ -823,43 +942,14 @@ fn html(d: &Deck) -> Result<String> {
         let _ = write!(out, r##"<a href="#p{i}">{i:02}</a>"##);
     }
     out.push_str(r##"<a href="#donnees">Données détaillées</a></nav><main>"##);
-    for (i, s) in scenes(d, false).into_iter().enumerate() {
+    for (i, s) in scenes(d, false, false).into_iter().enumerate() {
         let _ = write!(
             out,
             r#"<figure id="p{}"><svg role="img" aria-label="{}" viewBox="0 0 1280 720">"#,
             i + 1,
             xml(d.slides[i].title)
         );
-        for (c, shape) in s.0 {
-            match shape {
-                Shape::Box(Rect(x, y, w, h)) => {
-                    let _ = write!(
-                        out,
-                        r##"<rect fill="#{c}" x="{x:.2}" y="{y:.2}" width="{w:.2}" height="{h:.2}"/>"##
-                    );
-                }
-                Shape::Polygon(points) => {
-                    let _ = write!(out, r##"<polygon fill="#{c}" points=""##);
-                    for (x, y) in points {
-                        let _ = write!(out, "{x:.2},{y:.2} ");
-                    }
-                    out.push_str("\"/>");
-                }
-                Shape::Text {
-                    area: Rect(x, y, _, f),
-                    bold,
-                    content,
-                } => {
-                    let _ = write!(
-                        out,
-                        r##"<text fill="#{c}" x="{x:.2}" y="{:.2}" font-size="{f:.2}" font-weight="{}">{}</text>"##,
-                        y + 0.84 * f,
-                        if bold { 700 } else { 400 },
-                        xml(&content)
-                    );
-                }
-            }
-        }
+        svg(&mut out, s.0);
         out.push_str("</svg></figure>");
     }
     let _ = write!(
@@ -870,6 +960,14 @@ fn html(d: &Deck) -> Result<String> {
         xml(d.date),
         xml(d.context)
     );
+    // Le texte d’une page peut dépasser son cadre. Il figure ici en entier.
+    for (i, slide) in d.slides.iter().enumerate() {
+        for (item, _) in &slide.items {
+            if let Item::Text(t) = item {
+                let _ = write!(out, "<section><small>Texte · Diapo {}</small><h2>{}</h2><p>{}</p></section>", i + 1, xml(t.title), xml(t.text));
+            }
+        }
+    }
     for w in &d.widgets {
         let _ = write!(
             out,
@@ -877,7 +975,7 @@ fn html(d: &Deck) -> Result<String> {
             xml(w.section),
             pages(w),
             xml(w.title),
-            amount(w.value),
+            shown(w, "N/D"),
             xml(w.caption)
         );
         if !w.rows.is_empty() {
@@ -915,7 +1013,7 @@ fn object(out: &mut Vec<u8>, offsets: &mut Vec<usize>, body: &str) {
     let _ = writeln!(out, "{} 0 obj\n{}\nendobj", offsets.len(), body);
 }
 fn pdf(d: &Deck) -> Result<Vec<u8>> {
-    let pages = scenes(d, true);
+    let pages = scenes(d, true, false);
     let mut out = b"%PDF-1.4\n%\xd0\xd1\xd2\xd3\n".to_vec();
     let mut offsets = Vec::new();
     object(&mut out, &mut offsets, "<< /Type /Catalog /Pages 2 0 R >>");
@@ -949,6 +1047,17 @@ fn pdf(d: &Deck) -> Result<Vec<u8>> {
                 Shape::Box(Rect(x, y, w, h)) => {
                     let _ = writeln!(stream, "{x:.2} {:.2} {w:.2} {h:.2} re f", 720. - y - h);
                 }
+                Shape::Area(rings) => {
+                    stream.push_str("1 1 1 RG .8 w ");
+                    for ring in rings {
+                        for (k, (x, y)) in ring.into_iter().enumerate() {
+                            let op = if k == 0 { "m" } else { "l" };
+                            let _ = write!(stream, "{x:.1} {:.1} {op} ", 720. - y);
+                        }
+                        stream.push_str("h ");
+                    }
+                    stream.push_str("B*\n");
+                }
                 Shape::Polygon(points) => {
                     for (k, (x, y)) in points.into_iter().enumerate() {
                         let _ = write!(
@@ -974,8 +1083,10 @@ fn pdf(d: &Deck) -> Result<Vec<u8>> {
                     // WinAnsi ne contient pas les signes de comparaison des seuils.
                     let content = content
                         .replace('≥', ">=")
+                        .replace('→', ">")
                         .replace('≤', "<=")
-                        .replace('≠', "!=");
+                        .replace('≠', "!=")
+                        .replace('\u{202f}', "\u{a0}");
                     for b in content.chars().map(winansi) {
                         if b.is_ascii_graphic() && !matches!(b, b'(' | b')' | b'\\') {
                             stream.push(b as char)
@@ -1062,6 +1173,22 @@ impl Office {
         body.push_str("</Relationships>");
         self.part(path, "", &body)
     }
+    /// Classeur joint à un graphique. PowerPoint l’ouvre avec « Modifier les données ».
+    fn book(&mut self, path: &str, bytes: &[u8]) -> Result<()> {
+        self.size += bytes.len();
+        if self.size > LIMIT {
+            return Err(LARGE.into());
+        }
+        if !self.types.contains(r#"Extension="xlsx""#) {
+            // Les types par défaut précèdent les exceptions.
+            let at = self.types.find("<Override").unwrap_or(self.types.len());
+            self.types.insert_str(at, r#"<Default Extension="xlsx" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"/>"#);
+        }
+        self.zip
+            .start_file(path, zip::write::SimpleFileOptions::default())
+            .map_err(|_| OFFICE_ERR)?;
+        self.zip.write_all(bytes).map_err(|_| OFFICE_ERR.to_owned())
+    }
     fn finish(mut self) -> Result<Vec<u8>> {
         let types = std::mem::take(&mut self.types) + "</Types>";
         self.part("[Content_Types].xml", "", &types)?;
@@ -1144,15 +1271,19 @@ fn header(out: &mut String, name: &str, cols: &[&str]) {
 }
 fn xlsx(d: &Deck) -> Result<Vec<u8>> {
     let mut book = Office::new("xl/workbook.xml")?;
-    book.part("xl/workbook.xml","spreadsheetml.sheet.main",&format!(r#"<workbook xmlns="{SHEET}" xmlns:r="{DOC}"><sheets><sheet name="Présentation" sheetId="1" r:id="rId1"/><sheet name="Données" sheetId="2" r:id="rId2"/></sheets></workbook>"#))?;
-    book.rels(
-        "xl/_rels/workbook.xml.rels",
-        &[
-            ("worksheet", "worksheets/sheet1.xml".into()),
-            ("worksheet", "worksheets/sheet2.xml".into()),
-            ("styles", "styles.xml".into()),
-        ],
-    )?;
+    let groups = if d.sections { sections(d) } else { Vec::new() };
+    let mut tabs = r#"<sheet name="Présentation" sheetId="1" r:id="rId1"/><sheet name="Données" sheetId="2" r:id="rId2"/>"#.to_owned();
+    let mut links = vec![
+        ("worksheet", "worksheets/sheet1.xml".to_owned()),
+        ("worksheet", "worksheets/sheet2.xml".to_owned()),
+        ("styles", "styles.xml".to_owned()),
+    ];
+    for (i, (name, _)) in groups.iter().enumerate() {
+        let _ = write!(tabs, r#"<sheet name="{}" sheetId="{}" r:id="rId{}"/>"#, xml(name), i + 3, i + 4);
+        links.push(("worksheet", format!("worksheets/sheet{}.xml", i + 3)));
+    }
+    book.part("xl/workbook.xml", "spreadsheetml.sheet.main", &format!(r#"<workbook xmlns="{SHEET}" xmlns:r="{DOC}"><sheets>{tabs}</sheets></workbook>"#))?;
+    book.rels("xl/_rels/workbook.xml.rels", &links)?;
     book.part("xl/styles.xml", "spreadsheetml.styles", &styles())?;
     let mut intro = sheet(&[25, 100]);
     header(
@@ -1180,6 +1311,14 @@ fn xlsx(d: &Deck) -> Result<Vec<u8>> {
     }
     for (i, slide) in d.slides.iter().enumerate() {
         detail(&format!("Diapo {:02}", i + 1), slide.title);
+        for (item, _) in &slide.items {
+            if let Item::Text(t) = item {
+                detail(t.title, t.text);
+            }
+        }
+    }
+    if !d.warning.is_empty() {
+        detail("À vérifier", d.warning);
     }
     detail("Données","Le second onglet contient les indicateurs dans l’ordre de leur première apparition. Les valeurs d’un même indicateur ne sont comptées qu’une fois.");
     intro.push_str(r#"</sheetData><mergeCells count="1"><mergeCell ref="A1:B1"/></mergeCells><pageMargins left="0.35" right="0.35" top="0.45" bottom="0.45" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>"#);
@@ -1188,18 +1327,59 @@ fn xlsx(d: &Deck) -> Result<Vec<u8>> {
         "spreadsheetml.worksheet",
         &intro,
     )?;
+    let all = d.widgets.iter().collect::<Vec<_>>();
+    book.part("xl/worksheets/sheet2.xml", "spreadsheetml.worksheet", &grid(d, d.title, &all)?)?;
+    for (i, (name, widgets)) in groups.iter().enumerate() {
+        book.part(
+            &format!("xl/worksheets/sheet{}.xml", i + 3),
+            "spreadsheetml.worksheet",
+            &grid(d, name, widgets)?,
+        )?;
+    }
+    book.finish()
+}
+/// Une feuille par section, dans l’ordre du tableau. Excel refuse 32 signes, `[]:*?/\`, un nom
+/// déjà pris ou une apostrophe au bord.
+fn sections<'d, 'a>(d: &'d Deck<'a>) -> Vec<(String, Vec<&'d Widget<'a>>)> {
+    let mut groups: Vec<(&str, Vec<&Widget>)> = Vec::new();
+    for w in &d.widgets {
+        match groups.iter_mut().find(|(name, _)| *name == w.section) {
+            Some((_, list)) => list.push(w),
+            None => groups.push((w.section, vec![w])),
+        }
+    }
+    let mut used = vec!["présentation".to_owned(), "données".to_owned(), "history".to_owned()];
+    let named = |(name, list): (&str, Vec<_>)| {
+        let clean: String = name.chars().map(|c| if c.is_control() || "[]:*?/\\".contains(c) { ' ' } else { c }).collect();
+        let clean = clean.trim_matches(|c: char| c.is_whitespace() || c == '\'');
+        let base = if clean.is_empty() { "Indicateurs" } else { clean };
+        let mut n = 1;
+        let title = loop {
+            let end = if n == 1 { String::new() } else { format!(" ({n})") };
+            let title = base.chars().take(31 - end.len()).collect::<String>().trim_end_matches([' ', '\'']).to_owned() + &end;
+            if !used.contains(&title.to_lowercase()) {
+                break title;
+            }
+            n += 1;
+        };
+        used.push(title.to_lowercase());
+        (title, list)
+    };
+    groups.into_iter().map(named).collect()
+}
+fn grid(d: &Deck, title: &str, widgets: &[&Widget]) -> Result<String> {
     let mut out = sheet(&[14, 24, 40, 18, 16, 48, 42, 16, 24]);
     header(
         &mut out,
         &format!(
             "WAPTEXT    /    {} indicateurs    /    {}",
-            d.widgets.len(),
-            d.title
+            widgets.len(),
+            title
         ),
         &HEADERS,
     );
     let mut row = 2;
-    for w in &d.widgets {
+    for w in widgets {
         let p = pages(w);
         for i in 0..w.rows.len().max(1) {
             row += 1;
@@ -1218,7 +1398,7 @@ fn xlsx(d: &Deck) -> Result<Vec<u8>> {
                     if let Some(n) = w.value {
                         numeric(&mut out, 'E', row, style, n)
                     } else {
-                        cell(&mut out, 'E', row, style, "N/D")
+                        cell(&mut out, 'E', row, style, &shown(w, "N/D"))
                     }
                 }
                 if col == 'F' {
@@ -1238,8 +1418,7 @@ fn xlsx(d: &Deck) -> Result<Vec<u8>> {
         out,
         r#"</sheetData><autoFilter ref="A2:I{row}"/><mergeCells count="1"><mergeCell ref="A1:I1"/></mergeCells><pageMargins left="0.35" right="0.35" top="0.45" bottom="0.45" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>"#
     );
-    book.part("xl/worksheets/sheet2.xml", "spreadsheetml.worksheet", &out)?;
-    book.finish()
+    Ok(out)
 }
 
 const PPT: &str = r#"xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships""#;
@@ -1249,6 +1428,12 @@ fn emu(n: f64) -> i64 {
 }
 fn ppt_shape(out: &mut String, id: usize, c: &str, shape: Shape) {
     let is_text = matches!(shape, Shape::Text { .. });
+    let edged = matches!(shape, Shape::Area(_));
+    let rings: Vec<&Vec<(f64, f64)>> = match &shape {
+        Shape::Polygon(points) => vec![points],
+        Shape::Area(rings) => rings.iter().collect(),
+        _ => Vec::new(),
+    };
     let _ = write!(
         out,
         r#"<p:sp><p:nvSpPr><p:cNvPr id="{id}" name="Objet {id}"/><p:cNvSpPr txBox="{}"/><p:nvPr/></p:nvSpPr><p:spPr>"#,
@@ -1260,9 +1445,9 @@ fn ppt_shape(out: &mut String, id: usize, c: &str, shape: Shape) {
             area: Rect(x, y, w, h),
             ..
         } => Rect(*x, *y - h * 0.05, *w, h * 1.35),
-        Shape::Polygon(points) => {
+        Shape::Polygon(_) | Shape::Area(_) => {
             let (mut x, mut y, mut right, mut bottom) = (1280_f64, 720_f64, 0_f64, 0_f64);
-            for &(a, b) in points {
+            for &(a, b) in rings.iter().copied().flatten() {
                 x = x.min(a);
                 y = y.min(b);
                 right = right.max(a);
@@ -1278,27 +1463,34 @@ fn ppt_shape(out: &mut String, id: usize, c: &str, shape: Shape) {
         emu(x),
         emu(y)
     );
-    if let Shape::Polygon(points) = &shape {
+    if !rings.is_empty() {
         let _ = write!(
             out,
             r#"<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="l" t="t" r="r" b="b"/><a:pathLst><a:path w="{cx}" h="{cy}">"#
         );
-        for (j, (a, b)) in points.iter().enumerate() {
-            let op = if j == 0 { "moveTo" } else { "lnTo" };
-            let _ = write!(
-                out,
-                r#"<a:{op}><a:pt x="{}" y="{}"/></a:{op}>"#,
-                emu(a - x),
-                emu(b - y)
-            );
+        for ring in rings {
+            for (j, (a, b)) in ring.iter().enumerate() {
+                let op = if j == 0 { "moveTo" } else { "lnTo" };
+                let _ = write!(
+                    out,
+                    r#"<a:{op}><a:pt x="{}" y="{}"/></a:{op}>"#,
+                    emu(a - x),
+                    emu(b - y)
+                );
+            }
+            out.push_str("<a:close/>");
         }
-        out.push_str("<a:close/></a:path></a:pathLst></a:custGeom>");
+        out.push_str("</a:path></a:pathLst></a:custGeom>");
     } else {
         out.push_str(r#"<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>"#);
     }
     let fill = format!(r#"<a:solidFill><a:srgbClr val="{c}"/></a:solidFill>"#);
     out.push_str(if is_text { "<a:noFill/>" } else { &fill });
-    out.push_str("<a:ln><a:noFill/></a:ln></p:spPr>");
+    out.push_str(if edged {
+        r#"<a:ln w="7620"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:ln></p:spPr>"#
+    } else {
+        "<a:ln><a:noFill/></a:ln></p:spPr>"
+    });
     if let Shape::Text {
         area,
         bold,
@@ -1352,9 +1544,18 @@ fn theme() -> String {
 }
 fn pptx(d: &Deck) -> Result<Vec<u8>> {
     let mut book = Office::new("ppt/presentation.xml")?;
+    let pages = scenes(d, true, d.charts);
+    let total = pages.len();
+    let noted = d.slides.iter().any(|s| !s.notes.trim().is_empty());
     let mut slides = format!(
-        r#"<p:presentation {PPT}><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst>"#
+        r#"<p:presentation {PPT}><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst>{}<p:sldIdLst>"#,
+        if noted {
+            format!(r#"<p:notesMasterIdLst><p:notesMasterId r:id="rId{}"/></p:notesMasterIdLst>"#, total + 2)
+        } else {
+            String::new()
+        }
     );
+    let mut drawn = 0;
     let mut rels = vec![("slideMaster", "slideMasters/slideMaster1.xml".into())];
     book.part("ppt/theme/theme1.xml", "theme", &theme())?;
     book.part("ppt/slideMasters/slideMaster1.xml","presentationml.slideMaster",&format!(r#"<p:sldMaster {PPT}><p:cSld>{TREE}</p:spTree></p:cSld><p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/><p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst></p:sldMaster>"#))?;
@@ -1370,7 +1571,7 @@ fn pptx(d: &Deck) -> Result<Vec<u8>> {
         "ppt/slideLayouts/_rels/slideLayout1.xml.rels",
         &[("slideMaster", "../slideMasters/slideMaster1.xml".into())],
     )?;
-    for (i, scene) in scenes(d, true).into_iter().enumerate() {
+    for (i, scene) in pages.into_iter().enumerate() {
         let n = i + 1;
         let _ = write!(slides, r#"<p:sldId id="{}" r:id="rId{}"/>"#, i + 256, n + 1);
         rels.push(("slide", format!("slides/slide{n}.xml")));
@@ -1382,8 +1583,28 @@ fn pptx(d: &Deck) -> Result<Vec<u8>> {
                 .map(|p| p.title)
                 .unwrap_or("Contexte du relevé"))
         );
+        let shapes = scene.0.len() + 2;
         for (j, (c, shape)) in scene.0.into_iter().enumerate() {
             ppt_shape(&mut page, j + 2, c, shape);
+        }
+        let mut links = vec![("slideLayout", "../slideLayouts/slideLayout1.xml".to_owned())];
+        let notes = d.slides.get(i).map_or("", |p| p.notes);
+        if !notes.trim().is_empty() {
+            links.push(("notesSlide", format!("../notesSlides/notesSlide{n}.xml")));
+            book.part(&format!("ppt/notesSlides/notesSlide{n}.xml"), "presentationml.notesSlide", &blocks::notes(notes))?;
+            book.rels(
+                &format!("ppt/notesSlides/_rels/notesSlide{n}.xml.rels"),
+                &[
+                    ("notesMaster", "../notesMasters/notesMaster1.xml".into()),
+                    ("slide", format!("../slides/slide{n}.xml")),
+                ],
+            )?;
+        }
+        for (j, area) in scene.1 {
+            drawn += 1;
+            links.push(("chart", format!("../charts/chart{drawn}.xml")));
+            page.push_str(&charts::frame(shapes + drawn, links.len(), d.widgets[j].title, &area));
+            charts::write(&mut book, drawn, &d.widgets[j])?;
         }
         page.push_str("</p:spTree></p:cSld></p:sld>");
         book.part(
@@ -1393,7 +1614,7 @@ fn pptx(d: &Deck) -> Result<Vec<u8>> {
         )?;
         book.rels(
             &format!("ppt/slides/_rels/slide{n}.xml.rels"),
-            &[("slideLayout", "../slideLayouts/slideLayout1.xml".into())],
+            &links,
         )?;
     }
     slides.push_str(r#"</p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>"#);
@@ -1402,6 +1623,10 @@ fn pptx(d: &Deck) -> Result<Vec<u8>> {
         "presentationml.presentation.main",
         &slides,
     )?;
+    if noted {
+        rels.push(("notesMaster", "notesMasters/notesMaster1.xml".into()));
+        blocks::notes_master(&mut book)?;
+    }
     book.rels("ppt/_rels/presentation.xml.rels", &rels)?;
     book.finish()
 }
@@ -1434,7 +1659,8 @@ mod tests {
             ("/slides/0/items/0/h", json!(4.9)),
             ("/slides/0/items/0/y", json!(0.01)),
             ("/slides/0/items/0/id", json!("absent")),
-            ("/slides/0/items", json!([])),
+            ("/slides", json!([])),
+            ("/slides/0/items/0", json!([])),
             ("/widgets/1/id", json!("a")),
             ("/widgets/0/color", json!("red")),
             ("/widgets/0/type", json!("script")),
@@ -1486,7 +1712,7 @@ mod tests {
             source["widgets"][0]["type"] = json!(kind);
             source["widgets"][0]["raw"] = json!(raw);
             let deck = validate(&source).unwrap();
-            let texts = scenes(&deck, false)[0]
+            let texts = scenes(&deck, false, false)[0]
                 .0
                 .iter()
                 .filter_map(|(_, shape)| match shape {
@@ -1547,7 +1773,7 @@ mod tests {
                 match shape {
                     Shape::Polygon(p) if p.len() > 12 => arcs.push(c.to_string()),
                     Shape::Polygon(p) if *c != WHITE => keys.push((c.to_string(), p.len())),
-                    Shape::Polygon(_) => inside += 1,
+                    Shape::Polygon(_) | Shape::Area(_) => inside += 1,
                     Shape::Box(_) => keys.push((c.to_string(), 4)),
                     Shape::Text { content, .. } => texts.push(content.clone()),
                 }
@@ -1602,12 +1828,12 @@ mod tests {
     #[test]
     fn pdf_has_resolvable_offsets_and_selectable_winansi_text() {
         let mut source = sample();
-        source["widgets"][0]["caption"] = json!("Seuil ≥ 10 · cible ≤ 20");
+        source["widgets"][0]["caption"] = json!("Seuil ≥ 10 · cible ≤ 20 · A → B");
         let b = build("pdf", &source).unwrap();
         assert!(b.starts_with(b"%PDF-1.4"));
         let doc = String::from_utf8_lossy(&b);
         assert!(doc.contains("/Count 2 ") && doc.contains("/MediaBox [0 0 907.086614 510.23622]"));
-        assert!(doc.contains(r"Seuil\040>=\04010") && doc.contains(r"cible\040<=\04020"));
+        assert!(doc.contains(r"Seuil\040>=\04010") && doc.contains(r"cible\040<=\04020") && doc.contains(r"A\040>\040B"));
         assert!(doc.contains(r"\311tat") && !doc.contains("HORS_SELECTION"));
         let index: usize = doc
             .split("startxref\n")
@@ -1657,5 +1883,166 @@ mod tests {
                 assert!(contents["ppt/slides/slide1.xml"].contains("Autres (2)"));
             }
         }
+    }
+
+    fn parts(bytes: Vec<u8>) -> BTreeMap<String, String> {
+        let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+        (0..zip.len())
+            .map(|i| {
+                let mut file = zip.by_index(i).unwrap();
+                let mut raw = Vec::new();
+                file.read_to_end(&mut raw).unwrap();
+                (file.name().to_owned(), String::from_utf8_lossy(&raw).into_owned())
+            })
+            .collect()
+    }
+    fn placed(kind: &str) -> Value {
+        json!({"id":format!("{kind}1"),"kind":kind,"title":"Points <à suivre>","text":"Un seuil franchi\nUne relecture","x":0,"y":0,"w":100,"h":100})
+    }
+    /// Toutes les cibles citées existent, chaque partie a un type.
+    fn linked(all: &BTreeMap<String, String>) {
+        let types = &all["[Content_Types].xml"];
+        for (path, body) in all.iter().filter(|(p, _)| p.ends_with(".rels")) {
+            let base = path.replace("_rels/", "");
+            let mut dir: Vec<&str> = base.split('/').collect();
+            dir.pop();
+            for target in body.split("Target=\"").skip(1).map(|s| s.split('"').next().unwrap()) {
+                let mut at = dir.clone();
+                for step in target.split('/') {
+                    if step == ".." { at.pop(); } else { at.push(step) }
+                }
+                let full = at.join("/");
+                assert!(all.contains_key(&full), "{path} cite {full}");
+                assert!(types.contains(&format!("/{full}\"")) || full.ends_with(".xlsx") && types.contains("Extension=\"xlsx\""), "{full}");
+            }
+        }
+    }
+
+    #[test]
+    fn les_notes_ne_sortent_que_dans_powerpoint() {
+        let mut d = sample();
+        d["slides"][0]["notes"] = json!("NOTE & rappel\nSuite");
+        d["slides"][1]["items"] = json!([placed("text")]);
+        d["warning"] = json!("À vérifier : 1 page sans donnée");
+        for format in ["html", "csv", "pdf", "xlsx"] {
+            let bytes = build(format, &d).unwrap();
+            let all = if format == "xlsx" { parts(bytes).into_values().collect() } else { String::from_utf8_lossy(&bytes).into_owned() };
+            assert!(!all.contains("NOTE") && !all.contains("rappel"), "{format}");
+        }
+        let html = String::from_utf8(build("html", &d).unwrap()).unwrap();
+        assert!(html.contains("Points &lt;à suivre&gt;") && html.contains("Une relecture"));
+        assert_eq!(html.matches("1 page sans donnée").count(), 1, "première page seulement");
+        let all = parts(build("pptx", &d).unwrap());
+        linked(&all);
+        let notes = &all["ppt/notesSlides/notesSlide1.xml"];
+        assert!(notes.contains("NOTE &amp; rappel") && notes.contains("Suite"));
+        assert!(!all.contains_key("ppt/notesSlides/notesSlide2.xml"));
+        assert!(!all["ppt/slides/slide1.xml"].contains("NOTE"));
+        assert!(all["ppt/presentation.xml"].contains("notesMasterIdLst"));
+        assert!(!parts(build("pptx", &sample()).unwrap()).contains_key("ppt/notesMasters/notesMaster1.xml"));
+    }
+
+    #[test]
+    fn graphiques_powerpoint_modifiables_avec_les_memes_valeurs() {
+        let mut d = sample();
+        d["charts"] = json!(true);
+        for (kind, tag, order) in [
+            ("bar", "c:barChart", &["<c:tx>", "<c:spPr>", "<c:invertIfNegative", "<c:dLbls>", "<c:cat>", "<c:val>"][..]),
+            ("ring", "c:doughnutChart", &["<c:tx>", "<c:dPt>", "<c:dLbls>", "<c:cat>", "<c:val>"][..]),
+        ] {
+            d["widgets"][0]["type"] = json!(kind);
+            let all = parts(build("pptx", &d).unwrap());
+            linked(&all);
+            let chart = &all["ppt/charts/chart1.xml"];
+            assert!(chart.contains(&format!("<{tag}>")) && chart.contains("<c:v>10.5</c:v>"));
+            assert!(chart.contains("Autres (2)") && chart.contains("<c:v>22.5</c:v>"));
+            assert!(chart.contains("<c:externalData r:id=\"rId1\">"));
+            assert_eq!(chart.contains("dLblPos"), kind != "ring", "position interdite sur un anneau");
+            let at: Vec<_> = order.iter().map(|t| chart.find(t).unwrap_or_else(|| panic!("{t}"))).collect();
+            assert!(at.is_sorted(), "{kind} {at:?}");
+            let slide = &all["ppt/slides/slide1.xml"];
+            assert_eq!(slide.matches("<p:graphicFrame>").count(), 1);
+            assert!(slide.contains("Total 33"));
+            // Le classeur joint contient les mêmes nombres.
+            let book = {
+                let mut zip = zip::ZipArchive::new(Cursor::new(build("pptx", &d).unwrap())).unwrap();
+                let mut raw = Vec::new();
+                zip.by_name("ppt/embeddings/Classeur1.xlsx").unwrap().read_to_end(&mut raw).unwrap();
+                parts(raw)
+            };
+            linked(&book);
+            assert!(book["xl/worksheets/sheet1.xml"].contains("<v>10.5</v>") && book["xl/worksheets/sheet1.xml"].contains("<v>22.5</v>"));
+        }
+        // Une courbe garde son dessin, et l’export standard n’a aucun graphique joint.
+        d["widgets"][0]["type"] = json!("line");
+        assert!(!parts(build("pptx", &d).unwrap()).contains_key("ppt/charts/chart1.xml"));
+        assert!(!parts(build("pptx", &sample()).unwrap()).contains_key("ppt/charts/chart1.xml"));
+    }
+
+    #[test]
+    fn une_feuille_excel_par_section() {
+        let mut d = sample();
+        let widget = d["widgets"][0].clone();
+        d["widgets"] = json!((0..4).map(|i| {
+            let mut w = widget.clone();
+            w["id"] = json!(format!("w{i}"));
+            w["section"] = json!(["Parc: état/suivi [1]", "PARC  état suivi  1", "Données", ""][i]);
+            w["value"] = json!(100 + i);
+            w
+        }).collect::<Vec<_>>());
+        d["slides"] = json!([{"title":"Page","items":(0..4).map(|i| json!({"id":format!("w{i}"),"x":0,"y":0,"w":50,"h":50})).collect::<Vec<_>>()}]);
+        assert_eq!(parts(build("xlsx", &d).unwrap()).keys().filter(|k| k.contains("worksheets/sheet")).count(), 2);
+        d["sections"] = json!(true);
+        let all = parts(build("xlsx", &d).unwrap());
+        linked(&all);
+        let names: Vec<_> = all["xl/workbook.xml"].split("<sheet name=\"").skip(1).map(|s| s.split('"').next().unwrap().to_owned()).collect();
+        assert_eq!(names, ["Présentation", "Données", "Parc  état suivi  1", "PARC  état suivi  1 (2)", "Données (2)", "Indicateurs"]);
+        assert!(all["xl/worksheets/sheet3.xml"].contains("<v>100</v>") && !all["xl/worksheets/sheet3.xml"].contains("<v>101</v>"));
+        assert!(all["xl/worksheets/sheet6.xml"].contains("<v>103</v>"));
+    }
+
+    #[test]
+    fn un_tableau_entier_garde_ses_absences_vides() {
+        let mut d = sample();
+        d.as_object_mut().unwrap().remove("slides");
+        d["widgets"] = json!([
+            d["widgets"][0],
+            {"id":"c","title":"Relevé absent","section":"Annuaire","caption":"À relire","type":"number","color":"#007f87","value":null,"rows":[]},
+            {"id":"d","title":"Petit","section":"Parc","caption":"","type":"number","color":"#007f87","value":null,"masked":true,"rows":[],
+             "from":{"date":"02/01/2026 08:00","source":"Annuaire","scope":"Unité"}}
+        ]);
+        let csv = String::from_utf8(build("boardCsv", &d).unwrap()).unwrap();
+        let lines: Vec<_> = csv.lines().collect();
+        assert_eq!(lines.len(), 7);
+        assert!(lines[0].contains("Bilan <script> · 01/01/2026 · Jeu fictif · Postes de test"));
+        assert!(lines[2].contains(";10,5;33;") && lines[3].contains("\"Unité\";20;;"));
+        assert!(lines[5].contains("\"Relevé absent\";\"Chiffre clé\";;;;\"À relire\";\"01/01/2026\""), "{}", lines[5]);
+        assert!(lines[6].contains(";< 5;;") && lines[6].ends_with("\"02/01/2026 08:00\";\"Annuaire\";\"Unité\""), "{}", lines[6]);
+        let html = String::from_utf8(build("boardHtml", &d).unwrap()).unwrap();
+        for absent in ["<script", "<a ", "<button", "http:", "https:", "onclick"] {
+            assert!(!html.contains(absent), "{absent}");
+        }
+        assert!(html.contains("N/D") && html.contains("&lt; 5") && html.contains("01/01/2026 · Jeu fictif"));
+        assert_eq!(html.matches("<h2>").count(), 2);
+        // Une valeur masquée qui voyagerait avec son nombre est refusée.
+        d["widgets"][2]["value"] = json!(3);
+        assert!(build("boardCsv", &d).is_err());
+    }
+
+    #[test]
+    fn un_texte_trop_long_dit_qu_il_est_coupe() {
+        let mut d = sample();
+        let mut item = placed("text");
+        item["h"] = json!(20);
+        item["w"] = json!(20);
+        item["text"] = json!("ligne assez longue pour deborder\n".repeat(20));
+        d["slides"] = json!([{"title":"Page","items":[item]}]);
+        let html = String::from_utf8(build("html", &d).unwrap()).unwrap();
+        assert!(html.contains("… suite non affichée"));
+        d["slides"][0]["items"][0]["kind"] = json!("frame");
+        assert!(build("html", &d).is_err());
+        // Une carte demandée sans tracé n’est pas remplacée par une page blanche.
+        d["slides"][0]["items"][0]["kind"] = json!("map");
+        assert!(build("html", &d).is_err());
     }
 }

@@ -41,12 +41,27 @@
   if(f.type==='version')return parts(c.value)?'':f.title+' : une version comme 2.6.1.';
   return clean(c.value)&&clean(c.value).length<=120?'':f.title+' : de 1 à 120 caractères.'
  }
+ // Deux conditions qu’aucun poste ne peut remplir ensemble donneraient zéro sans dire pourquoi. Un site a un code
+ // et un nom : deux valeurs différentes peuvent désigner le même.
+ function clash(a,b){
+  if(a.field!==b.field)return '';
+  const f=FIELDS[a.field],same=fold(a.value)===fold(b.value),pair=(x,y)=>a.op===x&&b.op===y?[a,b]:a.op===y&&b.op===x?[b,a]:null,both=f.title+' : ';
+  if(a.op===b.op&&same)return '';
+  const none=both+'aucun poste ne peut remplir ces deux conditions.';
+  if(a.op==='missing'||b.op==='missing')return none;
+  if(pair('is','isNot')&&same)return none;
+  if(a.op==='is'&&b.op==='is'&&f.type!=='version'&&!f.also)return none;
+  const age=pair('older','newer');if(age&&age[1].value<=age[0].value)return none;
+  const version=pair('below','above');if(version&&order(parts(version[0].value),parts(version[1].value))<=0)return none;
+  return ''
+ }
  // Une règle fausse n’est jamais évaluée en partie. La liste vide signifie « règle valable ».
  function check(rule){
   const title=clean(rule?.title),all=list(rule?.all),out=[];
   if(!title||title.length>64)out.push('Donnez un nom de 1 à 64 caractères.');
   if(!all.length||all.length>5)out.push('De une à cinq conditions.');
   all.slice(0,5).forEach((c,i)=>{const v=fault(c);if(v)out.push('Condition '+(i+1)+' · '+v)});
+  if(!out.length)all.forEach((c,i)=>{for(let j=0;j<i;j++){const v=clash(all[j],c);if(v){out.push('Conditions '+(j+1)+' et '+(i+1)+' · '+v);break}}});
   if(clean(rule?.split)&&!Object.hasOwn(FIELDS,rule.split))out.push('Répartition inconnue.');
   return out
  }
@@ -85,6 +100,14 @@
   const f=FIELDS[c.field],op=OPS[f.type][c.op];
   if(c.op==='missing')return f.title+' '+op;
   return f.title+' '+op+' '+(f.type==='choice'?f.choices[c.value]:f.type==='age'?num(c.value)+' jour'+(c.value<2?'':'s'):f.type==='text'?'« '+clean(c.value)+' »':clean(c.value))
+ }
+ // Champs vides sur tous les postes : la règle ne peut rien conclure, même « inconnu ».
+ const blank=(rule,rows)=>[...new Set(rule.all.map(c=>c.field))].filter(k=>rows.length&&rows.every(r=>FIELDS[k].read(r)===null)).map(k=>FIELDS[k].title);
+ // Valeurs présentes dans le relevé, les plus fréquentes d’abord, pour choisir au lieu d’écrire.
+ function values(key,rows,max=200){
+  const seen=new Map();if(!Object.hasOwn(FIELDS,key))return [];
+  for(const r of rows){const v=FIELDS[key].read(r);if(typeof v==='string')seen.set(v,(seen.get(v)||0)+1)}
+  return [...seen].sort((a,b)=>b[1]-a[1]||same(a[0],b[0])).slice(0,max).map(([v])=>v)
  }
  const label=rule=>check(rule).length?'Indicateur à revoir':rule.all.map(phrase).join(', et ');
  // Une règle valable se présente comme les mesures de wxResume : mêmes calculs, mêmes seuils.
@@ -125,5 +148,5 @@
    return {key:m.key,title:m.title,sense:m.sense,a:p,b:q,points:p.share===null||q.share===null?null:Math.round((q.share-p.share)*10)/10}
   })}
  }
- window.wxRegles=Object.freeze({fields:Object.freeze(fields),check,evaluate,label,measure,heat,compareSites,levels:LEVELS})
+ window.wxRegles=Object.freeze({fields:Object.freeze(fields),check,evaluate,label,blank,values,measure,heat,compareSites,levels:LEVELS})
 })();

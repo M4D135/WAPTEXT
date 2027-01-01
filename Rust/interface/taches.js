@@ -5,8 +5,8 @@
  // compte ou de paquet ne quitte la page. La fenêtre Windows décide seule de
  // clignoter, et seulement si elle est réduite ou derrière une autre.
  const LONG=2000,NONE='{"state":"none"}';
- const jobs=new Map(),answers=new Map(),levels=new Map();
- let last=NONE,timer=0,due=0,automatic=false,native=false;
+ const jobs=new Map(),answers=new Map();
+ let last=NONE,timer=0,automatic=false,native=false;
  const can=key=>window.wxFeatures?.can(key)!==false;
  const late=job=>performance.now()-job.start>=LONG;
  // Seule la fenêtre Windows annonce une icône. Sans elle, rien ne part.
@@ -68,26 +68,16 @@
   if(r.action==='Init')native=d.taskbar===true;
   if(r.action==='Admin')end('s',ok&&!(d.failed||d.unknown||d.skipped||d.confirmed===false));
   else if(jobs.has('r'+r.rid))answers.set('r'+r.rid,ok);
-  if(r.action==='RefreshAdMetrics')later()
  });
 
- // Le premier relevé sert de référence. Ensuite, seul le passage au-dessus du
- // seuil compte. Une mesure absente garde le dernier état connu.
- function later(){if(!due)due=setTimeout(compare,0)}
- function compare(){
-  due=0;
-  let crossed=0;
-  for(const [key,reached] of window.wxSupervision?.alerts?.()||[]){
-   if(reached&&levels.get(key)===false)crossed++;
-   levels.set(key,reached)
-  }
+ // Seuils : la même règle que le bandeau de Supervision. Seul un passage au-dessus compte.
+ window.addEventListener('wxCrossed',({detail})=>{
+  const crossed=detail.filter(c=>c.on).length;
   if(!crossed||!can('Supervision')||!can('taskThresholds'))return;
   const text=crossed===1?'Un seuil vient d’être atteint dans Supervision.':crossed+' seuils viennent d’être atteints dans Supervision.';
   if(window.wxBar?.message)window.wxBar.message(text,'warn',{label:'Ouvrir',run:()=>window.show('Supervision')});
   else notice(text,'warn');
   post({state:'done',event:'threshold'})
- }
- for(const name of ['wxData','wxReport','wxAdSupervision'])window.addEventListener(name,later);
- for(const name of ['wxClear','wxLogout'])window.addEventListener(name,()=>levels.clear());
+ });
  window.addEventListener('wxFeaturesChanged',show)
 })();

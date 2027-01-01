@@ -6,6 +6,8 @@ Sur grand écran, les graphiques utilisent la largeur du panneau et grandissent 
 
 Si un UUID manque ou se retrouve sur plusieurs fiches, le résumé affiche une seule alerte. Deux fiches ayant le même UUID comptent pour deux fiches concernées. Les détails individuels restent bloqués pour ces identités. L’avertissement accompagne le contexte des graphiques et des présentations.
 
+Pour comparer deux dates, régler une alerte par site ou préparer une réunion, consultez [Suivre le parc et préparer une réunion](SUIVRE-ET-PRESENTER.md).
+
 ## Préparer un bilan
 
 1. Ouvrez **Parc → Supervision** et cliquez sur **Charger le parc** si nécessaire. Vérifiez la date du relevé et le nombre de postes accessibles.
@@ -30,11 +32,11 @@ Les graphiques s’animent à l’ouverture. La réduction des animations dans W
 
 ## Personnaliser un tableau
 
-La liste en haut de la vue permet de passer d’un tableau à l’autre. Si le profil refuse l’écriture, le tableau choisi s’affiche quand même et le reste pendant la session, y compris après une actualisation. Vous pouvez créer **8 tableaux** de **40 widgets** chacun. Les modèles proposés sont **Vue d’ensemble**, **Implantation**, **Maintenance**, **Équipement** et **Tableau vide**.
+La liste en haut de la vue permet de passer d’un tableau à l’autre. Si le profil refuse l’écriture, le tableau choisi s’affiche quand même et le reste pendant la session, y compris après une actualisation. Vous pouvez créer **8 tableaux** de **40 widgets** chacun. Les modèles proposés sont **Vue d’ensemble**, **Implantation**, **Maintenance**, **Renouvellement et support**, **Équipement**, **Sécurité**, **Unités d’organisation**, **Direction** et **Tableau vide**.
 
 1. Cliquez sur **Personnaliser → Ajouter un widget**. Choisissez l’**Indicateur** avant de modifier son titre. Renseignez la **Section** qui regroupera les widgets sur le tableau et dans la composition automatique.
 2. Choisissez la **Représentation** parmi **Chiffre clé**, **Barres**, **Anneau**, **Colonnes**, **Courbe** et **Tableau**. La **Largeur** occupe un quart, la moitié ou toute la ligne. Vérifiez l’aperçu.
-3. Réglez **Périmètre du widget** pour affiner le filtre commun. Choisissez de 1 à 20 **Catégories visibles**. Pour signaler la première erreur, choisissez **En erreur** et saisissez 1 dans **Alerte à partir de**. Le seuil accepte un entier de 0 à 10 000 000. Il est atteint dès que la valeur est supérieure ou égale à ce nombre. Laissez le champ vide pour désactiver le signal. Ce réglage ne déclenche aucune action distante.
+3. Réglez **Périmètre du widget** pour affiner le filtre commun. Choisissez de 1 à 20 **Catégories visibles**. Choisissez le **Type de seuil** parmi un nombre, une part de l’effectif, une hausse en nombre ou une hausse en pourcentage. **Seuil calculé pour** applique la règle à tout le widget, à chaque site métier ou à chaque service. Pour signaler la première erreur, choisissez **En erreur**, puis **Un nombre**, et saisissez 1 dans **Alerte à partir de**. Ce seuil accepte un entier de 0 à 10 000 000. Vérifiez la formule et les premiers résultats. Laissez le champ vide pour désactiver le signal. Ce réglage ne déclenche aucune action distante.
 4. Cliquez sur **Enregistrer**. Déplacez les widgets avec les flèches ou par glissement. Un déplacement vers une autre section adopte la section d’arrivée. Cliquez sur **Terminer** pour retrouver les liens vers les postes.
 
 **Dupliquer** reprend le tableau et sa présentation. **Retirer** depuis le tableau enlève également les placements du widget dans les diapositives. **Supprimer** retire le tableau avec sa présentation après confirmation. Le dernier tableau reste disponible. Utilisez **Annuler** ou **Rétablir** avant d’actualiser le relevé pour reprendre une modification récente.
@@ -58,7 +60,7 @@ Le lien d’un graphique ouvre les postes reconnus parmi les lignes utilisées p
 
 **Actualiser le parc** relance la lecture de l’inventaire. Dans **Filtres → Actualisation**, choisissez la lecture manuelle ou un intervalle de 5, 15, 30 ou 60 minutes. L’actualisation automatique attend que la console soit disponible et les fenêtres de dialogue fermées. Un nouveau relevé vide la sélection et ferme les travaux en cours. La lecture est donc reportée tant que des postes ou un groupe sont cochés, qu’une campagne, un envoi, un tableau ou des autorisations sont en cours, qu’une saisie n’est pas envoyée ou qu’un aperçu attend votre décision. Le pied de page en donne la raison. Terminez ou annulez ce travail pour laisser passer la lecture suivante, ou cliquez sur **Actualiser le parc**.
 
-L’éditeur de présentation utilise les chiffres disponibles à son ouverture. Dans **Source et limites**, vérifiez le périmètre et les réserves du relevé. La projection et l’export ne relancent aucune requête. La projection reste possible si le profil refuse l’enregistrement. L’éditeur garde alors **Modifications à enregistrer**. Sur une diapositive exportée, un tableau ou un graphique qui n’affiche pas toutes les lignes l’indique, par exemple « Aperçu de 8 lignes sur 12 ». Pour actualiser un bilan, enregistrez la composition, revenez à la supervision, actualisez le parc et les rapports utiles, puis rouvrez la présentation.
+L’éditeur reprend les chiffres disponibles à l’ouverture. **Couverture** et **Points à suivre** suivent le relevé à chaque réouverture tant que vous ne les modifiez pas. Une page modifiée conserve sa date. Le contrôle signale un changement de relevé. Dans **Source et limites**, vérifiez le périmètre et les réserves du relevé. La projection et l’export ne relisent pas automatiquement le parc. La projection reste possible si le profil refuse l’enregistrement. L’éditeur garde alors **Modifications à enregistrer**. Sur une diapositive exportée, un tableau ou un graphique qui n’affiche pas toutes les lignes l’indique, par exemple « Aperçu de 8 lignes sur 12 ». Pour actualiser un bilan, enregistrez la composition, revenez à la supervision, actualisez le parc et les rapports utiles, puis rouvrez la présentation.
 
 ## Mesures de l’annuaire et sondes
 
@@ -76,7 +78,7 @@ Le profil conserve jusqu’à 20 widgets AD et 20 sondes. L’historique retient
 
 ## Composer les diapositives
 
-À la première ouverture, les widgets sont répartis par section sur des pages au format 16:9. **Composer automatiquement** remplace l’ensemble des pages par une nouvelle proposition. **Répartir les widgets** réorganise seulement la page courante. **Annuler** et **Rétablir** permettent de reprendre les dernières modifications.
+À la première ouverture, les widgets sont répartis par section sur des pages au format 16:9. **Composer automatiquement** recompose les pages de widgets et conserve les pages qui contiennent uniquement des textes ou des cartes. **Répartir les widgets** réorganise seulement la page courante. **Annuler** et **Rétablir** permettent de reprendre les dernières modifications.
 
 1. Dans **Diapos**, sélectionnez une miniature. **Ajouter une diapo** insère une page après celle-ci. Renseignez son titre au-dessus de la page. Les commandes de déplacement, de duplication et de suppression agissent sur la page sélectionnée.
 2. Dans **Widgets du tableau**, recherchez un titre ou une section. Cliquez sur un widget ou faites-le glisser sur la page. Vous pouvez réutiliser le même widget sur plusieurs pages. Sur une page où il figure déjà, un clic le sélectionne.
@@ -84,23 +86,25 @@ Le profil conserve jusqu’à 20 widgets AD et 20 sondes. L’historique retient
 4. Pour une position précise, réglez **Gauche**, **Haut**, **Largeur** et **Hauteur** en pourcentage de la zone utile. Les flèches déplacent le widget de 0,1 %. **Ctrl + flèche** modifie sa taille. Ajoutez **Maj** pour un pas de 1 %. La largeur et la hauteur minimales sont de 5 %.
 5. **Premier plan** et **Arrière-plan** règlent les superpositions. **Retirer le widget** ou **Suppr** enlève uniquement le placement sélectionné. Le widget reste disponible dans le tableau.
 
-Chaque présentation accepte **40 diapositives**, **20 widgets distincts par page** et **300 placements au total**. Le compteur au bas de l’éditeur indique les trois limites. Une page vide peut être enregistrée pendant la préparation. Remplissez-la ou supprimez-la avant de présenter ou d’exporter.
+Chaque présentation accepte **40 diapositives**, **20 widgets distincts par page** et **300 placements au total**. Le compteur au bas de l’éditeur indique les trois limites. Vous pouvez enregistrer une page vide pendant la préparation. Le contrôle propose de retirer les pages vides après confirmation. **Annuler** les rétablit. Si vous acceptez la réserve, le contrôle écarte les pages vides dès qu’il trouve une page remplie. Si toutes sont vides, il garde la première. Quand le contrôle est désactivé, remplissez ou retirez les pages vides avant de poursuivre.
 
 ## Enregistrer et projeter
 
 **Enregistrer** ou **Ctrl + S** conserve les pages avec le tableau. **Retour à la supervision** propose d’enregistrer ou d’abandonner les modifications en attente. Si une autre fenêtre a modifié la composition, rechargez les tableaux avant de reprendre le travail.
 
-**Présenter** enregistre les modifications puis ouvre la projection sur la page courante. Utilisez les flèches gauche et droite, **Précédent**, **Suivant** ou la liste des diapositives. Les touches **Début** et **Fin** atteignent la première et la dernière page. **Source et limites** reste accessible pendant la projection. **Revenir à la préparation** ou **Échap** ramène à l’éditeur.
+**Présenter** tente d’enregistrer les modifications. Avant la projection ou l’export, le [panneau de contrôle](SUIVRE-ET-PRESENTER.md#composer-et-contrôler-les-diapositives) signale notamment un enregistrement en attente, les pages vides, les données manquantes ou expirées, les effectifs inférieurs à cinq et un relevé de plus de 24 heures. Cliquez sur une réserve pour voir sa page. Pour poursuivre en la signalant, cochez **Continuer malgré tout**, puis cliquez sur **Présenter malgré tout** ou **Exporter malgré tout**. Utilisez les flèches gauche et droite, **Précédent**, **Suivant** ou la liste des diapositives. Les touches **Début** et **Fin** atteignent la première et la dernière page. **Source et limites** reste accessible pendant la projection. **Revenir à la préparation** ou **Échap** ramène à l’éditeur.
 
-La [configuration portable](CONFIGURATION.md#transférer-les-tableaux-et-les-présentations) conserve les compositions dans `WAPTEXT-Master.json`, à côté de l’exécutable. Les titres, sections, seuils et placements suivent le dossier. Les chiffres sont recalculés à partir du relevé accessible au compte connecté. Hors mode portable, les compositions sont séparées par compte WAPT et par serveur dans le profil Windows.
+La [configuration portable](CONFIGURATION.md#transférer-les-tableaux-et-les-présentations) conserve les compositions dans `WAPTEXT-Master.json`, à côté de l’exécutable. Les titres, sections, seuils, placements, textes et notes suivent le dossier. Les chiffres sont recalculés à partir du relevé accessible au compte connecté. Hors mode portable, les compositions sont séparées par compte WAPT et par serveur dans le profil Windows.
 
 ## Exporter le bilan
+
+Consultez les [options de fichiers et la version anonyme](SUIVRE-ET-PRESENTER.md#exporter-une-présentation) pour exporter une seule page, préparer des graphiques modifiables ou masquer les petits effectifs.
 
 Choisissez le format puis cliquez sur **Exporter**. Indiquez un nouveau nom de fichier et gardez l’extension proposée. Après relecture, **Fichier vérifié** indique le chemin et la taille. L’export utilise les pages en cours de préparation. Pour retrouver les changements à la prochaine ouverture, cliquez aussi sur **Enregistrer**.
 
 | Format | Contenu |
 | --- | --- |
-| HTML | Diapositives consultables hors ligne avec liens de navigation et annexe **Données détaillées**. |
+| HTML | La présentation hors connexion contient des liens de navigation et une annexe **Données détaillées**. Pour obtenir le tableau seul, sans bouton ni lien, utilisez **Supervision → Plus → Exporter le tableau…**. |
 | PDF | Pages 16:9 avec texte sélectionnable. L’encodage WinAnsi conserve les accents français. Les comparaisons de seuils utilisent `>=`, `<=` et `!=`. Les autres caractères non pris en charge peuvent apparaître sous la forme `?`. Utilisez le HTML si ces caractères sont nécessaires. |
 | PPTX | Diapositives 16:9 avec textes et formes modifiables. Les valeurs correspondent au relevé utilisé pour l’export. |
 | XLSX | La feuille **Présentation** rappelle le contexte et les pages. La feuille **Données** contient les indicateurs et les valeurs par catégorie. |
@@ -108,6 +112,6 @@ Choisissez le format puis cliquez sur **Exporter**. Indiquez un nouveau nom de f
 
 Seuls les widgets placés dans la présentation sont exportés. Dans les données détaillées, un widget répété sur plusieurs pages apparaît une seule fois, dans l’ordre de sa première apparition. Un emplacement étroit peut limiter le nombre de lignes visibles sur une diapositive. Agrandissez-le ou consultez les données détaillées. Si les informations de contexte sont longues, des pages **Contexte du relevé** complètent le PDF et le PPTX.
 
-Si une source est indisponible, rechargez le widget ou retirez ses placements avant l’export. La préparation accepte jusqu’à 6 Mio de données et 100 000 lignes cumulées. Le moteur de génération limite les documents à 48 Mio. Si le bilan est trop volumineux, réduisez le périmètre ou répartissez les widgets entre plusieurs bilans.
+Dans le panneau de contrôle, **Relire** permet d’actualiser les mesures de l’annuaire proposées et indique le résultat de chacune. Pour les autres sources, revenez à la supervision pour les actualiser ou retirez les placements concernés. Une carte indisponible doit être retirée avant l’export. La préparation accepte jusqu’à 6 Mio de données et 100 000 lignes cumulées. Le moteur de génération limite les documents à 48 Mio. Si le bilan est trop volumineux, réduisez le périmètre ou répartissez les widgets entre plusieurs bilans.
 
-**Gardez les bilans privés.** Les exports contiennent des chiffres et des libellés, y compris des catégories absentes de l’aperçu. Vérifiez le périmètre et les données détaillées avant toute diffusion. N’inscrivez aucun secret dans les titres ou les sections.
+**Gardez les bilans privés.** Les exports contiennent des chiffres et des libellés, y compris des catégories absentes de l’aperçu. Vérifiez le périmètre et les données détaillées avant toute diffusion. N’inscrivez aucun secret dans les titres, les sections, les textes et les notes. Les notes de l’orateur figurent dans les remarques du PowerPoint ordinaire.

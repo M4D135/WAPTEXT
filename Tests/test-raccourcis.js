@@ -132,10 +132,27 @@ const combo=key=>key.replace('Page ','Page').split(' ').map(k=>NAMES[k]||(k.leng
      await p.locator('#'+await b.getAttribute('aria-controls')).locator('select,input').first().focus();await press('Échap');assert.equal(await b.getAttribute('aria-expanded'),'false',name);assert(await b.evaluate(n=>n===document.activeElement),name)
     }
    }],
+   boardOpen:['Supervision',['Ctrl 1','Ctrl 8'],async()=>{
+    const tab=p.locator('#Supervision .sv-vues [data-vue]:not([data-vue=board])').first();if(await tab.count()){await tab.click();await press('Ctrl 1');assert.equal(await p.locator('#Supervision .sv-vues [data-vue=board]').getAttribute('aria-pressed'),'true')}
+    await press('Ctrl 8');assert.match(await p.locator('#status').innerText(),/pas de tableau 8/)
+   }],
+   boardAlert:['Supervision',['Alt A'],async()=>{
+    await p.locator('#sv-edit').focus();await press('Alt A');
+    assert(await eval_(()=>!!document.activeElement.closest('[data-alert=true]')||/Aucun seuil atteint/.test(document.getElementById('status').textContent)))
+   }],
    mapMove:['Terrain',['←','→','↑','↓'],async()=>{
-    await map();await press('+');
+    await map();await asks('zoom','+');
     for(const key of ['←','→','↑','↓']){await map();await asks('pan',key)}
    }],
+   mapPin:['Terrain',['←','→','↑','↓'],async()=>{
+    const on=()=>p.evaluate(()=>document.activeElement.closest('[data-map-pin]')?.dataset.key||'');
+    await map();if(await p.locator('#Terrain [data-op=wide]').count())await asks('wide','Début');
+    await map();await press('→');assert(await on(),'La première flèche rejoint un repère');
+    const start=await on(),seen=new Set([start]);
+    for(const key of ['→','→','←','←','←','↓','↓','↑','↑','↑']){await press(key);seen.add(await on())}
+    assert(seen.size>=4&&!seen.has(''),'Les quatre flèches changent de repère')
+   }],
+   mapOpen:['Terrain',['Entrée'],async()=>{await map();const pin=p.locator('#Terrain g.geo-site').first();await pin.focus();await asks('site','Entrée')}],
    mapZoom:['Terrain',['+','-'],async()=>{await map();await asks('zoom','+');await map();await asks('out','-')}],
    mapWide:['Terrain',['Début'],async()=>{await map();await asks('zoom','+');await map();await asks('wide','Début')}],
    mapClose:['Terrain',['Échap'],async()=>{
@@ -186,7 +203,8 @@ const combo=key=>key.replace('Page ','Page').split(' ').map(k=>NAMES[k]||(k.leng
    treeReload:['Annuaire',['F5'],async()=>{await tree();await p.locator('#Annuaire .ad-unit').first().focus();await asks('tree','F5')}],
    ldap:['Annuaire',['Ctrl Entrée'],async()=>{await tree();const field=p.locator('#Annuaire .ad-query textarea[name=ldap]');await p.locator('#Annuaire .ad-ldap summary').first().click();await field.fill('(cn=demo*)');await asks('ldapSearch','Ctrl Entrée')}]
   };
-  const present=async()=>{await p.click('#sv-present');await p.locator('#wxPresentation').waitFor()};
+  // Une composition quittée sans enregistrement se propose au retour : chaque essai repart du tableau.
+  const present=async()=>{await p.click('#sv-present');const drop=p.getByRole('button',{name:'Abandonner le brouillon',exact:true});if(await drop.isVisible())await drop.click();await p.locator('#wxPresentation').waitFor()};
   const leave=async()=>{
    await p.locator('#wxPresentation').getByRole('button',{name:'Retour à la supervision'}).click();
    const quit=p.getByRole('button',{name:'Quitter sans enregistrer'});if(await quit.isVisible())await quit.click();
@@ -200,7 +218,10 @@ const combo=key=>key.replace('Page ','Page').split(' ').map(k=>NAMES[k]||(k.leng
    const read=()=>tile.evaluate((n,side)=>parseFloat(n.style[side]),side),before=await read();
    await press(key);assert.notEqual(await read(),before,key)
   };
-  const show=async()=>{await present();await p.locator('#wxPresentation').getByRole('button',{name:'Présenter',exact:true}).click();await p.locator('#wxPresentation .pr-read').waitFor()};
+  const show=async()=>{await present();await p.locator('#wxPresentation').getByRole('button',{name:'Présenter',exact:true}).click();
+   await until(()=>document.querySelector('#wxPresentation .pr-review:not([hidden]),#wxPresentation .pr-read:not([hidden])'));
+   if(await p.locator('#wxPresentation .pr-review').isVisible()){await p.getByRole('checkbox',{name:'Continuer malgré tout'}).check();await p.getByRole('button',{name:'Présenter malgré tout'}).click()}
+   await p.locator('#wxPresentation .pr-read').waitFor()};
   const map=async()=>{
    if(await p.locator('#Terrain [data-map-tool=map]').getAttribute('aria-pressed')!=='true')await p.click('#Terrain [data-map-tool=map]');
    await p.locator('#Terrain svg.ws-map').first().focus()
@@ -228,7 +249,7 @@ const combo=key=>key.replace('Page ','Page').split(' ').map(k=>NAMES[k]||(k.leng
    await press('Échap');assert(!await p.locator('#wxKeys').isVisible());assert.equal(await at(),'title',view)
   }
   assert.deepEqual([...seen.keys()].sort(),Object.keys(plays).sort(),'Un essai ne correspond plus à une ligne affichée');
-  assert.equal(seen.get('quick').size,views.length);assert.deepEqual([...seen.get('modes')],['Traiter','Garanties','Lots','deploiement','Operations','Analyse','Applications','Service','Cache','Journaux','Interventions','Renommer','Ou']);assert.deepEqual([...seen.get('hostTabs')],['Accueil','Inventaire']);
+  assert.equal(seen.get('quick').size,views.length);assert.deepEqual([...seen.get('modes')],['Traiter','Garanties','Lots','deploiement','Operations','Analyse','Applications','Requetes','Service','Cache','Journaux','Interventions','Renommer','Ou']);assert.deepEqual([...seen.get('hostTabs')],['Accueil','Inventaire']);
   assert.deepEqual([...seen.get('treeMove')],['Annuaire']);
 
   // Toutes les lignes sont rejouées avant de conclure : une panne n’en cache pas une autre.
@@ -254,7 +275,7 @@ const combo=key=>key.replace('Page ','Page').split(' ').map(k=>NAMES[k]||(k.leng
 
   // Une fonction coupée emporte ses lignes. La feuille se coupe aussi.
   const cut={quick:['quick','quickMove','quickOpen'],recent:['back'],mask:['mask'],context:['rowMenu','menuMove'],Console:['console'],widgets:['widgetFind','widgetMove'],
-   charts:['chartMove'],slides:['slideSave','slideUndo','slideTurn','tileMove','tileSize','tileDrop','showTurn','showQuit'],map:['mapMove','mapZoom','mapWide','mapClose'],ldapSearch:['ldap']};
+   charts:['chartMove'],slides:['slideSave','slideUndo','slideTurn','tileMove','tileSize','tileDrop','showTurn','showQuit'],boardKeys:['boardOpen','boardAlert'],map:['mapMove','mapPin','mapOpen','mapZoom','mapWide','mapClose'],ldapSearch:['ldap']};
   const less=await start(browser,{style:{disabled:Object.keys(cut)}});
   const kept=await less.page.evaluate(()=>Object.keys(pages).flatMap(id=>{
    if(!wxFeatures.can(id))return [];

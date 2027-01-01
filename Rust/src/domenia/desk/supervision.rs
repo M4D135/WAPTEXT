@@ -1598,6 +1598,7 @@ pub(super) fn bridge(doc: &Value) -> Value {
                 "title": w["title"],
                 "section": w["section"],
                 "type": w["chart"],
+                "metric": w["metric"],
                 "metricLabel": ad_metric_info(field(w, "metric")).map(|m| m.1).unwrap_or("Supervision AD"),
                 "scope": ad_scope_anonymous(w),
                 "ttlMinutes": w["ttlMinutes"],

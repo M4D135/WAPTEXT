@@ -789,7 +789,7 @@ mod tests {
         assert_eq!(final_doc["appearance"]["display"], style);
         // Des tableaux d’une version plus récente restent intacts, et le reste du fichier sert encore.
         let mut newer = final_doc;
-        newer["supervision"]["version"] = json!(2);
+        newer["supervision"]["version"] = json!(3);
         newer["supervision"]["boards"][0]["wall"] = json!({"seconds":20});
         fs::write(lab.side(JSON), newer.to_string()).unwrap();
         let later = lab.read();

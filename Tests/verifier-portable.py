@@ -1,7 +1,7 @@
-"""Contrôle hors ligne de la livraison portable Windows x64 WAPTEXT 3.5-31.
+"""Contrôle hors ligne de la livraison portable Windows x64 WAPTEXT 3.5-32.
 
 Commande à exécuter depuis le dépôt de la version avec les deux fichiers de la même publication
-  python3 -B Tests/verifier-portable.py WAPTEXT-3.5-31-Portable-x64.zip SHA256.txt
+  python3 -B Tests/verifier-portable.py WAPTEXT-3.5-32-Portable-x64.zip SHA256.txt
 
 Le manifeste facultatif doit provenir de la construction exacte du ZIP. Le
 script ne décompresse rien sur disque, ne lance aucun binaire et ne contacte
@@ -21,7 +21,7 @@ import sys
 import zipfile
 
 
-NAME = "WAPTEXT-3.5-31-Portable-x64.zip"
+NAME = "WAPTEXT-3.5-32-Portable-x64.zip"
 # Microsoft.Web.WebView2 1.0.3856.49 x64, identique au contrôle du workflow Windows.
 LOADER_HASH = "eb5335edeaa6f2122c044e82aab2351dc8c9b4e0fe5e578c71922fb61be285e7"
 EXE = {"WAPTEXT.exe", "waptext-cli.exe", "Config/WAPTEXT-Config.exe"}
@@ -105,7 +105,7 @@ def benchmark(raw):
     data = report["data"]
     check(report == {"ok": True, "error": None, "data": data} and report["ok"] is True, error)
     header = {
-        "version": "3.5.31",
+        "version": "3.5.32",
         "os": "windows",
         "arch": "x86_64",
         "debug": False,
@@ -253,7 +253,7 @@ def verify(path, checksum, root, manifest=None):
         table = json.loads(read(manifest, 16384).decode("utf-8"), object_pairs_hook=unique_object)
         check(table == {k: sha(blobs[k]) for k in MANIFEST}, "Manifeste de construction différent.")
     reports = [benchmark(blobs[name]) for name in REPORTS]
-    print(f"ZIP portable 3.5-31 conforme aux contrôles. {len(EXPECTED)} fichiers, 16 recettes.")
+    print(f"ZIP portable 3.5-32 conforme aux contrôles. {len(EXPECTED)} fichiers, 16 recettes.")
     print(
         "Interface comparée."
         if WEB in files

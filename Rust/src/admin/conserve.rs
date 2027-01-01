@@ -74,6 +74,19 @@ impl Session {
             },
         )
     }
+    /// Résumés par jour. La copie en lecture porte ce que vaut le relevé affiché.
+    pub(crate) fn resumes(&self, v: &Value) -> Result<Value, String> {
+        crate::resumes::run(
+            v,
+            &crate::resumes::Affiche {
+                server: &self.server,
+                user: &self.user,
+                stamp: &self.stamp,
+                hosts: &self.hosts,
+                complet: self.complet && v["revision"] == self.revision,
+            },
+        )
+    }
     /// Choisir la durée, puis garder tout de suite le relevé affiché.
     pub(super) fn regler_conservation(&self, v: &Value) -> Result<Value, String> {
         let jours = (v["days"].as_u64().and_then(|n| u8::try_from(n).ok()))

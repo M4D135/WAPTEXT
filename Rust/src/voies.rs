@@ -72,6 +72,8 @@ pub(crate) const POSTE: &[&str] = &[
     "Protection",
     "Profiles",
     "PingBatch",
+    // Résumés par jour, gardés sur ce PC. Rien ne part ailleurs.
+    "Summaries",
 ];
 /// Écritures de l’annuaire. Chacune ouvre une confirmation.
 pub(crate) const CONFIRMATIONS: &[&str] = &[

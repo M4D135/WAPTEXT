@@ -2,22 +2,11 @@
 // Versions, différences et brouillon d’un tableau de Supervision fictif.
 const assert=require('node:assert/strict');
 global.window={};require('../Rust/interface/versions.js');
-const {push,diff,problems,draft}=window.wxVersions;
+const {diff,problems,draft}=window.wxVersions;
 const freeze=v=>{if(v&&typeof v==='object'){Object.freeze(v);Object.values(v).forEach(freeze)}return v};
 const w=(id,o={})=>({id,metric:'total',title:'Titre '+id,section:'Chiffres clés',type:'number',size:'compact',filter:'all',limit:6,threshold:null,...o});
 const slide=(title,...ids)=>({title,items:ids.map((id,x)=>({id,x,y:0,w:2,h:1}))});
 const board=(o={})=>({id:'b1',title:'Vue d’ensemble',widgets:[w('w1'),w('w2')],slides:[],...o});
-
-// Cinq versions par tableau, la plus récente d’abord, sans rien partager avec le tableau affiché.
-let list=[];const live=board();
-list=push(list,live,1);assert.equal(push(list,board(),2),list,'Identique : rien ne s’ajoute');
-assert.equal(push(list,Object.fromEntries(Object.entries(board()).reverse()),2),list,'L’ordre des champs ne fait pas une version');
-live.widgets[0].title='Changé';assert.equal(list[0].board.widgets[0].title,'Titre w1');
-list=push(list,board({id:'b2'}),2);
-for(let i=3;i<10;i++)list=push(list,board({title:'Version '+i}),i);
-assert.deepEqual(list.filter(v=>v.board.id==='b1').map(v=>v.at),[9,8,7,6,5]);assert.deepEqual(list.filter(v=>v.board.id==='b2').map(v=>v.at),[2]);
-// Revenir à une version plus ancienne reste un enregistrement daté.
-assert.equal(push(list,board({title:'Version 7'}),10)[0].at,10);
 
 // Différences : du tableau affiché vers la version choisie, avec les mots de l’éditeur.
 const words={type:{number:'Chiffre clé',bar:'Barres'},filter:{all:'Tout le parc',error:'En erreur'}},read=(k,v)=>words[k]?.[v]??v;
@@ -36,8 +25,27 @@ assert.deepEqual(diff(vues(slide('A','w1'),slide('A','w2')),vues(slide('A','w1')
 const known=new Set(['total']);assert.deepEqual(problems(board({slides:[slide('Vue','w1')]}),known),[]);
 assert.deepEqual(problems(board({widgets:[w('w1',{metric:'report-9'}),w('w1')],slides:[slide('Vue','w1','w9')]}),known),['Indicateur indisponible : « Titre w1 »','Widget en double : « Titre w1 »','Diapo « Vue » : un widget placé n’existe plus']);
 
+// Les éléments libres de la version 2 ne désignent pas des widgets. Un vrai placement perdu reste bloquant.
+const richer={title:'Bilan',items:[{kind:'text',id:'text1',title:'Résumé',text:'Fictif',x:0,y:0,w:40,h:50},
+ {kind:'map',id:'map1',x:40,y:0,w:60,h:50},{id:'w1',x:0,y:50,w:100,h:50}]};
+assert.deepEqual(problems(vues(richer),known),[]);
+assert.equal(problems(vues({...richer,items:[...richer.items,{id:'absent',x:0,y:0,w:5,h:5}]}),known).length,1);
+// Chaque changement seul permet de rétablir la version. L’aperçu ne copie ni la note ni les critères.
+assert.deepEqual(diff(vues(richer),vues({...richer,notes:'Note privée'})),['Notes de l’orateur modifiées · « Bilan »']);
+for(const [label,before,after] of [
+ ['Note du widget modifiée',{},{note:'Note privée'}],
+ ['Règle de seuil modifiée',{threshold:5},{threshold:5,rule:{by:'site',kind:'percent'}}],
+ ['Conditions modifiées',{metric:'rule',when:{all:[{field:'status',op:'is',value:'error'}],split:''}},{metric:'rule',when:{all:[{field:'status',op:'is',value:'ok'}],split:''}}],
+ ['Paquet attendu modifié',{metric:'conf-package',package:{name:'demo',version:'1',exact:false}},{metric:'conf-package',package:{name:'demo',version:'1',exact:true}}]
+]){
+ const prev=board({widgets:[w('w1',before)]}),next=board({widgets:[w('w1',after)]});
+ assert.deepEqual(diff(prev,next),[label+' · « Titre w1 »']);
+ assert.deepEqual(diff(next,prev),[label+' · « Titre w1 »']);
+ assert.deepEqual(diff(next,structuredClone(next)),[])
+}
+
 // Brouillon : même tableau, vraiment différent, même relevé.
 const kept={board:board({title:'Essai'}),stamp:'30/12/2026 08:00'};
 assert.equal(draft(null,board(),kept.stamp),null);assert.equal(draft(kept,board({id:'b2'}),kept.stamp),null);assert.equal(draft(kept,board({title:'Essai'}),kept.stamp),null);
 assert.deepEqual(draft(kept,board(),kept.stamp),{stamp:kept.stamp,refused:''});assert.match(draft(kept,board(),'31/12/2026 08:00').refused,/relu depuis/);
-console.log('Versions OK · cinq par tableau, différences lisibles, version incompatible et brouillon');
+console.log('Versions OK · différences lisibles, version incompatible et brouillon');

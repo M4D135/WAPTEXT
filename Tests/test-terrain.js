@@ -178,7 +178,7 @@ function mock(views){
     const active=terrain.locator('button[data-op=layer][aria-pressed=true]');
     assert.equal(await active.count(),1);
     assert.equal(await active.getAttribute('data-key'),key);
-    assert.equal(await terrain.locator('button[data-op=layer][aria-pressed=false]').count(),2);
+    assert.deepEqual((await terrain.locator('button[data-op=layer]').evaluateAll(l=>l.map(n=>n.dataset.key))).sort(),['attention','status','volume','worse']);assert.equal(await terrain.locator('button[data-op=layer][aria-pressed=false]').count(),3);
     assert.deepEqual(await page.evaluate(()=>wxPostes.batchInfo().indices),[0,1,2])
    }
    await page.keyboard.press('Escape');await expanded(false);
@@ -246,7 +246,7 @@ function mock(views){
       await switchMode('map');
       await checkMap();
       assert(await map.locator('g[data-op=site]').count()>0);
-      assert(await map.locator('[data-map-pin]').evaluateAll(pins=>pins.every(p=>p.querySelectorAll('text').length===2)));
+      assert(await map.locator('[data-map-pin]').evaluateAll(pins=>pins.every(p=>p.querySelectorAll(':scope>text').length===2)));
       if(mode==='light'){await shot('Carte34');await testTools()}
       break;
      case 'Lieux': {
@@ -290,7 +290,7 @@ function mock(views){
        }else{
         assert.equal(await page.locator('#Lieux table[data-places] tbody tr').count(),25);
         assert.equal(await page.locator('#Lieux [data-op=applyPlaces]').innerText(),'Confirmer la suppression');
-        assert.match(await card.innerText(),/Postes associés actuellement · 218/)
+        assert.match(await card.innerText(),/Postes associés actuellement · 0/)
        }
        await invoke('Lieux',()=>click('#Lieux [data-op=cancelPlaces]'),{op:'cancelPlaces'});
        assert.equal(await entry.count(),1)
@@ -388,7 +388,7 @@ function mock(views){
   await open('Terrain');
   const choose=terrain.locator('.geo-list button[data-op=site][data-key=VA]');
   await invoke('Terrain',()=>choose.click(),{op:'site',key:'VA'});
-  assert.match(await page.locator('#Terrain').innerText(),/Site actif\s+VA · Véga Atelier · Démo Albéa/i);
+  assert.match(await page.locator('#Terrain').innerText(),/Site actif[\s\S]*13 sur 13[\s\S]*VA · Véga Atelier · Démo Albéa/i);
   await switchMode('map');
   const zoom=map.locator('g[data-op=zoom][data-key=VA]');
   assert.equal(await zoom.count(),1);

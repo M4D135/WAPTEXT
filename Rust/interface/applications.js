@@ -286,17 +286,30 @@
  let catalog=null,patch=null;
  const STATES={installed:'Installé',missing:'Manquant',reboot:'Redémarrage attendu',error:'En erreur',refused:'Écarté',other:'État non reconnu',notApplicable:'Non cité',unread:'Inconnu'};
  const SEVERITY={critical:'Critique',important:'Importante',moderate:'Modérée',low:'Faible'};
- const kbGrid=table('updates',{label:'Correctifs trouvés',sort:{key:'kb',order:-1},empty:()=>'Aucun correctif affiché.',open:r=>readUpdate(r.kb),columns:[{key:'kb',title:'Numéro',value:r=>r.kb,pinned:true},{key:'title',title:'Titre',value:r=>r.titles[0]||'–'},
+ // Vingt correctifs cochés au plus, d’une recherche à l’autre. La liste se copie, rien n’est installé ni envoyé.
+ const PICKS=20,picked=new Map();
+ const mayPick=()=>can('Applications')&&can('fleetUpdate')&&can('updateBatch')&&!!snapshot&&catalog?.revision===snapshot.revision;
+ const kbCopy=id('UpdatePick',run('','copy',()=>{
+  const rows=[...picked.values()];if(!mayPick()||!rows.length)return;
+  send('Copy',{op:'updateBatch',text:[plural(rows.length,'correctif préparé','correctifs préparés')+' · lus dans WAPT le '+date(catalog.time,{relative:false}),...rows.map(r=>[r.kb,arr(r.ids).join(', ')||'identifiant non communiqué',r.titles[0]||''].join('\t'))].join('\n')})
+ }));
+ function drawPicks(){kbCopy.hidden=!picked.size;kbCopy.querySelector('span').textContent='Copier les identifiants · '+picked.size+' sur '+PICKS}
+ const kbGrid=table('updates',{check:{allowed:mayPick,has:r=>picked.has(r.kb),change(rows,on){
+   if(!mayPick())return;
+   let over=0;for(const r of rows)if(!on)picked.delete(r.kb);else if(!picked.has(r.kb)){if(picked.size<PICKS)picked.set(r.kb,r);else over++}
+   if(over)notice('Vingt correctifs au plus par liste. '+plural(over,'correctif')+' non ajouté'+(over>1?'s':'')+'.','warn');
+   kbGrid.refresh();drawPicks()}},rowLabel:r=>r.kb,label:'Correctifs trouvés',sort:{key:'kb',order:-1},empty:()=>'Aucun correctif affiché.',open:r=>readUpdate(r.kb),columns:[{key:'kb',title:'Numéro',value:r=>r.kb,pinned:true},{key:'title',title:'Titre',value:r=>r.titles[0]||'–'},
   {key:'product',title:'Produit',value:r=>r.product||'–'},{key:'severity',title:'Gravité',value:r=>SEVERITY[fold(r.severity)]||r.severity||'–'},act(126,r=>run('Lire les postes','',()=>readUpdate(r.kb)))]});
  const patchGrid=table('patch',{label:'Postes et correctif',sort:{key:'host',order:1},empty:()=>'Aucun poste.',columns:[{key:'host',title:'Poste',value:r=>r.host.name,pinned:true},{key:'site',title:'Site',value:r=>r.host.site||'–'},{key:'state',title:'État',value:r=>r.state},{key:'reboot',title:'Redémarrage',value:r=>r.reboot},
   {key:'date',title:'Installé le',value:r=>r.date||null,text:r=>r.date?date(r.date,{relative:false}):'–'},{key:'scan',title:'Analyse du poste',value:r=>r.scan||null,text:r=>r.scan?date(r.scan,{relative:false}):'–'}]});
- const kbBox=box('lg-pane',kbGrid.root),patchTitle=el('h3'),patchActs=id('UpdateActions',box('lg-bar')),patchHint=el('p','lg-note','« Manquant » vient de la réponse de WAPT. « Non cité » : le relevé du poste ne parle pas de ce correctif, ce qui ne prouve pas un manque. « Redémarrage attendu » : le poste doit redémarrer, pour ce correctif ou pour une autre raison. Il compte aussi dans son état.'),patchBox=id('UpdateDetail',box('lg-pane',patchTitle,patchActs,patchGrid.root,patchHint)),patchExport=id('UpdateExport',run('Exporter les postes','download',store(patchGrid)));
+ const kbBox=box('lg-pane',box('lg-bar',kbCopy),kbGrid.root),patchTitle=el('h3'),patchActs=id('UpdateActions',box('lg-bar')),patchHint=el('p','lg-note','« Manquant » vient de la réponse de WAPT. « Non cité » : le relevé du poste ne parle pas de ce correctif, ce qui ne prouve pas un manque. « Redémarrage attendu » : le poste doit redémarrer, pour ce correctif ou pour une autre raison. Il compte aussi dans son état.'),patchBox=id('UpdateDetail',box('lg-pane',patchTitle,patchActs,patchGrid.root,patchHint)),patchExport=id('UpdateExport',run('Exporter les postes','download',store(patchGrid)));
  function searchUpdate(text){
   const wanted=clean(text);kbFind.value=wanted;
   if(!wanted){tell('updates','Tapez un numéro de correctif ou des mots de son titre.','warn');return Promise.resolve()}
   return work(halt3,'updates',async()=>{
    tell('updates','Lecture des correctifs connus de WAPT…');
-   if(catalog?.revision!==snapshot.revision)catalog={revision:snapshot.revision,...await ask('fleetUpdates')};
+   if(catalog?.revision!==snapshot.revision){catalog={revision:snapshot.revision,...await ask('fleetUpdates'),time:Date.now()};picked.clear()}
+   drawPicks();
    const found=K.find(arr(catalog.updates),wanted);patch=null;kbGrid.setData(found.slice(0,200));kbBox.hidden=!found.length;patchBox.hidden=true;
    const cut=(found.length>200?'Les 200 premiers sont affichés. Précisez le titre. ':'')+(catalog.truncated?'La liste de WAPT est coupée. ':'')+(!found.length&&catalog.unnumbered>0?plural(catalog.unnumbered,'correctif sans numéro KB ne se cherche','correctifs sans numéro KB ne se cherchent')+' pas ici.':'');
    tell('updates',!arr(catalog.updates).length?'WAPT ne connaît aucun correctif Windows. L’analyse Windows Update n’a peut-être jamais été lancée sur ces postes.':
@@ -410,15 +423,22 @@
  const WORDS={software:'logiciel version application',rules:'logiciel conforme liste ecart',updates:'kb patch windows update mise a jour redemarrage',audit:'secure boot demarrage securise certificat 2011 uefi bios batterie'};
  const views=terms=>can('Applications')?Object.keys(PANES).filter(k=>usable(k)&&terms.every(t=>(fold(PANES[k][0])+' '+WORDS[k]).includes(t))).map(k=>({title:PANES[k][0],small:'Logiciels et correctifs',run:()=>open(k)})):[];
  buttons.push([go,halt],[compare,halt2,()=>rules.length?'':'Ajoutez d’abord une règle.'],[kbGo,halt3],[auditGo,halt4,()=>targets().length?'':window.wxPostes?.checked?.()?HIDDEN:'Cochez des postes dans Postes.']);
- function forget(){session++;going=received=seen=catalog=patch=audit=compared=null;chosen='';for(const n of ['software','updates','audit'])tell(n);find.value=kbFind.value=auditFind.value='';kbBox.hidden=true}
+ function forget(){session++;going=received=seen=catalog=patch=audit=compared=null;picked.clear();drawPicks();kbGrid.setData([]);chosen='';for(const n of ['software','updates','audit'])tell(n);find.value=kbFind.value=auditFind.value='';kbBox.hidden=true}
  let owner='';
  window.addEventListener('wxData',e=>{
   const who=[e.detail.server,e.detail.user].map(clean).join('\n');if(who!==owner){forget();owner=who}
+  if(catalog&&catalog.revision!==e.detail.revision){
+   catalog=patch=null;picked.clear();drawPicks();kbGrid.setData([]);kbBox.hidden=true;tell('updates')
+  }
   fleet(e.detail);draw()
  });
  for(const event of ['wxClear','wxLogout'])window.addEventListener(event,()=>{owner='';forget();fleet(null);if(dialog.open)dialog.close();draw()});
  window.addEventListener('wxSelection',()=>{if(page==='Applications')aim()});
  window.addEventListener('wxPage',e=>{if(e.detail==='Applications')turn(tab||'software')});
- window.addEventListener('wxFeaturesChanged',()=>turn(tab||'software'));
+ window.addEventListener('wxFeaturesChanged',()=>{
+  if(!mayPick()){picked.clear();drawPicks()}
+  if(catalog)kbGrid.update();
+  turn(tab||'software')
+ });
  kbBox.hidden=true;window.wxApplications=Object.freeze({open,bind,gaps,views});draw();turn(tab)
 })();

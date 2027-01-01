@@ -1,4 +1,4 @@
-WAPTEXT 3.5-31 | Périmètre fonctionnel et limites
+WAPTEXT 3.5-32 | Périmètre fonctionnel et limites
 
 WAPTEXT réunit la consultation du parc WAPT, l’exploration de l’annuaire et
 la préparation des changements de nom ou d’unité. Plusieurs fonctions des
@@ -142,7 +142,7 @@ Personnalisation et visibilité des accès                       | Disponible
   affichés séparément. Les délégations réelles restent à contrôler.
 
 Console et suivi des opérations                                 | Partiel
-  Le menu regroupe 37 vues en 29 entrées et huit rubriques. Les modes
+  Le menu regroupe 37 vues en 28 entrées et huit rubriques. Les modes
   de renommage et de maintenance partagent leur sélecteur. Les campagnes
   traitent plusieurs paquets avec confirmation et relecture par étape.
   Le suivi des files, les extraits de journaux et les rapports dépendent
@@ -150,7 +150,7 @@ Console et suivi des opérations                                 | Partiel
   docs/SUIVI-REQUETES.md pour les limites et les preuves de recette.
 
 Configuration et distribution                                   | Disponible
-  WAPTEXT-3.5-31-Portable-x64.zip est l’unique archive de distribution.
+  WAPTEXT-3.5-32-Portable-x64.zip est l’unique archive de distribution.
   WAPTEXT.exe, waptext-cli.exe et WAPTEXT.portable sont à la racine avec
   les ressources et les licences. Banc contient les mesures et les fichiers
   Banc\Recettes\*.wx. Config contient l’atelier, sa notice et ses exemples.
@@ -312,16 +312,25 @@ Tableau de bord et widgets                                      | Partiel
 
 Supervision et présentations                                    | Disponible
   Dans Parc, Supervision partage le relevé et les filtres du tableau de
-  bord. Jusqu’à 8 tableaux de 40 widgets, 4 modèles et un tableau vide.
+  bord. Jusqu’à 8 tableaux de 40 widgets, 8 modèles et un tableau vide.
   Les seuils restent visuels. Une catégorie dont les postes sont connus
   ouvre le groupe sans le cocher. Les rapports globaux et l’historique
   ne sont disponibles que sur le parc entier, sans filtre actif.
   Présenter répartit les indicateurs par section et ouvre un éditeur 16:9.
   La composition portable conserve les placements, les titres et les
-  réglages. Les données restent dans le relevé de session. Les bilans
+  réglages, y compris les textes et les notes. Les bilans
   exportés en PDF, HTML, PPTX, XLSX et CSV contiennent des données du parc.
   La démonstration fonctionne sans serveur et sans modifier le profil.
   Voir docs/SUPERVISION.md pour les limites et les formats.
+
+Suivi quotidien et préparation des réunions                     | Disponible
+  Depuis hier compare deux relevés complets. Tendances garde, sur demande,
+  un résumé par jour. Les seuils se règlent par site ou par service.
+  Le contrôle signale les réserves avant la projection et l’export.
+  Relisez aussi la version anonyme, qui laisse des recoupements possibles.
+  Un tableau avec du texte, une carte, des notes ou un nouveau widget passe
+  en version 2. Une ancienne version le garde sans pouvoir l’ouvrir.
+  Voir docs/SUIVRE-ET-PRESENTER.md.
 
 Analyse du parc et écarts                                       | Disponible
   Le relevé étendu lit mémoire, disque, démarrage et version de Windows
@@ -567,7 +576,7 @@ Annuaire en 3.5-23
   Les propriétés modifiables et les options de sécurité restent encadrées.
   Les droits délégués doivent être vérifiés sur un domaine de recette.
 
-Annuaire en 3.5-31
+Annuaire en 3.5-32
   Un champ technique se relit sans saisie et sans préparer d’écriture. Une
   valeur absente, une valeur non accessible et un champ absent du schéma sont
   trois réponses distinctes.

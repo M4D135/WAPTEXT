@@ -512,7 +512,7 @@ impl State {
         let op = raw(input, "op");
         let key = raw(input, "key");
         match op {
-            "open" | "focus" | "export" => return Ok(()),
+            "open" | "focus" | "export" | "summary" => return Ok(()),
             "scope" => {
                 let days = number(raw(input, "days"), 36500)? as i64;
                 let selection = match raw(input, "source") {
@@ -634,7 +634,7 @@ impl State {
         <input type="number" name="days" min="0" max="36500" required value="{}"></label>
         <button class="soft" type="submit" data-op="scope">Appliquer le périmètre</button>
         <button class="link" type="button" data-view="Postes">Ouvrir Postes</button>
-        <button class="link" type="button" data-view="Requetes">Requêtes WAPT</button>
+        <button class="link" type="button" data-view="Requetes">Requêtes serveur</button>
         </form></section>"#,
             self.days
         );
@@ -870,6 +870,9 @@ impl State {
             button(out, "focus", "", "Afficher dans Postes", "gradient");
             button(out, "export", "", "Enregistrer le bilan", "outline");
         }
+        if !summary.is_empty() {
+            button(out, "summary", "", "Copier le résumé", "outline");
+        }
         if self.tab == Tab::Custom {
             button(out, "pin", "", "Mémoriser la recherche", "soft")
         }
@@ -937,10 +940,15 @@ impl State {
         self.header(&mut out, hosts.len(), selected.len(), scope.len());
         let today = OffsetDateTime::now_utc().date();
         let mut response = json!({});
+        let total = scope.len();
+        let mut points = String::new();
         let (mut positions, summary) = match self.tab {
             Tab::Diagnose => {
                 let mut audit = Audit::new(hosts, &scope, today, self.days);
                 self.diagnostics(&mut out, &audit);
+                for (recipe, ids) in RECIPES.iter().zip(&audit.hits) {
+                    let _ = write!(points, "\n{} : {}", recipe.label, ids.len());
+                }
                 let mut title = RECIPES[self.recipe].label.to_owned();
                 match self.recipe {
                     4 | 5 => title.push_str(&format!(" · seuil de {} jours", self.days)),
@@ -1006,6 +1014,16 @@ impl State {
                 response["export"] = json!(export(hosts, &positions, &columns, &summary)?);
             }
         }
+        if op == "summary" {
+            if summary.is_empty() {
+                return Err(EMPTY.into());
+            }
+            let scope = if self.selection { "Sélection de Postes" } else { "Parc chargé" };
+            response["copy"] = json!(format!(
+                "Analyse du parc · {summary}\nEffectif : {} sur {total}\nPérimètre : {scope}{points}",
+                positions.len()
+            ));
+        }
         if !summary.is_empty() {
             self.results(&mut out, hosts, &positions, &columns, &summary)
         }
@@ -1054,6 +1072,27 @@ mod tests {
         assert!(tie.hits[6].is_empty());
         assert!(date("2026-02-29").is_none());
         assert_eq!(date("29/02/2024 12:00"), date("20240229"));
+    }
+    #[test]
+    fn resume_copie_et_dernier_champ_garde() {
+        let hosts = sample();
+        let n = hosts.len();
+        let mut s = State::default();
+        let ask = |s: &mut State, form: Value, ids: &[usize]| s.run(&form, &hosts, ids);
+        let v = ask(&mut s, json!({"op":"summary"}), &[]).unwrap();
+        let text = v["copy"].as_str().unwrap();
+        assert!(text.contains(&format!("sur {n}\nPérimètre : Parc chargé")) && text.contains(RECIPES[1].label), "{text}");
+        ask(&mut s, json!({"op":"field","key":"businessSite"}), &[]).unwrap();
+        // Quitter l’écran et revenir garde le champ, et le résumé le nomme.
+        let back = ask(&mut s, json!({"op":"open"}), &[]).unwrap();
+        assert!(back["copy"].is_null());
+        assert!(s.tab == Tab::Dictionary && s.column.0 == "businessSite");
+        ask(&mut s, json!({"op":"scope","source":"selected","days":"30"}), &[0]).unwrap();
+        let v = ask(&mut s, json!({"op":"summary"}), &[0]).unwrap();
+        assert!(v["copy"].as_str().unwrap().ends_with("Effectif : 1 sur 1\nPérimètre : Sélection de Postes"));
+        ask(&mut s, json!({"op":"clear"}), &[]).unwrap();
+        ask(&mut s, json!({"op":"tab","key":"custom"}), &[]).unwrap();
+        assert!(ask(&mut s, json!({"op":"summary"}), &[]).is_err());
     }
     #[test]
     fn selection_vide_n_elargit_pas_le_perimetre() {

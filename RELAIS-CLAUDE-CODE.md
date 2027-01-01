@@ -116,6 +116,8 @@ Commence par rechercher les identifiants d’opération dans le code et les test
 | Où chercher un logiciel, un correctif ou une valeur d’audit dans tout le parc ? | [Écran](Rust/interface/applications.js), [requêtes](Rust/src/queries.rs) |
 | Comment le parc est-il comparé à l’annuaire, ou un poste à un autre ? | [Écarts](Rust/interface/ecarts.js), [rapprochement](Rust/interface/rapprochement.js), [qualité](Rust/interface/qualite.js), [comparaison](Rust/interface/comparaison.js), [dossier de sortie](Rust/interface/dossier.js), [garanties](Rust/interface/garanties.js) |
 | Comment donner le tableau commun à une nouvelle liste ? | [Tableau](Rust/interface/tableau.js) avec `list`, `adopt` ou `sheet`, [longue liste envoyée par Rust](Rust/src/feuille.rs) |
+| Où comparer deux dates ou deux sites ? | [Résumés chiffrés](Rust/src/resumes.rs), [tendances](Rust/interface/jours.js), [depuis hier](Rust/interface/veille.js), [seuils](Rust/interface/seuils.js), [réunion](Rust/interface/lundi.js) |
+| Comment faire évoluer les tableaux ? | [Règles](Rust/interface/regles.js), [conformité](Rust/interface/conformite.js), [format 2](Rust/src/prefs/supervision.rs), [versions](Rust/interface/versions.js), [guide du suivi](docs/SUIVRE-ET-PRESENTER.md) |
 | Où relier les widgets et les exports ? | [Supervision](Rust/interface/supervision.js), [présentations](Rust/interface/presentation.js), [export natif](Rust/src/presentation_export.rs), [graphiques](Rust/interface/graphiques.js) |
 | Où vérifier les horaires de l’agent ? | [Planification](Rust/src/schedule.rs), [moteur et paquet d’essai](Rust/horaires/) |
 
@@ -149,7 +151,7 @@ Le Rust natif doit détenir les décisions métier, les droits et les contrôles
 
 ### Supervision, rapports et ergonomie
 
-- Charger les titres des rapports autorisés après ouverture de session. Les proposer dans **Requêtes WAPT** et à l’ajout d’un widget sans clic de rafraîchissement préalable. Vérifier les changements d’utilisateur et de serveur. Une donnée inaccessible ne vaut pas zéro. Une étiquette absente doit produire une indication exploitable.
+- Charger les titres des rapports autorisés après ouverture de session. Les proposer dans **Analyse du parc → Requêtes serveur** et à l’ajout d’un widget sans clic de rafraîchissement préalable. Vérifier les changements d’utilisateur et de serveur. Une donnée inaccessible ne vaut pas zéro. Une étiquette absente doit produire une indication exploitable.
 - [Supervision](docs/SUPERVISION.md) doit conserver tableaux personnalisés, indicateurs, graphiques, filtres, raccourcis vers les postes, comparaison et présentations. Comparer les chiffres affichés, les fiches ouvertes et les exports avec le même relevé. Vérifier séparément l’ouverture des fichiers dans les applications bureautiques réelles quand elles sont disponibles.
 - **Graphiques**, **Priorités** et **Évolutions** doivent rester ouverts même si la préférence n’a pas pu être enregistrée. Tester trois clics rapides et une sauvegarde refusée. Utiliser l’espace disponible sur écran large. Tester aussi les petites fenêtres et les facteurs d’échelle 125 % et 150 %, le clavier, le focus, les contrastes et la réduction des animations.
 - Garder un seul espace de configuration, une seule sélection de parc, un parcours de renommage avec son mode par lot et un espace dédié aux vagues. Tout raccourci conserve le contexte utile. Une nouvelle fonction doit être désactivable depuis les réglages, y compris son chemin d’appel indirect.
