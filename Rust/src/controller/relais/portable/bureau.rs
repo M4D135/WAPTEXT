@@ -178,19 +178,50 @@ impl Page {
         attendre(id, || self.controler(id))
     }
     fn bouton(&self, id: &str) {
-        // La reconstruction des boutons retire le motif UIA entre la recherche
-        // et la lecture. Attendre le motif du bouton actuel avant l’unique geste.
+        // Au premier affichage, le bouton est une commande. Une fois aria-expanded
+        // renseigné, WebView2 peut l'exposer comme un menu replié à développer.
+        // On attend exclusivement un motif accessible et on agit une seule fois.
+        enum Geste {
+            Developper(IUIAutomationExpandCollapsePattern),
+            Invoquer(IUIAutomationInvokePattern),
+            Basculer(IUIAutomationTogglePattern),
+        }
         unsafe {
             let action = attendre(id, || {
                 let b = self.controler(id)?;
-                if b.CurrentControlType().ok()? != UIA_ButtonControlTypeId {
-                    return None;
+                if id == "deskArrange" {
+                    if let Ok(menu) = b.GetCurrentPatternAs::<IUIAutomationExpandCollapsePattern>(
+                        UIA_ExpandCollapsePatternId,
+                    ) {
+                        if menu.CurrentExpandCollapseState().ok()? == ExpandCollapseState_Collapsed
+                        {
+                            return Some(Geste::Developper(menu));
+                        }
+                    }
                 }
-                b.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId)
+                if let Ok(c) =
+                    b.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId)
+                {
+                    return Some(Geste::Invoquer(c));
+                }
+                b.GetCurrentPatternAs::<IUIAutomationTogglePattern>(UIA_TogglePatternId)
                     .ok()
+                    .map(Geste::Basculer)
             });
-            println!("Bouton prêt · {id}");
-            action.Invoke().expect("Geste refusé");
+            match action {
+                Geste::Developper(menu) => {
+                    println!("Développer · {id}");
+                    menu.Expand().unwrap();
+                }
+                Geste::Invoquer(c) => {
+                    println!("Invoquer · {id}");
+                    c.Invoke().unwrap();
+                }
+                Geste::Basculer(c) => {
+                    println!("Basculer · {id}");
+                    c.Toggle().unwrap();
+                }
+            }
         }
     }
     fn ecrire(&self, id: &str, texte: &str) {
