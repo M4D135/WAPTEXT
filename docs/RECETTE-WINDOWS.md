@@ -1,4 +1,46 @@
-# Recette Windows de WAPTEXT 3.5-30
+# Recette Windows de WAPTEXT 3.5-31
+
+Le 1er janvier 2027, la [compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/53118438546) du [code 275bcc4](https://github.com/M4D135/WAPTEXT/commit/275bcc49232fdb419090d949e4919dd66a95fa2c) a validé **1 657 tests Rust, 146 suites JavaScript et 7 tests Python**. Le ZIP a ensuite été testé sur un [bureau Windows hébergé](https://github.com/M4D135/WAPTEXT/actions/runs/53122278238). Toutes les données de parc et d’annuaire employées pour ces vérifications sont fictives.
+
+Archive portable `WAPTEXT-3.5-31-Portable-x64.zip` de 9 518 082 octets. L’empreinte SHA-256 est `ddd6bccb36652880415bb3b9f30e4bed83c9dfaf8d00b17683d23cf53c6010b1`. Le contrôle du contenu porte sur 34 fichiers dont trois exécutables, deux chargeurs WebView2, les recettes CLI, les mesures et l’interface assemblée.
+
+Le commit testé contient tout le code livré. Le contrôle de l’archive compare aussi son interface à l’assemblage du dépôt. Le flux Windows vérifie le manifeste avant de créer le ZIP. Les deux fichiers distribués permettent de vérifier l’empreinte de l’archive, sans fournir ce manifeste séparément.
+
+## Contrôles de cette version
+
+Voir le [tableau de reprise](REPRISE.md#vérifier-la-35-31) et le [guide](ANNUAIRE-AU-QUOTIDIEN.md).
+
+| Point à contrôler | Essais à rejouer |
+| --- | --- |
+| La création reprend le bon identifiant, refuse un homonyme remplacé et laisse le compte désactivé. L’annulation et une réponse perdue ne produisent aucun second envoi. | `directory::banc::recette::arrivee`, scénario `arrivee` de `test-recette-ad.js` |
+| Un départ indique les données non lues. La réactivation du compte ou le remplacement du groupe empêche la préparation. | `domenia::departure`, `directory::banc::recette::depart`, scénario `depart` |
+| Une comparaison relit les groupes choisis. Un lien ignoré ne réapparaît pas si l’écart a disparu. | `directory::banc::recette::alignement`, scénario `aligner` |
+| Une sélection relit les GUID et signale les lignes ambiguës, trop longues ou au-delà de la limite. | `test-liste-collee.js`, `directory::banc::recette::liste`, scénario `liste` |
+| Une action inverse vérifie la révision. La restauration vise un seul objet et la lecture d’une clé ne la garde pas. | `directory::banc::recette`, modules `inverse`, `corbeille`, `secrets` |
+
+Vérifier aussi les 63 lignes d’autorisations, la lecture seule, les fonctions coupées entre deux étapes, les trois volets au clavier et les listes étroites. Les essais simulés ne qualifient ni les délégations d’un domaine, ni la réplication, ni l’effacement effectif du presse-papiers Windows.
+
+## Bureau Windows hébergé
+
+Le bureau hébergé a repris le ZIP de la compilation indiquée, après contrôle de sa provenance et de son empreinte. Il a ouvert la console et l’atelier, enregistré les thèmes, importé les lieux et les codes, exporté le JSON et le ZIP privé, relu la configuration après réouverture et créé un tableau de supervision en démonstration. Le premier affichage WebView2 a pris 6 358 ms, sur un seul démarrage.
+
+Huit contrôles supplémentaires ont réussi sur la machine Windows éphémère. Des opérations réservées aux postes distants ont été refusées. Les vérifications de sessions, de relation de confiance et d’administrateurs ont signalé un écart d’identité. Le cache et les journaux locaux de WAPT étaient absents. Ces refus ne valident pas les fonctions distantes. La compilation signale du code inutilisé et des noms de constantes. Le flux de construction signale aussi des actions à mettre à jour pour Node.js.
+
+## Performances du portable
+
+Chaque série utilise 2 844 postes fictifs, cinq échauffements et 50 mesures. Le tableau donne le 95ᵉ percentile en millisecondes sur les trois passages intégrés au ZIP. Les percentiles ont été recalculés. Ces durées mesurent les calculs locaux, hors réseau et rendu de la fenêtre.
+
+| Calcul | GitHub Windows, plage en ms |
+| --- | ---: |
+| Filtre cumulatif | 0,762 à 0,764 |
+| Répartition des sites | 0,382 à 0,407 |
+| Plan de vagues | 4,925 à 5,578 |
+
+Sur le Mac, 1 608 tests Rust, les 146 suites JavaScript et les 67 essais du préparateur ont réussi sur les données de test. Les 26 commandes de la console ont été comparées. La recette distingue le refus, l’annulation et la réponse perdue. Un compte est créé désactivé. Chaque lien se confirme séparément.
+
+Aucun domaine réel ni parc de production n’a été sollicité. Les droits, la réplication, les délégations et un vrai serveur WAPT restent à qualifier sur un banc isolé avant de retirer un outil existant.
+
+## Historique de recette de la 3.5-30
 
 Le 31 décembre 2026, la [compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/53033110691) du [code 3d6135d](https://github.com/M4D135/WAPTEXT/commit/3d6135d0a99557c0322b41aad7ba358a3191cb66) a validé **1 516 tests Rust, 146 suites JavaScript et 7 tests Python**. Le ZIP a ensuite été testé sur un [bureau Windows hébergé](https://github.com/M4D135/WAPTEXT/actions/runs/53037263615). Toutes les données de parc et d’annuaire employées pour ces vérifications sont fictives.
 

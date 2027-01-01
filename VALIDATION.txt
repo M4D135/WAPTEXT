@@ -1,3 +1,15 @@
+WAPTEXT 3.5-31 • édition portable Windows x64 • 1er janvier 2027
+
+L’annuaire au quotidien réunit arrivées, départs, groupes, sélections et contrôles dans la fiche AD.
+Code 275bcc4, compilation Windows 53118438546, recette du ZIP 53122278238.
+1 657 tests Rust, 146 suites JavaScript et 7 tests Python sur Windows.
+Sur Mac, 1 608 tests Rust, les 146 suites JavaScript et les 67 essais du préparateur ont réussi sur les données de test. Les 26 commandes de la console ont été comparées.
+SHA-256 du ZIP portable x64 ddd6bccb36652880415bb3b9f30e4bed83c9dfaf8d00b17683d23cf53c6010b1
+Aucun essai sur un domaine, un poste distant ou un serveur WAPT réel.
+Aucune intervention sur un annuaire réel ni sur un poste de production.
+Voir docs/COUVERTURE-ANNUAIRE.md et docs/RECETTE-WINDOWS.md pour les écarts et les mesures.
+
+Historique de validation
 WAPTEXT 3.5-30 • édition portable Windows x64 • 31 décembre 2026
 
 Déployer dans un seul écran : contrôle avant l’envoi, pilote, vagues en direct, campagne gardée et reprise, fiche d’un paquet, retour à la version d’avant et échecs par cause.
@@ -9,7 +21,6 @@ PC de recette hors domaine non joignable pendant cette livraison. Aucun passage 
 Aucune intervention sur un annuaire réel ni sur un poste de production.
 Voir docs/COUVERTURE-ANNUAIRE.md et docs/RECETTE-WINDOWS.md pour les écarts et les mesures.
 
-Historique de validation
 WAPTEXT 3.5-29 • édition portable Windows x64 • 31 décembre 2026
 
 Connaître le parc sans contacter les postes : relevé étendu, fin de support, logiciels et correctifs, écarts avec l’annuaire, comparaison, dossier de sortie, et le même tableau dans toutes les listes.
