@@ -400,7 +400,15 @@
     for(const k of layout.order)if(!list.some(c=>c.key===k)){const td=o.part(e,k);td.hidden=true;tr.append(td)}
    }
    if(exact()){const td=node('td','tw-fill');td.setAttribute('aria-hidden','true');tr.append(td)}
-   tr.onclick=x=>{activate(i,false);if(!x.defaultPrevented)o.open?.(e,x)};
+   tr.onclick=x=>{
+    activate(i,false);
+    if(x.defaultPrevented)return;
+    if(o.rangeClick?.(x)&&o.check?.allowed(e)){
+     if(x.shiftKey||x.ctrlKey||x.metaKey){check(i,x.shiftKey||!o.check.has(e),x.shiftKey);return}
+     anchor=e
+    }
+    o.open?.(e,x)
+   };
    // Le clic droit désigne aussi la ligne, avant que son menu ne s’ouvre.
    tr.oncontextmenu=()=>{if(i!==active)activate(i,false)};
    o.decorate?.(e,tr);

@@ -20,6 +20,7 @@ fn ajuster(h: HWND, liste: HWND) -> WinResult<()> {
 extern "system" fn procedure(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
         match msg {
+            WM_SYSCOMMAND if super::placement::commande(h, wp) => return LRESULT(0),
             WM_CLOSE => {
                 // Invalider le suivi dans la pompe de messages principale.
                 let _ = ShowWindow(h, SW_HIDE);
@@ -74,6 +75,9 @@ impl Drop for Fenetre {
 }
 
 impl Fenetre {
+    pub(super) fn cadre(&self) -> Option<HWND> {
+        self.cadre
+    }
     pub(super) fn fermer(&mut self) {
         self.liste = None;
         self.colonnes = 0;

@@ -141,6 +141,7 @@ const MODULES: &[&str] = &[
     "taches",
     "demonstration",
     "seconde",
+    "bureau",
 ];
 
 fn read(p: &Path) -> Result<String, String> {

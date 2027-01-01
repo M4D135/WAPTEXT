@@ -6,10 +6,11 @@
  // Ce qu’une fonction coupée emporte avec elle, dans la page comme dans Rust (prefs::PARENTS, même table).
  // Un geste absent de tout écran n’a pas de parent : il se coupe par sa seule case.
  const children=/*parents*/{
+  "workspace":["tiling"],
   "quick":["quickAccounts","quickVerbs","quickRecent"],
   "Parc":["steps","moves","chartCheck","chartPicks","chartCopy"],
   "Supervision":["editBoard","inspect","slides","taskThresholds","summaries","boardFiles","boardVersions","slideAnon","sinceYesterday"],
-  "Postes":["tableLayout","tableCopy","hostViews","hostFollow","hostFavorites","hostPreview","hostPrivacy","recheck"],
+  "Postes":["tableLayout","tableCopy","hostViews","hostFollow","hostFavorites","hostTree","hostPreview","hostPrivacy","recheck"],
   "Terrain":["map","siteCauses","siteTouches"],
   "map":["mapOnline"],
   "Ping":["pingBatch"],
@@ -91,6 +92,8 @@
  }
  const controls=[
   ['Interface','motion','Animations'],
+  ['Interface','workspace','Menus et onglets de travail','#wxDesk'],
+  ['Interface','tiling','Répartir les sections ouvertes','#deskArrange,#deskStage'],
   ['Interface','secondWindow','Deuxième fenêtre','#wxDetach','Detacher'],
   ['Interface','demonstration','Démonstration sans serveur','#wxDemoStart','Demonstration'],
   ['Interface','quick','Recherche rapide et Ctrl + K','#finder'],
@@ -156,6 +159,7 @@
   ['Parc','hostViews','Vues enregistrées de Postes','#machineViewSave,#machineViewForm,#machineLastView'],
   ['Parc','hostFollow','Postes à recontacter','#machineChips [data-view=recontacter]'],
   ['Parc','hostFavorites','Favoris de la session','#machineChips [data-view=favoris],#wxMenu :is([data-command=star],[data-command=unstar])'],
+  ['Parc','hostTree','Arbre des unités, groupes et sites du relevé','#deskTree,#deskTreeToggle'],
   ['Parc','hostPreview','Aperçu d’un poste à droite du tableau','#machinePeek,#machineAside'],
   ['Parc','hostPrivacy','Masquer les adresses et les utilisateurs','#machineMask,#machineHushed'],
   ['Parc','hostReference','Copier la référence d’un poste','#hostReference,#machineAsideReference,#wxMenu [data-command=reference]'],

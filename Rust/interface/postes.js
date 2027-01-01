@@ -142,6 +142,7 @@
   check:{allowed:r=>!!r.name,has:r=>selected.has(r),change:(list,on)=>modify(()=>{for(const r of list)if(on)selected.add(r);else selected.delete(r)})},
   heading:(key,th)=>filters.heading(key,th),
   // Aperçu ouvert, un clic dans la ligne y montre le poste. Le nom, le double-clic et Entrée ouvrent toujours la fiche.
+  rangeClick:e=>!locked()&&!e.target.closest('.pc-account'),
   open:(r,e)=>{if(!e.target?.closest?.('.pc-account')&&!locked()&&(e.type!=='click'||!split.dataset.aside||e.target.closest('.pc-name')))window.wxSource.open(r.host)},
   decorate(r,tr){
    window.wxActions?.bind(tr,r.host);
@@ -730,6 +731,13 @@
   },
   // Ce que partagent les modules de cet écran : vues enregistrées, aperçu, favoris.
   screen:Object.freeze({champs,filters,grid,desk,split,banner,results,tools,cells,shown,first,starred,secret,identity,twin,above:n=>above.observe(n),
+   // L’arbre utilise les mêmes fiches, le même périmètre et les mêmes critères que Postes.
+   branch(source,list,label){
+    if(locked()||!snapshot||source!==snapshot||!can('hostTree'))return false;
+    const valid=new Set(rows);
+    if(list&&!list.every(r=>valid.has(r)))return false;
+    setScope(list?{rows:list,label}:null,true,filters.text);return true
+   },
    // Les favoris ont changé : même liste, autre ordre.
    again(){grid.setView(filtered,{keep:true});filtered=grid.view},
    watch:fn=>watchers.push(fn),tell,rows:()=>rows,view:()=>filtered,scope:()=>scope,snapshot:()=>snapshot,issue:r=>identities?.reasons.get(r.host)||'',

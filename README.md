@@ -1,5 +1,7 @@
 # WAPTEXT · Parc WAPT & AD
 
+Sur cette branche expérimentale, découvrez le [bureau unifié et ses onglets](docs/BUREAU.md) et les [lectures communes à la console, au terminal et à Relais](docs/RELAIS.md). Le téléchargement ci-dessous correspond à la version publiée.
+
 ## [⬇ Télécharger WAPTEXT 3.5-30 · ZIP portable Windows x64](https://github.com/M4D135/WAPTEXT/releases/download/v3.5-30/WAPTEXT-3.5-30-Portable-x64.zip)
 
 Extrayez **tout le ZIP** dans un dossier local accessible en écriture et lancez **`WAPTEXT.exe`**. La console, la ligne de commande et WAPTEXT Config sont réunies dans ce dossier. Aucun programme d’installation à lancer. Le moteur Microsoft Edge WebView2 Evergreen est requis. Les exécutables sont non signés.

@@ -3,11 +3,13 @@
 use serde_json::{json, Value};
 use std::io::{self, Read, Write};
 use std::process::ExitCode;
+mod session;
 
 const LIMIT: usize = 8192;
 const USAGE: &str = "waptext-cli [--json | --csv] [--limit N] [--demo | --sso] commande [arguments…]
 waptext-cli [--json | --csv] [--demo | --sso] --eval 'let champ = \"site\"; hosts.stats(champ);'
 waptext-cli [--json | --csv] [--demo | --sso] --stdin
+waptext-cli --demo --session   Lectures structurées sur un relevé fictif, une ligne JSON par appel.
 waptext-cli [--json | --csv] [--sso] --check  Contrôler le client WAPT, le certificat et le serveur.
 waptext-cli [--json | --csv] --config  Contrôler le fichier maître et les sites sans afficher leur contenu.
 waptext-cli [--json | --csv] open poste|recherche|fiche …   Ouvrir dans WAPTEXT un lien copié.
@@ -192,7 +194,12 @@ fn run(req: &Request, hosts: &[Value], revision: u64, owner: Option<&Value>) -> 
         cli: true,
         rows: req.rows,
     };
-    crate::commands::read(&req.line, &l, &|_| false).map_err(|msg| fail(4, msg))
+    let disabled = if req.source == Source::Sso {
+        crate::prefs::switched_off(&crate::prefs::appearance())
+    } else {
+        Value::Null
+    };
+    crate::commands::read(&req.line, &l, &|id| crate::prefs::cut(&disabled, id)).map_err(|msg| fail(4, msg))
 }
 #[cfg(windows)]
 fn sso(req: &Request) -> Result<Value, Failure> {
@@ -534,7 +541,11 @@ fn answer(raw: Vec<std::ffi::OsString>, reader: impl Read) -> (u8, String, Sorti
     (code, text, sortie)
 }
 pub fn run_cli() -> ExitCode {
-    let (code, text, sortie) = answer(std::env::args_os().skip(1).collect(), io::stdin().lock());
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if args.len() == 2 && args.iter().any(|a| a == "--demo") && args.iter().any(|a| a == "--session") {
+        return ExitCode::from(session::run(&mut io::stdin().lock(), &mut io::stdout().lock()).unwrap_or(1));
+    }
+    let (code, text, sortie) = answer(args, io::stdin().lock());
     let sent = if code != 0 && sortie != Sortie::Json {
         writeln!(io::stderr().lock(), "{text}")
     } else {
@@ -659,7 +670,10 @@ mod tests {
             (&["selection.audit"], "state count".into(), 5),
             (&["waves.plan", "5", "50", "sites"], "title size sites".into(), 39),
             (&["campaign.plan", "demo-agent,demo-outil", "5", "50", "sites"], "title size sites actions".into(), 39),
-            (&["commands"], "command usage summary example".into(), 26),
+            (&["commands"], "command usage summary example".into(), 30),
+            (&["inventory.count"], "count".into(), 1),
+            (&["inventory.summary"], "state count".into(), 5),
+            (&["workspace.sections"], "page".into(), 39),
             (&["help", "hosts.find"], "command usage summary example".into(), 1),
             (&["fields"], "field".into(), 19),
             (&["pages"], "page".into(), crate::TOOLS.len()),

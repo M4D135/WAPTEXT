@@ -28,6 +28,34 @@
     "usage": "pages"
   },
   {
+    "cli": true,
+    "example": "commands.log()",
+    "name": "commands.log",
+    "summary": "Journal local des lectures partagées",
+    "usage": "commands.log"
+  },
+  {
+    "cli": true,
+    "example": "inventory.count()",
+    "name": "inventory.count",
+    "summary": "Nombre de postes du relevé visible",
+    "usage": "inventory.count"
+  },
+  {
+    "cli": true,
+    "example": "inventory.summary()",
+    "name": "inventory.summary",
+    "summary": "Comptages par état WAPT, sans identité de poste",
+    "usage": "inventory.summary"
+  },
+  {
+    "cli": true,
+    "example": "workspace.sections()",
+    "name": "workspace.sections",
+    "summary": "Identifiants des écrans ouverts au profil",
+    "usage": "workspace.sections"
+  },
+  {
     "cli": false,
     "example": "open poste P990001VA101001",
     "name": "open",

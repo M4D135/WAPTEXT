@@ -442,3 +442,7 @@ Pour les rattachements, contrôler la source directe, son enveloppe et les deux 
 3. Vérifier la [reprise d’un pilote](CAMPAGNES.md) après interruption, après expiration du plan et après reconnexion avec le même compte. Conserver un état indéterminé tant que la relecture ne prouve rien. Tester ensuite la résistance des reçus à deux sessions concurrentes.
 4. Maintenir le retrait de dépendance en simulation tant que la preuve de révision, le signataire, le journal durable et le retour arrière du paquet hôte ne sont pas validés. Tester les horaires sur une machine jetable avec agent occupé, cycle veille et retrait du paquet avant activation sur un poste.
 5. Pour le portage, isoler les décisions encore détenues par les écrans, typer les échanges restants, puis reprendre le raccordement des tâches locales du paquet horaire. Conserver le contrat d’installation de l’agent. La mise en domaine reste exclue.
+
+## Bureau de travail · branche expérimentale
+
+[Menus, inventaire et répartition des onglets](BUREAU.md). Les vues partagent la sélection et les contrôles de la console. Une seule fenêtre Windows secondaire en lecture seule reste disponible.

@@ -12,6 +12,7 @@ use std::time::Duration;
 
 pub(crate) mod demonstration;
 pub(crate) mod seconde;
+pub(crate) mod relais;
 mod moteur;
 pub(crate) use moteur::*;
 

@@ -328,6 +328,7 @@ pub(crate) struct Moteur<'a> {
     vue: Sender<String>,
     retour: Sender<Evenement>,
     file: VecDeque<Demande>,
+    liaison: Option<super::relais::Canal>,
     cours: Vec<Cours>,
     /// Change avec la session ou le compte. Un résultat antérieur est jeté.
     generation: u64,
@@ -364,6 +365,7 @@ impl<'a> Moteur<'a> {
             vue,
             retour,
             file: VecDeque::new(),
+            liaison: None,
             cours: vec![],
             generation: 0,
             confirmation: None,
@@ -380,6 +382,11 @@ impl<'a> Moteur<'a> {
             essai: None,
         }
     }
+    #[cfg(windows)]
+    pub(crate) fn lier(&mut self) {
+        self.liaison = super::relais::Canal::open().ok();
+    }
+
     /// Boucle du contrôleur, jusqu’à la fermeture de la fenêtre.
     pub(crate) fn tourner(
         mut self,
@@ -399,6 +406,7 @@ impl<'a> Moteur<'a> {
                 break;
             }
         }
+        self.liaison = None;
         let exercice = self.exercice.take();
         self.fermer(demandes);
         exercice
@@ -481,6 +489,12 @@ impl<'a> Moteur<'a> {
             Route::Native(v) => v,
         };
         drop(raw);
+        if matches!(string(&v["action"]), "Mask" | "ReadOnly" | "Demonstration")
+            || self.liaison.as_ref().is_some_and(|l| l.linked())
+                && (rupture(&v) || v["action"] == "SaveStyle")
+        {
+            self.liaison = None;
+        }
         if v["action"] == "Demonstration" {
             return self.essayer(v);
         }
@@ -560,6 +574,11 @@ impl<'a> Moteur<'a> {
             }
         }
         self.console.seconde.actualiser(&self.console);
+        if let Some(lien) = &mut self.liaison {
+            if !lien.tick(&self.console, || self.console.session.identity().is_ok()) {
+                self.liaison = None;
+            }
+        }
     }
     /// Répondre tout de suite aux arrêts qui n’ont rien à attendre.
     fn arreter(&mut self) {

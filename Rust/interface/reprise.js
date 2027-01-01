@@ -111,11 +111,21 @@
  // existe, sauf si le technicien a déjà bougé.
  function settle(top){
   const id=page,gestures=['wheel','pointerdown','keydown'];
-  const watch=new ResizeObserver(()=>{
-   if(page===id)main.scrollTop=top;
-   if(page!==id||main.scrollTop>=top-1)stop()
-  });
-  const stop=()=>{watch.disconnect();for(const event of gestures)removeEventListener(event,stop,true)};
+  const view=$(id)?.querySelector('[data-studio]');
+  function applyHeight(){
+   if(page!==id)return stop();
+   // Les cartes locales suffisent parfois à atteindre cette hauteur avant le rendu de Rust.
+   if(view&&!view.hasAttribute('data-revision'))return;
+   main.scrollTop=top;
+   if(main.scrollTop>=top-1)stop()
+  }
+  const watch=new ResizeObserver(applyHeight),rendered=new MutationObserver(applyHeight);
+  if(view)rendered.observe(view,{attributes:true,attributeFilter:['data-revision']});
+  const stop=()=>{
+   watch.disconnect();rendered.disconnect();window.removeEventListener('wxPage',stop);
+   for(const event of gestures)removeEventListener(event,stop,true)
+  };
+  window.addEventListener('wxPage',stop);
   for(const event of gestures)addEventListener(event,stop,true);
   watch.observe(content)
  }

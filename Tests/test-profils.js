@@ -22,6 +22,13 @@ function bridge({common,remote,directory,laps,secret,target}){
    const reject=reason=>{window.errors.push(reason);reply({},reason)};
    const profiles=()=>({active:common.id,accounts});
    // Ne jamais recopier l’objet de commande ou le mot de passe dans le journal.
+   // L’aperçu vérifie les abandons avant de lire le mot de passe, sans affecter de compte.
+   if(v.preview===true){
+    if(!['SaveAccount','UseAccount'].includes(action)||'password' in v||JSON.stringify(v).includes(secret))
+     return reject('Aperçu de compte inattendu');
+    window.calls.push(action+' · aperçu');
+    return reply({waiting:[]})
+   }
    window.calls.push(action);
    if(action!=='SaveAccount'&&('password' in v||JSON.stringify(v).includes(secret)))return reject('Secret dans une commande ordinaire');
    if(action==='Init')return reply({...profiles(),api:false,page:'Partage',local:'PC-LOCAL',target});
@@ -78,7 +85,7 @@ function bridge({common,remote,directory,laps,secret,target}){
   };
   const expected=['Init'];
   const command=async(button,action)=>{
-   await click(button);await ready();expected.push(action);
+   await click(button);await ready();expected.push(action+' · aperçu',action);
    await clean();
    assert.deepEqual(await page.evaluate(()=>window.calls),expected);
    assert.equal(await page.textContent('#active'),common.label,'Le compte commun est inchangé')

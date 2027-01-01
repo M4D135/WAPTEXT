@@ -105,3 +105,7 @@ Configuration → Fonctionnalités : colonnes et groupes, copie, export CSV, imp
 ## L’essayer sans parc
 
 Les suites `test-postes-tableau`, `test-postes-recherche`, `test-vues`, `test-apercu` et `test-postes-confort` rejouent ces parcours sur 2 844 postes fictifs, et `bench-postes.js` mesure 10 000 postes.
+
+## Bureau de travail · branche expérimentale
+
+[Menus, inventaire et répartition des onglets](BUREAU.md). Les vues partagent la sélection et les contrôles de la console. Une seule fenêtre Windows secondaire en lecture seule reste disponible.

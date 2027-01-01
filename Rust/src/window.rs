@@ -30,6 +30,7 @@ use windows::{
 };
 
 mod seconde;
+mod placement;
 
 const CLASS: PCWSTR = w!("DEMO00.WAPTEXT.WebView2");
 const HOST: PCWSTR = w!("waptext.invalid");
@@ -143,6 +144,7 @@ fn fit(hwnd: HWND, controller: &ICoreWebView2Controller) -> WinResult<()> {
 extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
         match msg {
+            WM_SYSCOMMAND if placement::commande(hwnd, wp) => return LRESULT(0),
             WM_CLOSE => {
                 // Seule la réponse du contrôleur peut valider une fermeture.
                 CLOSE.set(true);
@@ -515,7 +517,9 @@ pub(crate) fn run(
         if mode == Mode::Console {
             taskbar.tick(hwnd);
             if let Some(lien) = partage.filter(|_| !closing) {
-                if secondaire.suivre(hwnd, lien).is_err() {
+                let echec = secondaire.suivre(hwnd, lien).is_err();
+                placement::actualiser(hwnd, secondaire.cadre(), !echec && lien.placement());
+                if echec {
                     secondaire.fermer();
                     lien.fermer();
                     if let Some(view) = core.as_ref().filter(|v| trusted(v)) {

@@ -28,6 +28,7 @@ pub(crate) enum Ordre {
 struct Etat {
     generation: u64,
     masque: bool,
+    placement: bool,
     suivi: Option<(Choix, u64)>,
     ordre: Option<Ordre>,
 }
@@ -196,6 +197,11 @@ impl Lien {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
+    #[cfg(any(windows, test))]
+    pub(crate) fn placement(&self) -> bool {
+        let etat = self.etat();
+        etat.placement && !etat.masque
+    }
     pub(crate) fn prendre(&self) -> Option<Ordre> {
         self.etat().ordre.take()
     }
@@ -267,6 +273,7 @@ impl Lien {
     pub(super) fn actualiser(&self, c: &Controller<'_>) {
         let (generation, choix, ancienne) = {
             let mut e = self.etat();
+            e.placement = !c.off("tiling");
             if c.off("secondWindow") {
                 e.masque = false;
                 if e.suivi.is_some() {
@@ -338,6 +345,16 @@ mod tests {
         let reponse = crate::answer(demande.to_string(), c, &tx, &AtomicU8::new(0)).unwrap();
         assert!(rx.try_recv().is_err());
         serde_json::from_str(&reponse).unwrap()
+    }
+
+    #[test]
+    fn placement_coupe_par_son_parent_ou_son_interrupteur() {
+        let mut c = console();
+        for (off, autorise) in [(json!([]), true), (json!(["workspace"]), false), (json!(["tiling"]), false)] {
+            c.disabled = off;
+            c.seconde.actualiser(&c);
+            assert_eq!(c.seconde.placement(), autorise);
+        }
     }
 
     #[test]

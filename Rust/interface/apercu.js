@@ -93,7 +93,28 @@
   const open=action('AsideOpen','Ouvrir la fiche','external','',()=>window.wxSource.open(h)),copy=identified(action('','','copy','outline',()=>copyReference(h)),'AsideReference','Copier la référence');
   const tools=action('AsideTools','Outils','tools','outline',()=>window.wxActions.hostMenu(tools,h));tools.title='Le menu du clic droit, pour ce poste';tools.setAttribute('aria-label','Outils de '+(r.name||'ce poste'));tools.setAttribute('aria-haspopup','menu');
   open.dataset.part='open';copy.dataset.part='copy';tools.dataset.part='tools';open.hidden=!can('Accueil');copy.hidden=!can('hostReference');tools.hidden=!can('context');
-  const body=box('pa-body',list);body.tabIndex=0;body.dataset.part='body';body.setAttribute('role','region');body.setAttribute('aria-label','Détails de '+(r.name||'ce poste'));
+  const body=box('pa-body',list);
+  if(can('workspace')){
+   const tabs=box('pa-tabs'),chosen=screen.checked(),source=screen.snapshot();
+   const multi=chosen.length>1;
+   if(multi)tabs.append(node('small','',chosen.length.toLocaleString('fr-FR')+' postes cochés · aperçu de la ligne active uniquement.'));
+   for(const [name,title,feature] of [['Matériel','Matériel','Inventaire'],['Logiciels','Logiciels','software'],['Paquets','Paquets','packages'],['Tâches','File et journaux','tracking'],['Windows Update','Windows Update','updates'],['Historique','Historique','history']]){
+    if(!can('Accueil')||!can(feature))continue;
+    const b=button(name,'','link',()=>{
+     if(locked()||window.wxGarde?.masked()||!can('Accueil')||!can(feature)||!can('workspace'))return;
+     if(row!==r||source!==screen.snapshot()||screen.checked().length>1||window.wxSource.hostIndex(h)<0||
+       screen.rows().some(x=>x!==r&&clean(x.name).toLowerCase()===clean(r.name).toLowerCase())){
+      notice('Fiche ambiguë ou renouvelée. Vérifiez la ligne et relisez le poste.','warn');return
+     }
+     window.wxFiche.open(h,title)
+    });
+    b.disabled=multi||!!issue||!r.name||!r.uuid;
+    b.title=b.disabled?'Vérifiez la sélection et son identité.':'Ouvrir '+title+' pour '+r.name;
+    b.dataset.part='details-'+feature;tabs.append(b)
+   }
+   body.prepend(tabs)
+  }
+  body.tabIndex=0;body.dataset.part='body';body.setAttribute('role','region');body.setAttribute('aria-label','Détails de '+(r.name||'ce poste'));
   aside.replaceChildren(grip,box('pa-head',box('',node('h3','',r.name||'Sans nom'),node('small','',r.fqdn&&r.fqdn!==r.name?r.fqdn:'')),star,close),body,box('pa-foot',open,tools,copy,node('small','','Relevé du '+(clean(screen.snapshot()?.stamp)||'parc')+'. Rien n’est relu ici.')));
   body.scrollTop=at;if(kept)aside.querySelector('[data-part="'+kept+'"]')?.focus({preventScroll:true})
  }
@@ -138,5 +159,10 @@
  for(const event of ['wxFeaturesChanged','wxPrefs'])window.addEventListener(event,show);
  fromCard.hidden=!can('hostReference');window.addEventListener('wxFeaturesChanged',()=>{fromCard.hidden=!can('hostReference')});
  show();
+ let count=0;
+ window.addEventListener('wxSelection',()=>{
+  const n=screen.checked().length;if(n===count)return;
+  count=n;if(!aside.hidden&&can('workspace'))draw()
+ });
  window.wxReference=Object.freeze({text:reference,copy:copyReference})
 })();

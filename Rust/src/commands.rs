@@ -71,6 +71,10 @@ op!("help","help [commande]","Affiche la syntaxe et les exemples. Les variables 
 op!("commands","commands [mot]","Recherche une commande par nom ou description.","commands hosts",0,1,true,false),
 op!("version","version","Affiche la version et le contexte d’exécution.","version()",0,0,true,false),
 op!("pages","pages","Liste les identifiants des écrans ouvrables dans la console graphique.","pages()",0,0,true,false),
+op!("commands.log","commands.log","Journal local des lectures partagées","commands.log()",0,0,true,false),
+op!("inventory.count","inventory.count","Nombre de postes du relevé visible","inventory.count()",0,0,true,true),
+op!("inventory.summary","inventory.summary","Comptages par état WAPT, sans identité de poste","inventory.summary()",0,0,true,true),
+op!("workspace.sections","workspace.sections","Identifiants des écrans ouverts au profil","workspace.sections()",0,0,true,true),
 op!("open","open écran | poste nom | recherche texte | fiche type identifiant","Ouvre un écran, ou un lien copié dans WAPTEXT dont la cible est relue. Ne valide aucune opération. Avec waptext-cli.exe, ouvre la fenêtre WAPTEXT. Utilisez pages pour les écrans.","open poste P990001VA101001",1,3,false,false),
 op!("config","config","Contrôle le fichier maître et compte les sites, sans afficher leur contenu.","config()",0,0,true,false),
 op!("waves.plan","waves.plan pilote taille sites|group|order|one [champ motif …]","Simule les vagues sur les joignables. Modes sites équilibrés, group séparés, order dans l’ordre du relevé ou one pour un poste par site. Aucun envoi ni changement de sélection.",r#"waves.plan(5,50,"sites","status","ERROR");"#,3,11,true,true),
@@ -458,6 +462,29 @@ pub(crate) fn read(
  "commands"=>{let needle=arg.to_lowercase();let found:Vec<_>=SPECS.iter().filter(|s|s.name.contains(&needle)||s.summary.to_lowercase().contains(&needle)).collect();o["rows"]=found.iter().map(|s|listed(s)).collect();found.iter().map(|s|format!("{:<15} {}{}",s.name,s.summary,if s.cli{""}else{" [GUI]"})).collect::<Vec<_>>().join("\n")},
  "version"=>format!("WAPTEXT {} · Rust · {}",env!("CARGO_PKG_VERSION"),if cli{"CLI"}else{"WebView2"}),
  "pages"=>{o["rows"]=TOOLS.iter().map(|p|json!({"page":p})).collect();TOOLS.join(" · ")},
+ "commands.log" => {
+    let events = crate::lectures::journal();
+    let message = events.as_array().unwrap().iter().map(Value::to_string).collect::<Vec<_>>().join("\n");
+    o["rows"] = events;
+    if message.is_empty() { "Aucune lecture partagée pour cette session.".into() } else { message }
+ },
+ "inventory.count" | "inventory.summary" | "workspace.sections" => {
+    let origin = if cli {crate::lectures::Origin::Cli} else {crate::lectures::Origin::Gui};
+    let v = crate::lectures::invoke(spec.name,l.hosts,off,origin,revision,None)
+        .ok_or("Lecture indisponible pour ce profil.")?;
+    let message = match spec.name {
+        "inventory.count" => format!("Postes · {v}"),
+        "inventory.summary" => format!("Total {} · OK {} · À mettre à jour {} · En erreur {} · Autres {}",
+            v["total"], v["ok"], v["upgrade"], v["error"], v["other"]),
+        _ => {
+            let sections = v.as_array().ok_or("Liste indisponible.")?;
+            o["rows"] = sections.iter().map(|id| json!({"page":id})).collect();
+            sections.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" · ")
+        }
+    };
+    o["value"] = v;
+    message
+ },
  "fields"=>{o["rows"]=FIELDS.iter().map(|p|json!({"field":p.0})).collect();format!("Paires champ + motif, cumulées avec ET. Utilisez * pour plusieurs caractères, ? pour un. Entre guillemets, une chaîne vide recherche les valeurs manquantes.\n{}",FIELDS.iter().map(|p|p.0).collect::<Vec<_>>().join(" · "))},
  "clear"=>{o["kind"]=json!("clear");String::new()},
  "whoami"=>owner.map(|x|format!("WAPT · {}",clean(string(&x["user"])))).unwrap_or_else(||"Aucune session WAPT.".into()),

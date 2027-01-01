@@ -639,10 +639,11 @@ pub(crate) fn switched_off(style: &Value) -> Value {
 /// Ce qu’une fonction coupée emporte avec elle. `features.js` porte la même table, un essai les compare.
 #[rustfmt::skip]
 pub(crate) const PARENTS: &[(&str, &[&str])] = &[
+    ("workspace", &["tiling"]),
     ("quick", &["quickAccounts", "quickVerbs", "quickRecent"]),
     ("Parc", &["steps", "moves", "chartCheck", "chartPicks", "chartCopy"]),
     ("Supervision", &["editBoard", "inspect", "slides", "taskThresholds", "summaries", "boardFiles", "boardVersions", "slideAnon", "sinceYesterday"]),
-    ("Postes", &["tableLayout", "tableCopy", "hostViews", "hostFollow", "hostFavorites", "hostPreview", "hostPrivacy", "recheck"]),
+    ("Postes", &["tableLayout", "tableCopy", "hostViews", "hostFollow", "hostFavorites", "hostTree", "hostPreview", "hostPrivacy", "recheck"]),
     ("Terrain", &["map", "siteCauses", "siteTouches"]),
     ("map", &["mapOnline"]),
     ("Ping", &["pingBatch"]),

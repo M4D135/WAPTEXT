@@ -35,6 +35,7 @@ mod http;
 mod imaging;
 mod insights;
 mod lien;
+mod lectures;
 #[cfg(any(windows, test))]
 mod local;
 mod liste;
@@ -381,7 +382,16 @@ fn app() -> Result<(), String> {
         sync::{mpsc, Arc},
         thread,
     };
-    let args = parse(std::env::args().skip(1))?;
+    // Aucun ciblage ni mode de vérification ne se combine avec la liaison.
+    let liaison = std::env::args_os().skip(1).eq([std::ffi::OsString::from("--relais-stdio-v1")]);
+    let args = if liaison {
+        if !controller::relais::consent() {
+            return Ok(());
+        }
+        parse(std::iter::empty())?
+    } else {
+        parse(std::env::args().skip(1))?
+    };
     let path = std::env::current_exe().map_err(|_| "Exécutable introuvable.")?;
     let root = path.parent().ok_or("Dossier d’installation introuvable.")?;
     if !root.join("Web/index.html").is_file() {
@@ -403,7 +413,11 @@ fn app() -> Result<(), String> {
         .spawn(move || {
             let mut console = controller::Controller::new(&home, args);
             console.seconde = partage;
-            Moteur::new(console, registre, to_view, retour).tourner(&rx)
+            let mut moteur = Moteur::new(console, registre, to_view, retour);
+            if liaison {
+                moteur.lier();
+            }
+            moteur.tourner(&rx)
         })
         .map_err(|_| "Démarrage du contrôleur Windows impossible.")?;
     let incoming = tx.clone();
