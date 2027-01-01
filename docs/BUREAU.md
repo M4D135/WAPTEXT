@@ -69,3 +69,13 @@ Le menu **Affichage → Personnaliser le bureau** ou Alt + P donne accès à tro
 - **Rétablir le bureau Trio** place Inventaire à gauche, Fiche du poste en haut à droite et Dépôt privé en bas à droite. Visitez ces trois sections au préalable. Si elles ne sont pas prêtes, la commande rétablit les dimensions et les onglets sans ouvrir de données à votre place.
 
 L’enregistrement passe par les préférences d’affichage de WAPTEXT. Le noyau vérifie la liste des sections et les bornes. Un refus rétablit les sauvegardes connues. Les réglages de colonnes, de thème et des fonctions gardent leur circuit habituel. Le test `Tests/test-bureau-reglages.js` vérifie la position des volets, l’absence d’appel métier et le masquage. Les essais Rust de `prefs::bureau` couvrent l’import et les refus.
+
+### Onglets indépendants dans la branche de développement
+
+Activez **Deuxième fenêtre** et la répartition des sections. Visitez une section compatible. Le clic droit sur son onglet, **Répartir**, le glissement hors du cadre ou Alt + Maj + D demandent une fenêtre interactive. Une seule fenêtre par section est admise. Alt + D garde son sens initial pour une projection en lecture seule.
+
+Dans la fenêtre détachée, utilisez **Rattacher**, le raccourci Alt + Maj + D, la fermeture habituelle ou ramenez le titre dans la barre. **Tout réunir** et Alt + R rappellent toutes les fenêtres. La barre du système et Alt + Espace assurent le placement sur l’écran courant.
+
+Une section quitte le document principal avec ses contrôles et leurs valeurs. Elle y revient au même emplacement. Les autres vues restent consultables. L’activation d’une section suit son parcours normal. Le cadre détaché ne dispose pas d’une seconde connexion. Le moteur Rust contrôle le geste, la section, le profil et la génération de la session. Une navigation Web arbitraire, un autre pont, les téléchargements et les fenêtres imbriquées sont refusés. Les confirmations réunissent les vues et la navigation distante reste indisponible pendant le détachement.
+
+Les quinze sections de consultation de la mosaïque sont éligibles. Les comptes, les secrets et les outils d’administration restent dans le cadre principal. Les fenêtres libres ne sont jamais restaurées automatiquement avec une nouvelle session. Vérifier les essais de `Tests/test-onglets-fenetres.js` et le cycle de vie sur Windows séparément.

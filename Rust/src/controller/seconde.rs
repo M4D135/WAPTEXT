@@ -29,6 +29,7 @@ struct Etat {
     generation: u64,
     masque: bool,
     placement: bool,
+    onglets: Vec<&'static str>,
     suivi: Option<(Choix, u64)>,
     ordre: Option<Ordre>,
 }
@@ -186,6 +187,7 @@ impl Choix {
 
 impl Etat {
     fn fermer(&mut self) {
+        self.onglets.clear();
         self.generation = self.generation.wrapping_add(1);
         self.suivi = None;
         self.ordre = Some(Ordre::Fermer);
@@ -201,6 +203,14 @@ impl Lien {
     pub(crate) fn placement(&self) -> bool {
         let etat = self.etat();
         etat.placement && !etat.masque
+    }
+    // Fenêtres de l’espace local, indépendantes du consentement de l’assistant.
+    // Le numéro empêche la réouverture d’une demande COM de l’ancienne session.
+    #[cfg(any(windows, test))]
+    pub(crate) fn onglet(&self, nom: &str) -> Option<u64> {
+        let id = nom.strip_prefix("WAPTEXT_")?;
+        let e = self.etat();
+        (!e.masque && e.placement && e.onglets.contains(&id)).then_some(e.generation)
     }
     pub(crate) fn prendre(&self) -> Option<Ordre> {
         self.etat().ordre.take()
@@ -274,12 +284,16 @@ impl Lien {
         let (generation, choix, ancienne) = {
             let mut e = self.etat();
             e.placement = !c.off("tiling");
+            e.onglets.clear();
             if c.off("secondWindow") {
                 e.masque = false;
                 if e.suivi.is_some() {
                     e.fermer();
                 }
                 return;
+            }
+            if e.placement && !e.masque && c.started && !c.perime {
+                e.onglets.extend(super::relais::navigation::PAGES.iter().copied().filter(|id| !c.off(id)));
             }
             let Some((choix, version)) = &e.suivi else {
                 return;
@@ -345,6 +359,32 @@ mod tests {
         let reponse = crate::answer(demande.to_string(), c, &tx, &AtomicU8::new(0)).unwrap();
         assert!(rx.try_recv().is_err());
         serde_json::from_str(&reponse).unwrap()
+    }
+
+    #[test]
+    fn onglets_limites_aux_sections_actives_et_a_la_session() {
+        let mut c = console();
+        let id = "WAPTEXT_Postes";
+        assert_eq!(c.seconde.onglet(id), None);
+        c.seconde.actualiser(&c);
+        let avant = c.seconde.onglet(id).unwrap();
+        for interdit in ["Postes", "WAPTEXT_Compte", "WAPTEXT_Laps", "WAPTEXT_Postes/"] {
+            assert_eq!(c.seconde.onglet(interdit), None);
+        }
+        c.seconde.observer(&mut r#"{"action":"Mask"}"#.into());
+        assert_eq!(c.seconde.onglet(id), None);
+        c.seconde.observer(&mut r#"{"action":"ReveilSeconde"}"#.into());
+        c.seconde.actualiser(&c);
+        assert_ne!(avant, c.seconde.onglet(id).unwrap());
+        for coupure in ["workspace", "tiling", "secondWindow", "Postes"] {
+            c.disabled = json!([coupure]);
+            c.seconde.actualiser(&c);
+            assert_eq!(c.seconde.onglet(id), None);
+        }
+        c.disabled = json!([]);
+        c.perime = true;
+        c.seconde.actualiser(&c);
+        assert_eq!(c.seconde.onglet(id), None);
     }
 
     #[test]

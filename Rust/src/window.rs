@@ -32,6 +32,7 @@ use windows::{
 mod seconde;
 mod placement;
 mod pilotage;
+mod onglets;
 
 const CLASS: PCWSTR = w!("DEMO00.WAPTEXT.WebView2");
 const HOST: PCWSTR = w!("waptext.invalid");
@@ -242,17 +243,16 @@ fn trusted(view: &ICoreWebView2) -> bool {
     read_string(|p| unsafe { view.Source(p) }).is_ok_and(|origin| origin == PAGE)
 }
 
-fn configure(
-    web: &Path,
-    mode: Mode,
+fn securiser(
     controller: &ICoreWebView2Controller,
-    incoming: Sender<String>,
+    principal: bool,
+    depot: bool,
 ) -> WinResult<ICoreWebView2> {
     unsafe {
         controller
             .cast::<ICoreWebView2Controller4>()?
             // Un fichier de lieux peut être déposé. Toute navigation reste refusée plus bas.
-            .SetAllowExternalDrop(mode != Mode::Demonstration)?;
+            .SetAllowExternalDrop(depot)?;
         let view = controller.CoreWebView2()?;
         let settings: ICoreWebView2Settings4 = view.Settings()?.cast()?;
         settings.SetAreDevToolsEnabled(false)?;
@@ -264,45 +264,14 @@ fn configure(
         settings.SetIsGeneralAutofillEnabled(false)?;
         settings.SetIsStatusBarEnabled(false)?;
         settings.SetIsBuiltInErrorPageEnabled(false)?;
-        settings.SetIsWebMessageEnabled(true)?;
+        settings.SetIsWebMessageEnabled(principal)?;
 
         let extended: ICoreWebView2_4 = view.cast()?;
-        extended.SetVirtualHostNameToFolderMapping(
-            HOST,
-            &HSTRING::from(web),
-            COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY,
-        )?;
-        // Tous les abonnements sont liés au contrôleur et libérés par Close().
-        // Aucun callback ne capture de référence forte à la vue.
         let mut token = 0;
-        let mut first = true;
-        view.add_NavigationStarting(
-            &NavigationStartingEventHandler::create(Box::new(move |_, args| {
-                if let Some(e) = args {
-                    let valid = first && read_string(|p| e.Uri(p)).is_ok_and(|url| url == PAGE);
-                    if valid {
-                        first = false;
-                    } else {
-                        e.SetCancel(true)?;
-                    }
-                }
-                Ok(())
-            })),
-            &mut token,
-        )?;
         view.add_FrameNavigationStarting(
             &NavigationStartingEventHandler::create(Box::new(|_, args| {
                 if let Some(e) = args {
                     e.SetCancel(true)?;
-                }
-                Ok(())
-            })),
-            &mut token,
-        )?;
-        view.add_NewWindowRequested(
-            &NewWindowRequestedEventHandler::create(Box::new(|_, args| {
-                if let Some(e) = args {
-                    e.SetHandled(true)?;
                 }
                 Ok(())
             })),
@@ -337,6 +306,44 @@ fn configure(
                 &mut token,
             )?;
         }
+        Ok(view)
+    }
+}
+
+fn configure(
+    web: &Path,
+    mode: Mode,
+    controller: &ICoreWebView2Controller,
+    incoming: Sender<String>,
+    lien: Option<crate::controller::seconde::Lien>,
+) -> WinResult<ICoreWebView2> {
+    unsafe {
+        let view = securiser(controller, true, mode != Mode::Demonstration)?;
+        let extended: ICoreWebView2_4 = view.cast()?;
+        extended.SetVirtualHostNameToFolderMapping(
+            HOST,
+            &HSTRING::from(web),
+            COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY,
+        )?;
+        // Tous les abonnements sont liés au contrôleur et libérés par Close().
+        // Aucun callback ne capture de référence forte à la vue.
+        let mut token = 0;
+        let mut first = true;
+        view.add_NavigationStarting(
+            &NavigationStartingEventHandler::create(Box::new(move |_, args| {
+                if let Some(e) = args {
+                    let valid = first && read_string(|p| e.Uri(p)).is_ok_and(|url| url == PAGE);
+                    if valid {
+                        first = false;
+                    } else {
+                        e.SetCancel(true)?;
+                    }
+                }
+                Ok(())
+            })),
+            &mut token,
+        )?;
+        onglets::ecouter(&view, lien)?;
         view.add_ProcessFailed(
             &ProcessFailedEventHandler::create(Box::new(|_, args| {
                 if let Some(e) = args {
@@ -438,6 +445,7 @@ pub(crate) fn run(
     let mut taskbar = crate::taskbar::Taskbar::default();
     // Détruite avant le cadre principal sur toute sortie, erreur comprise.
     let mut secondaire = seconde::Fenetre::default();
+    let _onglets = onglets::Bureau;
 
     // La même boucle pompe Win32 pendant le démarrage asynchrone et après Init.
     // Les appels au contrôleur restent en dehors des callbacks COM.
@@ -466,7 +474,7 @@ pub(crate) fn run(
                     let ctrl = result.map_err(runtime_error)?;
                     VIEW.set(Some(ctrl.clone()));
                     fit(hwnd, &ctrl).map_err(runtime_error)?;
-                    core = Some(configure(&web, mode, &ctrl, incoming.clone()).map_err(runtime_error)?);
+                    core = Some(configure(&web, mode, &ctrl, incoming.clone(), partage.filter(|_| mode == Mode::Console).cloned()).map_err(runtime_error)?);
                     if !verif {
                         unsafe {
                             let _ = ShowWindow(hwnd, SW_SHOWNORMAL);
@@ -517,6 +525,7 @@ pub(crate) fn run(
             continue;
         }
         if mode == Mode::Console {
+            onglets::suivre(partage.filter(|_| !closing), core.as_ref());
             taskbar.tick(hwnd);
             if initialized && !closing {
                 if let (Some(rx),Some(view))=(&navigation,core.as_ref().filter(|v|trusted(v))) {

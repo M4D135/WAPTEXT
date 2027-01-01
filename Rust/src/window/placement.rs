@@ -6,6 +6,9 @@ use windows::Win32::Graphics::Gdi::{
 };
 
 const BASE: usize = 0x5800;
+pub(super) fn centrer(h: HWND) {
+    let _ = placer(h, WPARAM(BASE + 16 * (NOMS.len() - 1)));
+}
 const NOMS: &[&str] = &[
     "Moitié gauche",
     "Moitié droite",
@@ -25,7 +28,7 @@ thread_local! {
     static CADRES: Cell<[Option<HWND>; 2]> = const { Cell::new([None, None]) };
 }
 
-fn ajouter(h: HWND) -> WinResult<()> {
+pub(super) fn ajouter(h: HWND) -> WinResult<()> {
     unsafe {
         let menu = GetSystemMenu(h, false);
         if menu.0.is_null() {
@@ -69,7 +72,11 @@ pub(super) fn actualiser(principal: HWND, autre: Option<HWND>, actif: bool) {
 }
 
 pub(super) fn commande(h: HWND, wp: WPARAM) -> bool {
-    if !CADRES.get().contains(&Some(h)) || !(BASE..BASE + 16 * NOMS.len()).contains(&wp.0) {
+    CADRES.get().contains(&Some(h)) && placer(h, wp)
+}
+
+pub(super) fn placer(h: HWND, wp: WPARAM) -> bool {
+    if !(BASE..BASE + 16 * NOMS.len()).contains(&wp.0) {
         return false;
     }
     let i = (wp.0 - BASE) / 16;

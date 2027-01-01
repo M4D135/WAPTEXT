@@ -1157,8 +1157,17 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
  </div></dialog>
 <script>
 'use strict';
-const $=id=>document.getElementById(id);
-const all=s=>[...document.querySelectorAll(s)];
+const wxDocuments=new Map();
+const $=id=>{
+ const ici=document.getElementById(id);if(ici)return ici;
+ for(const d of wxDocuments.values()){const n=d.getElementById(id);if(n)return n}
+ return null
+};
+const all=s=>{
+ const liste=[...document.querySelectorAll(s)];
+ if(s!=='.page')for(const d of wxDocuments.values())for(const n of d.querySelectorAll(s))if(n.closest('.page'))liste.push(n);
+ return liste
+};
 const str=v=>v==null?'':String(v);
 const arr=v=>Array.isArray(v)?v:v==null?[]:[v];
 const set=(id,v)=>{$(id).textContent=str(v)};
