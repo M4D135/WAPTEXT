@@ -34,6 +34,67 @@
  const rail=make('div','deskRail',document.body),branchGrip=make('div','deskBranch',tree.parentElement);
  const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,Math.round(n)));
  const snapshot=()=>({...size,order:[...order],pins:[...pins],panes:[...tiles],plan:tiles.length?arrangement:'full'});
+ let premiereConnexion=false,reprise=null,derniere='',prevu=false;
+ window.wxBureauPret=()=>{
+  // L'initialisation du profil peut encore lancer sa détection de serveur.
+  const pret=()=>{
+   if(!can('workspace')||!can('tiling')||window.wxGarde?.masked())return;
+   if(blocked())return void setTimeout(pret,150);
+   pont('pret')
+  };
+  setTimeout(pret,50)
+ };
+ const pont=message=>window.chrome?.webview?.postMessage('Disposition:'+message);
+ function memoriser(manuel=false){
+  if(reprise===null||!can('tiling')||!can('workspace')||window.wxGarde?.masked()||window.wxDemonstration?.active)return;
+  const texte=JSON.stringify(snapshot());
+  if(manuel||reprise&&derniere!==texte){pont((manuel?'manuel:':'etat:')+texte);derniere=texte}
+ }
+ function modifie(){
+  if(!reprise||prevu)return;
+  prevu=true;queueMicrotask(()=>{prevu=false;memoriser()})
+ }
+ // Le natif a déjà validé la disposition. Une reprise ne passe jamais par show()
+ // et ne redemande ni lecture, ni sélection, ni confirmation de l'ancienne session.
+ window.wxDisposition=data=>{
+  if('sauve' in data||'oublie' in data){
+   if(!data.sauve&&!data.oublie)return notice('Enregistrement impossible. Vérifiez les fenêtres et réessayez.','warn');
+   reprise=!!data.sauve;
+   return notice(reprise?'Fenêtres enregistrées. Reprise automatique à la fermeture.':'Disposition oubliée. Reprise désactivée.','ok')
+  }
+  if(data.connexion&&reprise&&premiereConnexion){reprise=null;premiereConnexion=false}
+  if(reprise!==null||window.wxDemonstration?.active||!can('workspace'))return;
+  const debut=performance.now();
+  function reprendre(){
+   if(reprise!==null||!can('workspace')||window.wxGarde?.masked())return;
+   if(blocked()){
+    if(performance.now()-debut<30000)setTimeout(reprendre,150);
+    return
+   }
+   const d=data.bureau;
+   let complet=true;
+   if(d&&can('tiling')){
+    order=d.order.filter(chosen);pins=new Set(d.pins.filter(id=>order.includes(id)));
+    size={x:d.x,y:d.y,width:d.width,tree:d.tree,row:d.row,quick:d.quick};
+    for(const id of data.onglets){
+     if(!can('secondWindow')||!chosen(id))continue;
+     if(!order.includes(id))order.push(id);
+     sortir(id,null,null,true);
+     if(!dehors.has(id))complet=false
+    }
+    if(d.panes.includes(page)&&d.panes.every(id=>safe(id)&&!dehors.has(id))){
+     tiles=[...d.panes];arrangement=d.plan
+    }
+    draw();paint();resizeDesk()
+   }
+   reprise=data.active;
+   premiereConnexion=!data.connexion&&reprise&&dehors.size>0&&!window.wxSource?.current();
+   memoriser();
+   if(complet)pont('fin');
+   else notice('Certaines fenêtres restent dans la console. La disposition précédente est conservée.','warn')
+  }
+  reprendre()
+ };
  function resizeDesk(){
   const body=document.body,active=can('workspace');
   rail.hidden=!active;branchGrip.hidden=!active||tree.hidden;
@@ -60,6 +121,15 @@
   items.push(cmd(size.quick?'Masquer les actions rapides':'Afficher les actions rapides','',()=>{
    close();if(available()){size.quick=!size.quick;actions();bounds()}
   }));
+  if(reprise!==null&&can('tiling')){
+   items.push(el('strong','','Au prochain lancement'));
+   items.push(cmd(reprise?'Enregistrer les fenêtres maintenant':'Activer et enregistrer les fenêtres','',()=>{
+    close();if(available())memoriser(true)
+   }));
+   if(reprise)items.push(cmd('Oublier et désactiver la reprise','',()=>{
+    close();if(available())pont('oublier')
+   }))
+  }
   items.push(el('strong','','Mes dispositions'));
   desks.forEach((value,i)=>{
    const load=cmd('Charger '+(i+1),'',()=>applyDesk(value));load.disabled=!value;
@@ -123,7 +193,7 @@
  // Le cadre Windows ne possède ni pont ni formulaire propre. Le nœud original
  // change de document et revient à son marqueur, y compris si le cadre se ferme.
  const dehors=new Map();
- const sortable=id=>available()&&can('secondWindow')&&can('tiling')&&chosen(id)&&visited.includes(id)&&!dehors.has(id)&&!window.wxDemonstration?.active;
+ const sortable=(id,restauration=false)=>available()&&can('secondWindow')&&can('tiling')&&chosen(id)&&(restauration||visited.includes(id))&&!dehors.has(id)&&!window.wxDemonstration?.active;
  let controle=0,apercu=null;
  function apercuPrincipal(){
   const suivant=dehors.has(page)&&safe(page)&&!blocked()?visited.find(k=>safe(k)&&!dehors.has(k)):null;
@@ -193,12 +263,12 @@
  }
  function rentrer(){for(const id of [...dehors.keys()])rattacher(id)}
  window.wxRattacher=nom=>{for(const id of dehors.keys())if(nom==='WAPTEXT_'+id)rattacher(id)};
- function sortir(id,x,y){
-  close();if(!sortable(id))return;
+ function sortir(id,x,y,restauration=false){
+  close();if(!sortable(id,restauration))return;
   const w=window.open('about:blank','WAPTEXT_'+id,'popup,width=960,height=680'+(x?',left='+(x-100)+',top='+(y-20):''));
   if(!w||w.closed)return notice('Fenêtre indisponible. L’onglet reste ici.','warn');
   try{
-   if(w.opener!==window||w.location.href!=='about:blank'||!sortable(id)){w.close();return}
+   if(w.opener!==window||w.location.href!=='about:blank'||!sortable(id,restauration)){w.close();return}
    const d=w.document;
    window.wxGarde?.suivreFenetre(w);
    d.documentElement.lang='fr';d.title=label(id)+' · WAPTEXT';
@@ -242,16 +312,26 @@
     if(e.altKey&&e.code==='KeyR'&&available()){e.preventDefault();rattacher(id)}
    });
    w.addEventListener('pagehide',()=>rattacher(id),{once:true});
-   w.addEventListener('focus',()=>{if(page!==id&&available())activer(id)});
+   let direct=!restauration;
+   if(restauration){
+    w.addEventListener('pointerdown',()=>{direct=true},{once:true});
+    w.addEventListener('blur',()=>{direct=true},{once:true})
+   }
+   w.addEventListener('focus',()=>{if(direct&&page!==id&&available())activer(id)});
    if(!controle)controle=setInterval(actualiser,200);
-   actualiser();draw();activer(id);
+   actualiser();draw();if(restauration)return;
+   activer(id);
    if(page===id&&available()&&d.activeElement===d.body) titre.focus({preventScroll:true})
   }catch{
    rattacher(id);if(!w.closed)w.close();notice('La section reste dans la console.','warn')
   }
  }
  window.addEventListener('pagehide',rentrer);
- new MutationObserver(()=>{if(dehors.size&&document.querySelector('dialog[open]')){rentrer();window.focus()}})
+ window.addEventListener('wxData',()=>{if(premiereConnexion&&!dehors.size)queueMicrotask(()=>pont('connexion'))},{once:true});
+ new MutationObserver(()=>{if(dehors.size&&document.querySelector('dialog[open]')){
+  if(premiereConnexion&&$('apiDialog')?.open)pont('pause:'+JSON.stringify([...dehors.keys()]));
+  rentrer();window.focus()
+ }})
   .observe(document.body,{attributes:true,subtree:true,attributeFilter:['open']});
  function go(id){
   close();if(!available()||!chosen(id))return;
@@ -376,6 +456,7 @@
   slot.replaceChildren();slot.hidden=true
  }
  function bounds(){
+  modifie();
   if(!tiles.length||slot.hidden)return;
   const area=$('main').getBoundingClientRect(),at=document.querySelector('.page-head').getBoundingClientRect();
   const top=Math.max(area.top,at.bottom+4),height=area.bottom-top-5;
@@ -453,6 +534,7 @@
   menu(b,label(id),list)
  }
  function draw(){
+  modifie();
   actions();root.hidden=!can('workspace');arrange.hidden=!can('tiling');close();
   for(const b of line.querySelectorAll('[data-family]'))b.hidden=!families[b.dataset.family].some(chosen);
   if(chosen(page)&&!order.includes(page))order.push(page);

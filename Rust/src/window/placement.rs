@@ -36,6 +36,7 @@ thread_local! {
 struct Ecran {
     id: HMONITOR,
     zone: RECT,
+    surface: RECT,
     principal: bool,
     nom: [u16; 32],
 }
@@ -54,6 +55,7 @@ fn moniteurs() -> Vec<Ecran> {
             liste.push(Ecran {
                 id,
                 zone: info.monitorInfo.rcWork,
+                surface: info.monitorInfo.rcMonitor,
                 principal: info.monitorInfo.dwFlags & MONITORINFOF_PRIMARY != 0,
                 nom: info.szDevice,
             });
@@ -276,4 +278,66 @@ pub(super) fn placer(h: HWND, wp: WPARAM) -> bool {
         );
     }
     true
+}
+
+use crate::ecrans::{Position, Zone};
+fn zone(r: RECT) -> Zone {
+    [r.left, r.top, r.right, r.bottom]
+}
+impl Ecran {
+    fn numero(&self) -> u32 {
+        String::from_utf16_lossy(&self.nom)
+            .trim_end_matches('\0')
+            .strip_prefix(r"\\.\DISPLAY")
+            .and_then(|n| n.parse().ok())
+            .unwrap_or_default()
+    }
+}
+pub(super) fn position(h: HWND) -> Option<Position> {
+    unsafe {
+        let id = MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST);
+        let e = moniteurs().into_iter().find(|e| e.id == id)?;
+        let mut agrandi = IsZoomed(h).as_bool();
+        let cadre = if agrandi || IsIconic(h).as_bool() {
+            let mut wp = WINDOWPLACEMENT {
+                length: std::mem::size_of::<WINDOWPLACEMENT>() as u32,
+                ..Default::default()
+            };
+            GetWindowPlacement(h, &mut wp).ok()?;
+            agrandi |= wp.flags.contains(WPF_RESTORETOMAXIMIZED);
+            // rcNormalPosition est relatif à l'aire de travail (barre en haut ou à gauche).
+            let r = wp.rcNormalPosition;
+            let x = e.zone.left - e.surface.left;
+            let y = e.zone.top - e.surface.top;
+            [r.left + x, r.top + y, r.right + x, r.bottom + y]
+        } else {
+            let mut r = RECT::default();
+            GetWindowRect(h, &mut r).ok()?;
+            zone(r)
+        };
+        Some(Position {
+            ecran: e.numero(),
+            zone: zone(e.zone),
+            cadre,
+            agrandi,
+        })
+    }
+}
+pub(super) fn reprendre(h: HWND, p: &Position, principal: bool) -> Option<()> {
+    let zones = moniteurs()
+        .iter()
+        .map(|e| (e.numero(), zone(e.zone), e.principal))
+        .collect::<Vec<_>>();
+    let [x, y, r, b] = p.cible(&zones, principal)?;
+    unsafe {
+        // Un changement de DPI peut suggérer une autre taille pendant le premier passage.
+        for _ in 0..2 {
+            SetWindowPos(h, None, x, y, r - x, b - y, SWP_NOZORDER | SWP_NOACTIVATE).ok()?;
+            let mut obtenu = RECT::default();
+            if GetWindowRect(h, &mut obtenu).is_ok() && zone(obtenu) == [x, y, r, b] {
+                break;
+            }
+        }
+    }
+    Some(())
 }

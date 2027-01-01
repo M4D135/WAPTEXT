@@ -33,6 +33,7 @@ mod seconde;
 mod placement;
 mod pilotage;
 mod onglets;
+mod reprise;
 
 const CLASS: PCWSTR = w!("DEMO00.WAPTEXT.WebView2");
 const HOST: PCWSTR = w!("waptext.invalid");
@@ -371,7 +372,11 @@ fn configure(
                         if json.trim_start().starts_with('{') {
                             let _ = incoming.send(json);
                         } else if let Some(nom) = json.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
-                            onglets::activer(lien.as_ref(), nom);
+                            if let Some(l) = lien.as_ref().filter(|_| nom.starts_with("Disposition:")) {
+                                reprise::message(&source, l, &json);
+                            } else {
+                                onglets::activer(lien.as_ref(), nom);
+                            }
                         }
                     }
                 }
@@ -437,6 +442,7 @@ pub(crate) fn run(
     let frame = frame().map_err(runtime_error)?;
     let hwnd = frame.handle;
     OWNER.store(hwnd.0 as isize, std::sync::atomic::Ordering::Release);
+    let affichage = if mode == Mode::Console { reprise::initialiser(hwnd) } else { SW_SHOWNORMAL };
     let started = Instant::now();
     let ready = start(hwnd, &profile).map_err(runtime_error)?;
     // Aucune demande n’est perdue : le reste attend le passage suivant.
@@ -480,7 +486,7 @@ pub(crate) fn run(
                     core = Some(configure(&web, mode, &ctrl, incoming.clone(), partage.filter(|_| mode == Mode::Console).cloned()).map_err(runtime_error)?);
                     if !verif {
                         unsafe {
-                            let _ = ShowWindow(hwnd, SW_SHOWNORMAL);
+                            let _ = ShowWindow(hwnd, affichage);
                         }
                     }
                 }
@@ -491,6 +497,9 @@ pub(crate) fn run(
             }
         }
         if !verif && !closing && CLOSE.replace(false) {
+            if let Some(lien) = partage.filter(|_| initialized && mode == Mode::Console) {
+                let _ = reprise::enregistrer(hwnd, lien, false);
+            }
             closing = true;
             secondaire.fermer();
             handler(crate::END.to_owned());

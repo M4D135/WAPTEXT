@@ -40,6 +40,23 @@ enum Entry {
     Sends,
     Interventions,
     News,
+    #[cfg(windows)]
+    Fenetres,
+}
+
+#[cfg(windows)]
+pub(crate) fn fenetres(update: Option<&str>) -> Result<Option<String>, String> {
+    let entry = Entry::Fenetres;
+    let _guard = storage::lock(entry)?;
+    if let Some(text) = update {
+        storage::write(entry, text)?;
+    }
+    storage::read(entry)
+}
+
+#[cfg(any(windows, test))]
+pub(crate) fn disposition(v: &Value) -> bool {
+    !v.is_null() && bureau::check(&json!([v,null,null])).is_ok()
 }
 
 // Le profil du générateur reste local. L’API ne reçoit que deux réglages
@@ -605,6 +622,8 @@ fn decode(entry: Entry, text: Option<String>) -> Result<Vec<Value>, String> {
         Entry::Views => view_list(&value["views"]),
         #[cfg(any(windows, test))]
         Entry::Generator | Entry::Keep | Entry::Summaries => Err(CORRUPT.into()),
+        #[cfg(windows)]
+        Entry::Fenetres => Err(CORRUPT.into()),
         Entry::Style
         | Entry::Sites
         | Entry::Company
@@ -1355,6 +1374,7 @@ mod storage {
             Entry::Sends => w!("DirectSends"),
             Entry::Interventions => w!("OperationJournal"),
             Entry::News => w!("NewsSeen"),
+            Entry::Fenetres => w!("WindowLayout"),
         }
     }
     struct Key(HKEY);
@@ -1391,6 +1411,7 @@ mod storage {
             Entry::Sends => w!("Global\\DEMO00-WAPTEXT-DirectSends"),
             Entry::Interventions => w!("Global\\DEMO00-WAPTEXT-OperationJournal"),
             Entry::News => w!("Local\\DEMO00-WAPTEXT-News"),
+            Entry::Fenetres => w!("Local\\DEMO00-WAPTEXT-WindowLayout"),
         };
         unsafe {
             let handle = CreateMutexW(None, false, id).map_err(|_| REG_ERROR)?;
