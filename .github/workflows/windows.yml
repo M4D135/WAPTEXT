@@ -333,24 +333,24 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $id = '53142676687'
-          $sha = 'cab590c03adcc728a17995cc8c4ac83035a829f2'
+          $id = '53165277490'
+          $sha = '759a75b57d20682ec3f6a37ce6196e6b1543e236'
           if ($env:GITHUB_REPOSITORY -cne 'M4D135/WAPTEXT') { throw 'Dépôt inattendu' }
           $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$id" | ConvertFrom-Json
           if ($LASTEXITCODE -or $run.conclusion -ne 'success' -or $run.event -ne 'workflow_dispatch' -or
               $run.head_sha -cne $sha -or $run.path -ne '.github/workflows/windows.yml' -or
-              $run.head_branch -ne 'codex/retour-clavier' -or
+              $run.head_branch -ne 'codex/bureau-multi-ecrans' -or
               $run.head_repository.full_name -cne $env:GITHUB_REPOSITORY) { throw 'Construction non conforme' }
           gh run download $id -n WAPTEXT-windows-x64-DEV-non-signe -D ci
           if ($LASTEXITCODE) { throw 'Archive indisponible' }
           $zip = Get-Item 'ci/WAPTEXT-3.5-34-Portable-x64.zip'
-          if ((Get-FileHash $zip.FullName).Hash -ne '40e09f87566b881a3247f2c841a5e46fdf7fa6a0dfc0de53b7d0a5fa3e35f6c7') { throw 'ZIP inattendu' }
+          if ((Get-FileHash $zip.FullName).Hash -ne 'cb5462c3b1455c794cb831533e3b7b73f97d4de3536caf8b89053d908c43ea86') { throw 'ZIP inattendu' }
           python -B Tests/verifier-portable.py $zip.FullName ci/SHA256.txt
           if ($LASTEXITCODE) { throw 'Distribution non conforme' }
           $dir = Join-Path $env:RUNNER_TEMP 'wx-liaison-zip'
           if (Test-Path $dir) { throw 'Dossier déjà utilisé' }
           Expand-Archive -LiteralPath $zip.FullName -DestinationPath $dir
-          if ((Get-FileHash (Join-Path $dir 'WAPTEXT.exe')).Hash -ne 'b349fc8df899a7b5fa6d25998d6aa8e4e2db7e9195f9a2b6e419c8ea644417f9') { throw 'Exécutable inattendu' }
+          if ((Get-FileHash (Join-Path $dir 'WAPTEXT.exe')).Hash -ne '0ec85556c80c06482e2288e63c523e9ce6a05dd86f0c4c32c1d48fac9a0cb01c') { throw 'Exécutable inattendu' }
           New-Item -ItemType Directory -Force "DEMO00-WaptExternalTools/pack/WAPTEXT/Web" | Out-Null
           Copy-Item (Join-Path $dir 'WebView2Loader.dll') 'DEMO00-WaptExternalTools/pack/WAPTEXT/WebView2Loader.dll'
           Write-Output "ZIP et exécutable de la construction $id validés"
