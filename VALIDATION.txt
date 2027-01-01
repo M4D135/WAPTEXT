@@ -1,3 +1,15 @@
+WAPTEXT 3.5-33 • édition portable Windows x64 • 1er janvier 2027
+
+Préréglages, seuils et comptes, contrôle des sites et du fichier maître, guides hors connexion et exercices sur un parc fictif.
+Code 5201f18, compilation Windows 53134855898, recette du ZIP 53139177671.
+1 752 tests Rust, 156 suites JavaScript et 7 tests Python sur Windows.
+Sur Mac, Les 1 699 tests Rust, les 67 essais du préparateur et les 156 suites JavaScript ont réussi. Les 26 commandes de la console ont été comparées. Les 32 scénarios de l’annuaire utilisent des données fictives. Le retour aux réglages a été vérifié avant et après le chargement du contenu, y compris en cas d’intervention au clavier.
+SHA-256 du ZIP portable x64 8019b463b1160e997d5147730273ced978612faa9923ca9f1017003a5ff43825
+Les données du parc et de l’annuaire sont fictives. Sur Windows, contrôler l’ouverture des guides dans le navigateur par défaut, le dépôt de fichier hors de la zone et le retour à une copie du fichier maître dans un dossier de recette.
+Aucune intervention sur un annuaire réel ni sur un poste de production.
+Voir docs/COUVERTURE-ANNUAIRE.md et docs/RECETTE-WINDOWS.md pour les écarts et les mesures.
+
+Historique de validation
 WAPTEXT 3.5-32 • édition portable Windows x64 • 1er janvier 2027
 
 Suivi quotidien, tendances par site, règles de conformité, préparation de la réunion et contrôle avant la projection ou l’export.
@@ -9,7 +21,6 @@ Les données de parc et d’annuaire sont fictives. Les nouveautés bureautiques
 Aucune intervention sur un annuaire réel ni sur un poste de production.
 Voir docs/COUVERTURE-ANNUAIRE.md et docs/RECETTE-WINDOWS.md pour les écarts et les mesures.
 
-Historique de validation
 WAPTEXT 3.5-31 • édition portable Windows x64 • 1er janvier 2027
 
 L’annuaire au quotidien réunit arrivées, départs, groupes, sélections et contrôles dans la fiche AD.
