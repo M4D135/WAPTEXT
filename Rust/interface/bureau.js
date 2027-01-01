@@ -164,6 +164,10 @@
  }
  function rattacher(id,devant){
   const f=dehors.get(id);if(!f)return;
+  // La barre est reconstruite. Retrouver son titre sans déplacer le focus
+  // d’une autre saisie, d’un dialogue ou de l’écran de masquage.
+  const actif=document.activeElement;
+  const titre=tabs.contains(actif)?actif.closest('[data-tab-id]')?.dataset.tabId:null;
   dehors.delete(id);wxDocuments.delete(id);apercuPrincipal();
   f.noeud.inert=f.inactif;f.noeud.hidden=id!==page;
   f.repere.replaceWith(f.noeud);
@@ -172,7 +176,10 @@
    order.splice(pos<0?order.length:pos,0,id)
   }
   if(!f.w.closed)f.w.close();
-  hint.hidden=true;draw();paint()
+  hint.hidden=true;draw();paint();
+  const retour=titre||(id===page?id:null);
+  if(retour&&available()&&document.activeElement===document.body)
+   tabs.querySelector('[data-tab-key="'+retour+'"]')?.focus({preventScroll:true})
  }
  function rentrer(){for(const id of [...dehors.keys()])rattacher(id)}
  window.wxRattacher=nom=>{for(const id of dehors.keys())if(nom==='WAPTEXT_'+id)rattacher(id)};
@@ -228,7 +235,8 @@
    w.addEventListener('pagehide',()=>rattacher(id),{once:true});
    w.addEventListener('focus',()=>{if(page!==id&&available())activer(id)});
    if(!controle)controle=setInterval(actualiser,200);
-   actualiser();draw();activer(id)
+   actualiser();draw();activer(id);
+   if(page===id&&available()&&d.activeElement===d.body) titre.focus({preventScroll:true})
   }catch{
    rattacher(id);if(!w.closed)w.close();notice('La section reste dans la console.','warn')
   }

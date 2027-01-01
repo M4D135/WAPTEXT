@@ -262,7 +262,15 @@ fn onglets() {
     );
     let dir = std::path::PathBuf::from(env::var_os("RUNNER_TEMP").unwrap()).join("wx-liaison-zip");
     assert!(dir.is_absolute() && dir.join("WAPTEXT.exe").is_file());
-    fs::write(dir.join("WAPTEXT.portable"), b"WAPTEXT-Portable-1\n").unwrap();
+    // Seule la compilation de débogage isolée est fournie sans marqueur.
+    if env::var("WX_ESSAIS").as_deref() == Ok("controller::relais::portable::bureau::onglets") {
+        assert!(!dir.join("WAPTEXT.portable").exists());
+        fs::write(dir.join("WAPTEXT.portable"), b"WAPTEXT-Portable-1\n").unwrap();
+    }
+    assert_eq!(
+        fs::read(dir.join("WAPTEXT.portable")).unwrap(),
+        b"WAPTEXT-Portable-1\n"
+    );
     assert!(!dir.join("WAPTEXT-Master.json").exists());
     let maitre = json!({"format":"WAPTEXT-Master-2","appearance":{
         "format":"WAPTEXT-affichage","version":1,"display":{
@@ -490,8 +498,64 @@ fn onglets() {
     }
     println!("Fermeture de la fenêtre détachée et retour du filtre confirmés");
 
+    attendre("fermeture du deuxième cadre", || unsafe {
+        (!IsWindow(Some(h3)).as_bool()).then_some(())
+    });
+    assert_eq!(
+        geste(9, "workspace.open", json!({"section":"Accueil"}), None),
+        json!({"opened":true})
+    );
+    page.bouton("deskArrange");
+    page.bouton("sortir");
+    let fiche = app.fenetre(w!("WAPTEXT.Onglet"), w!("WAPTEXT · Fiche du poste"));
+    let secondaire = unsafe {
+        Page {
+            racine: ui.ElementFromHandle(fiche).unwrap(),
+            tout: ui.CreateTrueCondition().unwrap(),
+        }
+    };
+    secondaire.element("retour");
+    page.bouton("inventaire");
+    let recherche = page.element("machineQuery");
+    let au_clavier = || unsafe {
+        GetForegroundWindow() == h && recherche.CurrentHasKeyboardFocus().unwrap().as_bool()
+    };
+    unsafe {
+        let _ = SetForegroundWindow(h);
+        recherche.SetFocus().unwrap();
+    }
+    attendre("recherche au premier plan", || au_clavier().then_some(()));
+    page.ecrire("machineQuery", "PC-ESSAI-2");
+    unsafe {
+        assert!(au_clavier() && IsWindow(Some(fiche)).as_bool());
+        let mut pid = 0;
+        GetWindowThreadProcessId(fiche, Some(&mut pid));
+        assert_eq!(pid, app.0.id());
+        PostMessageW(
+            Some(fiche),
+            WM_CLOSE,
+            windows::Win32::Foundation::WPARAM(0),
+            windows::Win32::Foundation::LPARAM(0),
+        )
+        .unwrap();
+    }
+    attendre("fermeture de la fiche en arrière-plan", || unsafe {
+        (!IsWindow(Some(fiche)).as_bool()).then_some(())
+    });
+    // Couvrir aussi la remise en place asynchrone du contenu par WebView2.
+    for _ in 0..10 {
+        thread::sleep(Duration::from_millis(100));
+        assert!(au_clavier());
+    }
+    unsafe {
+        let saisie: IUIAutomationValuePattern =
+            recherche.GetCurrentPatternAs(UIA_ValuePatternId).unwrap();
+        assert_eq!(saisie.CurrentValue().unwrap().to_string(), "PC-ESSAI-2");
+    }
+    println!("Fiche fermée en arrière-plan, focus et saisie conservés dans le même filtre");
+
     fs::rename(&ini, profil.join("profil-retire.ini")).unwrap();
-    let q = json!({"v":1,"op":"call","id":9,"name":"inventory.count","revision":rev,"args":{}});
+    let q = json!({"v":1,"op":"call","id":10,"name":"inventory.count","revision":rev,"args":{}});
     writeln!(app.0.stdin.as_mut().unwrap(), "{q}").unwrap();
     assert_eq!(lire(), json!({"v":1,"op":"revoke"}));
     println!("Profil retiré, révocation vérifiée");

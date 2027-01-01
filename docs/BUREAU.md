@@ -26,7 +26,7 @@ Les emplacements restent en mémoire pendant la session. Une nouvelle lecture in
 
 Dans la console, **Alt + Espace** ouvre le menu système. **Placer cette fenêtre** propose les moitiés, les quarts, les tiers et le centrage dans la zone utile de l’écran courant. Les dimensions minimales restent prioritaires sur un petit écran. La barre de titre conserve le comportement de Windows.
 
-La fonction distincte **Deuxième fenêtre**, désactivée initialement, autorise une projection en lecture seule du parc, de la fiche éligible ou du journal. Un seul cadre secondaire est disponible. L’ouverture d’une autre projection remplace la précédente. Les autres sections se répartissent à l’intérieur de la console. L’ouverture de fenêtres web arbitraires reste bloquée.
+La fonction **Deuxième fenêtre**, désactivée initialement, autorise une projection en lecture seule du parc, de la fiche éligible ou du journal. Une seule projection est disponible. L’ouverture d’une autre projection remplace la précédente. Le détachement interactif décrit ci-dessous demande aussi la répartition des sections. L’ouverture de fenêtres web arbitraires reste bloquée.
 
 ## Correspondance des parcours
 
@@ -74,7 +74,7 @@ L’enregistrement passe par les préférences d’affichage de WAPTEXT. Le noya
 
 Activez **Deuxième fenêtre** et la répartition des sections. Visitez une section compatible. Le clic droit sur son onglet, **Répartir**, le glissement hors du cadre ou Alt + Maj + D demandent une fenêtre interactive. Une seule fenêtre par section est admise. Alt + D garde son sens initial pour une projection en lecture seule.
 
-Dans la fenêtre détachée, utilisez **Rattacher**, le raccourci Alt + Maj + D, la fermeture habituelle ou ramenez le titre dans la barre. **Tout réunir** et Alt + R rappellent toutes les fenêtres. La barre du système et Alt + Espace assurent le placement sur l’écran courant.
+Dans la fenêtre détachée, utilisez **Rattacher**, le raccourci Alt + Maj + D, la fermeture habituelle ou ramenez le titre dans la barre. Le clavier suit le titre à l’ouverture puis au retour. Un champ actif dans la console, une confirmation ou le masquage gardent la priorité. **Tout réunir** et Alt + R rappellent toutes les fenêtres. La barre du système et Alt + Espace assurent le placement sur l’écran courant.
 
 Une section quitte le document principal avec ses contrôles et leurs valeurs. Elle y revient au même emplacement. Les autres vues restent consultables. L’activation d’une section suit son parcours normal. Le cadre détaché ne dispose pas d’une seconde connexion. Le moteur Rust contrôle le geste, la section, le profil et la génération de la session. Une navigation Web arbitraire, un autre pont, les téléchargements et les fenêtres imbriquées sont refusés. Les confirmations réunissent les vues et la navigation distante reste indisponible pendant le détachement.
 
