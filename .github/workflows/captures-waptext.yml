@@ -20,7 +20,7 @@ jobs:
       matrix:
         include:
           - version: '34'
-            revision: 6e82afb8145b81e836452baddac226f775ad9ac8
+            revision: 46d00500f0fe955be274672ef95c09d7b86c43f5
           - version: '31'
             revision: 67a516ee7589c0368c7df588ce3b0ca0913602d6
           - version: '32'
@@ -60,6 +60,27 @@ jobs:
           retention-days: 2
           if-no-files-found: error
           overwrite: true
+      - name: Joindre les vues fictives au rapport de recette en PNG avec empreinte
+        shell: python
+        run: |
+          import base64, json, hashlib, re
+          from pathlib import Path
+          folder = Path("captures")
+          index = json.loads((folder/"index.json").read_text(encoding="utf-8"))
+          assert not index["erreurs"] and not folder.is_symlink()
+          for vue in index["vues"]:
+              name = vue["png"]
+              assert re.fullmatch(r"[01][0-9]-[a-z-]+[.]png", name)
+              file = folder/name
+              assert not file.is_symlink() and file.is_file()
+              data = file.read_bytes()
+              assert data.startswith(b"\x89PNG\r\n\x1a\n") and len(data) < 500000
+              print("::group::Capture fictive " + name)
+              encoded = base64.b64encode(data).decode("ascii")
+              for i in range(0,len(encoded),8000):
+                  print("WXPNG", name, i//8000, encoded[i:i+8000])
+              print("WXEND", name, len(data), hashlib.sha256(data).hexdigest())
+              print("::endgroup::")
       - name: Tester les interactions de cette version
         working-directory: code
         run: |
