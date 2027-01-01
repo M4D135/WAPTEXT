@@ -95,6 +95,10 @@ impl Console {
     pub(crate) fn parc(&mut self, postes: Vec<Value>) {
         self.hote.parc(postes, 0);
     }
+    /// Fonctions coupées dans Réglages.
+    pub(crate) fn couper(&mut self, cles: &[&str]) {
+        self.hote.console().disabled = json!(cles);
+    }
     /// Garder les prochaines lectures en vol, puis les laisser finir.
     pub(crate) fn retenir(&mut self) {
         self.hote.retenir();
@@ -170,6 +174,13 @@ impl Console {
             .and_then(|b| b.split_once("data-key=\""))
             .and_then(|(_, s)| s.split_once('"'))
             .map(|(cle, _)| cle.to_owned())
+    }
+    /// Lignes d’une liste, une case après l’autre, comme la page les montre.
+    pub(crate) fn lignes(&self, liste: &str) -> Vec<String> {
+        let feuilles = crate::feuille::sheets(&self.page);
+        let lignes = feuilles.iter().filter(|f| f["id"] == liste).flat_map(|f| f["rows"].as_array().unwrap());
+        let case = |c: &Value| crate::string(if c.is_object() { &c["t"] } else { c }).to_owned();
+        lignes.map(|l| l["c"].as_array().unwrap().iter().map(case).collect::<Vec<_>>().join(" ")).collect()
     }
     /// Numéro proposé pour une valeur affichée dans une liste déroulante.
     pub(crate) fn choix(&self, liste: &str, libelle: &str) -> Option<String> {

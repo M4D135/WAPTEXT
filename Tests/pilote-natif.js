@@ -104,9 +104,9 @@ async function fenetre(browser,{bin,html,racine,pret=()=>{},env={},contexte={}})
   bouton:nom=>app.getByRole('button',{name:nom,exact:true}),
   op:nom=>app.locator('[data-op="'+nom+'"]').first(),
   // Attendre la réponse native complète, comme l’opérateur.
-  async apres(run){
+  async apres(run,timeout){
    const avant=await page.evaluate(()=>recus);await run();
-   await page.waitForFunction(n=>recus>n&&!wxBusy(),avant)
+   await page.waitForFunction(n=>recus>n&&!wxBusy(),avant,{timeout})
   },
   // Déplier les rubriques fermées autour de la commande, puis cliquer.
   async montrer(cible){

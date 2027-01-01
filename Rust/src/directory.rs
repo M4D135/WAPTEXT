@@ -1,24 +1,34 @@
 //! Annuaire et profils du technicien. Les actions d’écriture reçoivent uniquement
 //! le poste. Le nom proposé, l’OU et l’identité de l’objet restent côté natif.
 mod accounts;
+mod changes;
 mod delegation;
 pub(crate) mod domain;
 #[cfg(all(windows, not(test)))]
 pub(crate) use ldap::reader;
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) mod bitlocker;
 mod browse;
 pub(crate) use browse::lookup::{digits, numbers, parts as name_parts};
-pub(crate) use browse::{literal, rdn_valid, validate_ldap_filter, LDAP_ATTRIBUTES};
+pub(crate) use browse::{literal, rdn_valid, validate_ldap_filter, LDAP_ATTRIBUTES, UNITS};
 pub(crate) mod account_edit;
 pub(crate) mod field;
+pub(crate) mod arrival;
 pub(crate) mod group_lifecycle;
 mod leaf;
+pub(crate) mod recycle;
 pub(crate) mod membership;
 pub(crate) mod ou_undo;
 pub(crate) mod password;
 #[cfg(windows)]
 mod password_prompt;
 pub(crate) mod policy;
+mod unit;
+
+/// Prévalider une ligne sans ouvrir de session. Un défaut de saisie n’est pas un échec de lecture.
+pub(crate) fn validate_browse(v: &Value) -> Result<()> {
+    browse::Request::parse(v).map(drop)
+}
 
 pub(crate) fn relation_in_scope(dn: &str) -> bool {
     browse::in_scope(dn, true)
@@ -43,6 +53,7 @@ mod system;
 mod system;
 #[cfg(test)]
 pub(crate) mod banc;
+pub(crate) mod undo;
 
 use crate::enterprise::active;
 use accounts::Scope;
@@ -290,7 +301,8 @@ impl Plan {
         } else {
             "Renommage seul. L’unité actuelle est conservée."
         };
-        json!({"CurrentDN":self.machine.dn,"TargetDN":ou.map_or(parent,|o|o.dn.as_str()),
+        let parts = if new.is_empty() { vec![] } else { passage(&self.target, new) };
+        json!({"Parts":parts,"TargetId":ou.map(|o|journal::guid_value(o.guid)),"CurrentDN":self.machine.dn,"TargetDN":ou.map_or(parent,|o|o.dn.as_str()),
             "AlreadyThere":there,"NewName":new,"SourceSite":source.unwrap_or_default(),
             "TargetSite":dest.unwrap_or_default(),"SiteChanged":changed,"MoveAfterRename":follow,"Reason":reason})
     }
@@ -311,6 +323,8 @@ struct Temporary {
     target: String,
     since: Instant,
     password: Zeroizing<String>,
+    /// Ce que la copie inscrira. Nul pour une clé BitLocker, qui ne laisse aucune trace.
+    receipt: Value,
 }
 struct CopyGuard {
     #[cfg(windows)]
@@ -331,6 +345,8 @@ pub struct Directory {
     pending: Option<Pending>,
     secret: Option<Temporary>,
     clipboard: Option<CopyGuard>,
+    /// Fonction « Défaire une modification » coupée : rien n’est gardé ni proposé.
+    pub(crate) undo_off: bool,
 }
 
 pub(crate) fn valid_name(s: &str) -> bool {
@@ -428,6 +444,43 @@ pub(crate) fn read_codes(name: &str) -> Option<(&str, &str)> {
         return None;
     }
     Some((&name[7..9], &name[9..12]))
+}
+/// Les parties d’un nom de poste du parc, dans l’ordre. Rien pour un autre nom, ni dans un
+/// profil dont les noms sont libres.
+pub(crate) fn structure(name: &str) -> Option<[(&'static str, String); 5]> {
+    let name = name.to_ascii_uppercase();
+    codes(&name).filter(|_| active().lab0)?;
+    let kind = match name.as_bytes()[0] {
+        b'P' => "Portable",
+        b'S' => "Fixe",
+        _ => "Virtuel",
+    };
+    Some([
+        ("Type", format!("{} · {kind}", &name[..1])),
+        ("Numéro", name[1..7].to_owned()),
+        ("Site", name[7..9].to_owned()),
+        ("Service", name[9..12].to_owned()),
+        ("Série", name[12..].to_owned()),
+    ])
+}
+/// Nom d’avant et nom d’après, partie par partie. Une partie inconnue reste un tiret.
+pub(crate) fn passage(from: &str, to: &str) -> Vec<Value> {
+    let mut rows = vec![json!({"label":"Nom du poste","before":from,"after":to})];
+    let (old, new) = (structure(from), structure(to));
+    if old.is_some() || new.is_some() {
+        for (i, label) in ["Type", "Numéro", "Site", "Service", "Série"].into_iter().enumerate() {
+            let part = |parts: &Option<[(&str, String); 5]>| parts.as_ref().map_or("–".into(), |p| p[i].1.clone());
+            rows.push(json!({"label":label,"before":part(&old),"after":part(&new)}));
+        }
+    }
+    rows
+}
+/// Code du site d’une unité proposée par le rangement. Vide dans un profil aux noms libres.
+pub(crate) fn unit_site(dn: &str) -> Option<String> {
+    if !active().lab0 {
+        return ou_below(dn, &active().parent).then(String::new);
+    }
+    site_tag(dn, split_dn(dn)?.0.get(3..)?)
 }
 fn site_code(name: &str) -> Result<String> {
     if !active().lab0 {
@@ -801,7 +854,8 @@ impl Directory {
             .as_ref()
             .map(|a| (a.user.as_str(), a.password.as_str()))
     }
-    fn reset_laps(&mut self) {
+    /// Secret lu et copie en cours : tout part, presse-papiers compris.
+    pub(crate) fn reset_laps(&mut self) {
         self.secret = None;
         self.clipboard = None;
     }
@@ -942,6 +996,7 @@ impl Directory {
                 return Ok(json!({}));
             }
             "CopyLaps" => return self.copy_laps(v),
+            "BitLocker" | "BitLockerKey" | "CopyBitLocker" => return self.bitlocker(v),
             "FindOU" | "FindName" => self.pending = None,
             "Laps" => self.reset_laps(),
             "DirectoryBrowse" => return self.browse(v, &|| false),
@@ -995,7 +1050,7 @@ impl Directory {
             match result {
                 Answer::Data(data) => Ok(data),
                 Answer::Plan(plan) => Ok(self.present(plan)),
-                Answer::Laps(record) => Ok(self.laps_result(name, record)),
+                Answer::Laps(record, legacy) => Ok(self.laps_result(name, record, legacy)),
             }
         }
         #[cfg(not(any(windows, test)))]
@@ -1009,7 +1064,8 @@ impl Directory {
 enum Answer {
     Data(Value),
     Plan(Plan),
-    Laps(laps::Record),
+    /// Le compte géré par Windows LAPS et, à part, l’échéance laissée par l’ancien LAPS.
+    Laps(laps::Record, Option<String>),
 }
 
 #[cfg(test)]

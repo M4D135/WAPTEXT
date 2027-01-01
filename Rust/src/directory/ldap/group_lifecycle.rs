@@ -17,6 +17,7 @@ const COLLISION: &str =
     "Nom déjà présent dans cette unité ou identifiant déjà utilisé dans le périmètre.";
 type Check<'a> = dyn Fn() -> Result<()> + 'a;
 
+const NO_USER: &str = "Le compte actif n’a pas le droit de créer un utilisateur dans cette unité.";
 pub(super) fn cancelled(stop: &dyn Fn() -> bool) -> Result<()> {
     if stop() {
         Err(browse::CANCELLED.into())
@@ -85,26 +86,28 @@ pub(super) fn can_create(entry: &Entry, class: &str) -> Result<bool> {
     }
 }
 
-fn parent(session: &Session, plan: &Plan, create: bool, check: &Check) -> Result<String> {
+/// Unité relue par son chemin et son GUID. `class` exige le droit d’y créer cet objet.
+pub(super) fn parent(session: &Session, dn: &str, known: &str, class: Option<&str>, check: &Check) -> Result<String> {
     let mut keys = vec!["distinguishedName", "objectGUID"];
-    if create {
+    if class.is_some() {
         keys.push("allowedChildClassesEffective");
     }
     one(
         session,
-        &plan.parent,
+        dn,
         "(objectClass=organizationalUnit)",
         &keys,
         check,
         |entry| {
             let id = browse::guid(entry.guid()?);
-            if !entry.dn()?.eq_ignore_ascii_case(&plan.parent)
-                || (!plan.parent_id.is_empty() && id != plan.parent_id)
+            if !entry.dn()?.eq_ignore_ascii_case(dn) || (!known.is_empty() && id != known)
             {
                 return Err(STALE.into());
             }
-            if create && !can_create(entry, "group")? {
-                return Err(DENIED.into());
+            if let Some(class) = class {
+                if !can_create(entry, class)? {
+                    return Err(if class == "group" { DENIED } else { NO_USER }.into());
+                }
             }
             Ok(id)
         },
@@ -409,13 +412,13 @@ fn empty_group(session: &Session, plan: &Plan, check: &Check) -> Result<Group> {
 fn preflight(session: &Session, plan: &Plan, check: &Check) -> Data {
     if plan.create {
         available(session, plan, check)?;
-        let parent_id = parent(session, plan, true, check)?;
+        let parent_id = parent(session, &plan.parent, &plan.parent_id, Some("group"), check)?;
         return Ok(
             json!({"parentId":parent_id,"id":"","stamp":"","groupType":plan.group_type,"description":plan.description}),
         );
     }
     let instance = invocation(session, check)?;
-    let parent_id = parent(session, plan, false, check)?;
+    let parent_id = parent(session, &plan.parent, &plan.parent_id, None, check)?;
     let before = empty_group(session, plan, check)?;
     let links = [Property::MEMBERS, Property::GROUPS];
     if hidden(session, &plan.dn, &plan.id, browse::Kind::Group, &links, check)? {
@@ -564,7 +567,7 @@ pub(in crate::directory) fn run(plan: &Plan, stop: &(dyn Fn() -> bool + Sync)) -
         unsafe { ldap_delete_sW(session.0, &target) }
     };
     outcome(plan.create, status, || {
-        parent(&session, plan, false, &|| Ok(()))?;
+        parent(&session, &plan.parent, &plan.parent_id, None, &|| Ok(()))?;
         if plan.create {
             return Ok(empty_group(&session, plan, &|| Ok(()))?.id);
         }

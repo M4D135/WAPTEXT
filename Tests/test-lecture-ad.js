@@ -61,12 +61,14 @@ function bridge(views){
    assert.equal(all.length,before+1);assert.deepEqual(all.at(-1),form)
   };
   const refused=form=>page.evaluate(form=>send('Studio',{module:'Annuaire',form}),form);
+  const onglet=nom=>page.click('#adTab-'+nom);
   const read=async field=>{
+   await onglet('details');
    if(await panel.getAttribute('open')===null)await panel.locator('summary').click();
    await panel.locator('select').selectOption(field);
    await command({op:'adFieldRead',field},()=>panel.getByRole('button',{name:'Relire la valeur'}).click())
   };
-  await panel.waitFor();
+  await page.locator('#adTab-details').waitFor();await onglet('details');await panel.waitFor();
   assert.deepEqual(await sent(),[{op:'open'}]);
   assert.equal(await panel.locator('select option').count(),18);
   assert.equal(await panel.locator('input,textarea').count(),0);
@@ -113,13 +115,13 @@ function bridge(views){
 
   // Une commande refusée retire aussi la valeur relue. La copie, elle, la laisse.
   await read('info');assert.equal(await trace(),true);
-  await page.evaluate(()=>{window.refus=true});
+  await page.evaluate(()=>{window.refus=true});await onglet('actions');
   await app.locator('.ad-directoryEdit > summary').first().click();
   await app.locator('.ad-directoryEdit [name=value]').fill(' x');
   await action('prepareDirectoryEdit').click();
   await page.locator('#status').getByText('Refus fictif.').waitFor();
   assert.equal(await trace(),false);assert.equal(await result.count(),0);
-  await page.evaluate(()=>{window.refus=false});
+  await page.evaluate(()=>{window.refus=false});await onglet('details');
 
   // De la lecture à la correction, sans envoi ni valeur recopiée.
   await read('extensionAttribute3');
@@ -146,7 +148,7 @@ function bridge(views){
   assert.equal(await refused(prepare),false);
   assert.equal(await field.locator('option:not(:disabled)').evaluateAll(list=>list.some(o=>o.classList.contains('ad-technical-edit'))),false);
   await command({op:'prepareDirectoryEdit',field:'title',value:'Nouvelle'},async()=>{
-   await app.locator('.ad-directoryEdit > summary').first().click();
+   await onglet('actions');await app.locator('.ad-directoryEdit > summary').first().click();
    await field.selectOption('title');await edit.locator('[name=value]').fill('Nouvelle');
    await action('prepareDirectoryEdit').click()
   });
@@ -154,7 +156,7 @@ function bridge(views){
   await command({op:'cancelEditPlan'},()=>action('cancelEditPlan').click());
   await prefs([]);
   // Un choix technique en cours est abandonné quand sa fonction disparaît.
-  await app.locator('.ad-directoryEdit > summary').first().click();
+  await onglet('actions');await app.locator('.ad-directoryEdit > summary').first().click();
   await field.selectOption('employeeID');await edit.locator('[name=value]').fill('A1');
   await prefs(['technicalEdit']);
   assert.equal(await field.evaluate(n=>n.selectedOptions[0].classList.contains('ad-technical-edit')),false);
@@ -190,7 +192,7 @@ function bridge(views){
 
   // Chaque option et chaque action du compte donne son état et son motif.
   const options=app.locator('details.ad-accountHarden'),gestures=app.locator('.ad-gestures');
-  await gestures.locator('summary').click();await options.locator(':scope > summary').click();
+  await onglet('actions');await gestures.locator('summary').click();await options.locator(':scope > summary').click();
   assert.equal(await options.locator('dt').count(),9);
   assert.equal(await gestures.locator('dt').count(),7);
   assert.equal(await gestures.getByRole('button').count(),0);
@@ -204,7 +206,7 @@ function bridge(views){
   assert.deepEqual(await overflow(),[]);
   await page.setViewportSize({width:510,height:800});
   await read('info');
-  await app.locator('.ad-gestures summary').click();await options.locator(':scope > summary').click();
+  await onglet('actions');await app.locator('.ad-gestures summary').click();await options.locator(':scope > summary').click();
   assert.deepEqual(await overflow(),[]);
   await shot('compact');
   await page.setViewportSize({width:1366,height:900});

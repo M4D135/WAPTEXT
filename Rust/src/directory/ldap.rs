@@ -6,9 +6,12 @@ mod lockouts_reader;
 pub(super) use lockouts_reader::{health_root, lockout_target};
 pub(super) mod account_edit;
 pub(super) mod field;
+pub(super) mod arrival;
 pub(super) mod group_lifecycle;
+pub(super) mod bitlocker;
 pub(super) mod membership;
 pub(super) mod leaf;
+pub(super) mod recycle;
 pub(super) mod ou_undo;
 #[cfg(windows)]
 pub(super) mod password;
@@ -16,12 +19,16 @@ pub(super) mod policy;
 pub(crate) mod reader;
 mod recovery;
 mod primary_members;
+mod related;
+mod review;
 use api::*;
 use reader::{ok, Entry, Session, Values, INVALID};
 use super::field::Property;
 use std::ptr::null_mut;
 use zeroize::Zeroize;
 
+/// Seul attribut lu de l’ancien LAPS : la date. Il ne donne ni compte ni mot de passe.
+const LEGACY: &str = "ms-Mcs-AdmPwdExpirationTime";
 const MOVE_UNKNOWN: &str =
     "Déplacement demandé. Vérifiez le résultat dans l’annuaire avant de réessayer.";
 
@@ -256,6 +263,7 @@ impl Session {
                 "whenChanged",
                 // La date seule. Le mot de passe géré ne se demande jamais ici.
                 "msLAPS-PasswordExpirationTime",
+                LEGACY,
                 "memberOf;range=0-499",
             ],
             true,
@@ -271,6 +279,7 @@ impl Session {
                     flags: e.get("userAccountControl")?,
                     modified: e.get("whenChanged")?,
                     laps: e.get("msLAPS-PasswordExpirationTime")?,
+                    legacy: e.get(LEGACY)?,
                     groups: e.card_groups(),
                 })
             },
@@ -339,7 +348,7 @@ impl Session {
         self.check_available(&name)?;
         Ok(name)
     }
-    fn laps(&self, target: &str, machine: &Machine) -> Result<laps::Record> {
+    fn laps(&self, target: &str, machine: &Machine) -> Result<Answer> {
         // Requête BASE sur l’objet déjà identifié. Jamais de champ confidentiel
         // dans une lecture de sous-arbre, même limité à un seul résultat.
         let filter = format!("(&(objectCategory=computer)(sAMAccountName={target}$))");
@@ -351,6 +360,7 @@ impl Session {
                 "msLAPS-PasswordExpirationTime",
                 "msLAPS-EncryptedPassword",
                 "msLAPS-Password",
+                LEGACY,
             ],
             true,
             |e| {
@@ -363,13 +373,26 @@ impl Session {
                 } else {
                     None
                 };
-                laps::read(encrypted, plain, &e.get("msLAPS-PasswordExpirationTime")?)
+                let read = laps::read(encrypted, plain, &e.get("msLAPS-PasswordExpirationTime")?);
+                Ok((read, card::expiry(&e.get(LEGACY)?)))
             },
         )?;
         if rows.len() != 1 {
             return Err(NO_LAPS.into());
         }
-        rows.pop().ok_or_else(|| NO_LAPS.into())
+        match rows.pop().ok_or(NO_LAPS)? {
+            (Ok(record), legacy) => Ok(Answer::Laps(
+                laps::Record {
+                    id: browse::guid(machine.guid),
+                    dn: machine.dn.clone(),
+                    ..record
+                },
+                legacy,
+            )),
+            // Windows LAPS ne répond pas, l’ancien a laissé sa date : elle se montre seule.
+            (Err(why), Some(legacy)) => Ok(Answer::Data(json!({"legacy":legacy,"missing":format!("Seule la date de l’ancien LAPS est lisible. {why}")}))),
+            (Err(why), None) => Err(why),
+        }
     }
     // Le DN vient du plan natif obtenu depuis LDAP. Une OU recréée au même
     // emplacement ne doit jamais pouvoir remplacer celle qui a été approuvée.
@@ -438,9 +461,10 @@ impl Session {
     fn apply(&self, plan: Plan, account: Option<&Credential>) -> Result<Answer> {
         match &plan.change {
             Change::Move(ou) => {
+                let origin = account_edit::home(self, &plan.machine.dn, &|| Ok(()));
                 self.move_to(&plan.target, &plan.machine, ou)?;
                 Ok(Answer::Data(
-                    json!({"message":"Poste déplacé dans l’unité prévue.","Moved":true,"TargetDN":ou.dn}),
+                    json!({"message":"Poste déplacé dans l’unité prévue.","Moved":true,"TargetDN":ou.dn,"originId":origin}),
                 ))
             }
             Change::Rename { name: new, .. } => {
@@ -503,6 +527,9 @@ fn moved(code: u32) -> Result<()> {
 /// fermé de `browse`. Les relations ne sont chargées que pour une fiche.
 pub(super) fn browse(request: &browse::Request, stop: &(dyn Fn() -> bool + Sync)) -> Data {
     let session = Session::open()?;
+    if request.related.is_some() {
+        return related::read(&session, request, stop);
+    }
     if let Some(direction) = request.nested {
         let attr = match direction {
             browse::Direction::Groups => "memberOf",
@@ -684,7 +711,13 @@ pub(super) fn browse(request: &browse::Request, stop: &(dyn Fn() -> bool + Sync)
         answer["reads"] = json!(answer["reads"].as_u64().ok_or(INVALID)? + proofs);
         return Ok(answer);
     }
-    read_object(&session, request, stop, true)
+    let answer = read_object(&session, request, stop, true)?;
+    if request.review {
+        return review::complete(&session, answer, &|| {
+            if stop() { Err(browse::CANCELLED.to_owned()) } else { Ok(()) }
+        });
+    }
+    Ok(answer)
 }
 
 const EFFECTIVE: &str = "allowedAttributesEffective";
@@ -839,6 +872,9 @@ fn read_object(
             keys.extend(membership::MARKERS);
         }
     }
+    if request.review {
+        keys.extend(review::KEYS);
+    }
     if person {
         keys.extend(["title", "department", "mail"]);
         keys.extend(browse::lookup::PHONES);
@@ -920,6 +956,7 @@ fn read_object(
                 object.delegation = entry.delegation();
                 object.barrier = membership::barrier(entry, request.kind);
             }
+            object.review = request.review.then(|| review::signals(entry));
             if person {
                 let optional = |key| entry.get(key).unwrap_or_default();
                 object.title = optional("title");
@@ -1114,7 +1151,7 @@ pub(super) fn dispatch(
         if !active().lab0 {
             machine.check_read(target)?;
         }
-        return Ok(Answer::Laps(ad.laps(target, &machine)?));
+        return ad.laps(target, &machine);
     }
     if action == "DirectoryCard" {
         machine.check_read(target)?;

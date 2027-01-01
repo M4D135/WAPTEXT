@@ -197,7 +197,7 @@ impl State {
             for (i, dn) in direct.iter().enumerate() {
                 let dn = dn.as_str().unwrap_or_default();
                 let mark = mark(dn, format!("direct/{i}"), members.then_some("member"));
-                let _ = write!(out, r#"<li class="mono"{mark}>{}</li>"#, e(dn));
+                let _ = write!(out, "<li{mark}>{}</li>", facts::step(dn));
             }
             out.push_str("</ul></div></details>");
         }
@@ -220,14 +220,15 @@ impl State {
             };
             let _ = write!(
                 out,
-                "<details><summary{}>{} · {} niveaux</summary><ol>",
+                "<details><summary{}>{} <small>{} · {} niveaux</small></summary><ol>",
                 step(path.len() - 1, name),
-                e(name),
+                e(&relations::segment(name)),
+                e(&facts::place(name)),
                 path.len()
             );
             for (i, dn) in path.iter().enumerate() {
                 let dn = dn.as_str().unwrap_or_default();
-                let _ = write!(out, r#"<li class="mono"{}>{}</li>"#, step(i, dn), e(dn));
+                let _ = write!(out, "<li{}>{}</li>", step(i, dn), facts::step(dn));
             }
             out.push_str("</ol></details>");
         }
@@ -332,7 +333,7 @@ mod tests {
                 .unwrap()
                 .0;
             assert!(explanation.contains(expected), "{explanation}");
-            assert!(html.contains("Groupe principal · CN=Principal"));
+            assert!(html.contains("Groupe principal · </span><details class=\"ad-dn\"><summary>Principal <small>"));
             let main = json!({"on":"group","type":"group","name":"Principal","dn":dn("Principal"),"find":null,"drop":null});
             assert!(crate::studio::targets(html).contains(&main));
             assert!(html.contains("Groupes à privilèges reconnus"));
@@ -581,7 +582,12 @@ mod tests {
         ] {
             assert!(html.contains(label), "{label}");
         }
-        let listed = |html: &str| feuille::sheets(html)[0]["rows"].as_array().unwrap().clone();
+        // La liste de départ reste affichée à côté de la fiche.
+        let listed = |html: &str| {
+            let sheets = feuille::sheets(html);
+            let own = sheets.iter().find(|s| s["id"] == "ad-principal").unwrap();
+            own["rows"].as_array().unwrap().clone()
+        };
         assert_eq!(listed(html).len(), 91);
         assert!(listed(html)[39]["c"][0]["t"].as_str().unwrap().contains("Essai & Démo 039"));
         assert!(state.detail.as_ref().unwrap()["members"].is_null());

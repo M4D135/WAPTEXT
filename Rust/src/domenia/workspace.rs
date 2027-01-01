@@ -31,7 +31,10 @@ fn recorded_at(r: &Value) -> String {
 // déjà supprimée ni déduire d’une lecture vide que l’écriture a abouti.
 fn receipt_guidance(record: &Value) -> Option<&'static str> {
     let op = field(record, "operation");
-    if matches!(op, "ouCreate" | "ouDelete") || op == "leafDelete" && record["kind"] == "ou" {
+    if op.starts_with("laps") {
+        return Some("Consultation tracée. Rien n’a été modifié dans l’annuaire.");
+    }
+    if matches!(op, "ouCreate" | "ouDelete") || matches!(op, "leafDelete" | "recycleRestore") && record["kind"] == "ou" {
         Some("Actualisez l’unité parente pour contrôler le résultat.")
     } else if matches!(op, "groupDelete" | "leafDelete") && record["state"] == "verified" {
         Some("Absence vérifiée après suppression. Une fiche recréée aura une autre identité.")
@@ -40,7 +43,7 @@ fn receipt_guidance(record: &Value) -> Option<&'static str> {
     }
 }
 
-fn machine_matches(record: &Value, current: &Value) -> bool {
+pub(super) fn machine_matches(record: &Value, current: &Value) -> bool {
     let name = field(record, "name");
     let Some((rdn, parent)) = crate::directory::split_dn(field(current, "dn")) else {
         return false;
@@ -225,10 +228,10 @@ impl State {
         if name.is_empty() || !matches!(kind, "computer" | "user" | "group") {
             return Err(STALE.into());
         }
-        if r["operation"] == "groupCreate"
+        if matches!(field(r, "operation"), "accountCreate" | "groupCreate")
             && !crate::directory::group_lifecycle::guid(field(r, "id"))
         {
-            return Ok("Identité du groupe non confirmée. Recherchez le nom dans son unité et contrôlez le résultat avant toute autre intervention.".into());
+            return Ok("Identité non confirmée. Recherchez le nom dans son unité et contrôlez le résultat avant toute autre intervention.".into());
         }
         if let Err(e) = self.identify(kind, &r["id"], query) {
             if matches!(field(r, "operation"), "groupDelete" | "leafDelete") {
@@ -252,9 +255,11 @@ impl State {
             "accountExpiry"|"directoryEdit"=>return Ok("Fiche relue. Contrôlez le champ demandé. Sa valeur n’est pas conservée dans le reçu.".into()),
             "accountEnable"=>current["enabled"]==true,
             "accountUnlock"=>current["locked"]==false,
+            "accountCreate"=>current["kind"]=="user" && current["dn"]==r["dn"],
             "groupCreate"=>current["kind"]=="group" && current["dn"]==r["dn"] && current["groupType"]==r["groupType"],
             "groupDelete"|"leafDelete"=>return Ok("L’identité initiale est encore visible. Contrôlez la réplication. Aucune suppression relancée.".into()),
             "passwordChange"|"passwordReset"=>return Ok("Fiche relue. La date de modification ne prouve pas quelle opération a abouti. Aucun mot de passe testé.".into()),
+            "recycleRestore"=>field(r,"dn").eq_ignore_ascii_case(field(current,"dn")),
             "groupAdd"|"groupRemove"=>{
                 let id=&r["group"]["id"];
                 let req=json!({"action":"DirectoryBrowse","op":"identity","kind":"group","id":id});
@@ -365,6 +370,9 @@ impl State {
                         let message = self.check_record(saved, read)?;
                         return Ok(json!({"message":message}));
                     }
+                    "undoRecord" if saved["undo"]["operation"].is_string() => {
+                        return self.undo_record(&saved.clone(), read);
+                    }
                     "reopenSearch" if saved["type"] == "search" => {
                         let branch = self.saved_branch(saved, read)?;
                         let previous = self.branch;
@@ -405,6 +413,8 @@ impl State {
                 ("search", _) => "Recherche",
                 ("card", _) => "Groupes directs",
                 (_, "Move") => "Déplacement",
+                (_, "lapsRead") => "Consultation LAPS",
+                (_, "lapsCopy") => "Copie du mot de passe LAPS",
                 (_, "Rename") => "Renommage",
                 (_, "userMove") => "Déplacement de l’utilisateur",
                 (_, "groupMove") => "Déplacement du groupe AD",
@@ -416,12 +426,14 @@ impl State {
                 (_, "directoryEdit") => "Correction de fiche",
                 (_, "ouCreate") => "Création de l’unité",
                 (_, "leafDelete") => "Retrait définitif non récursif",
+                (_, "recycleRestore") => "Restauration depuis la corbeille",
                 (_, "ouDelete") => "Annulation de création d’unité",
                 (_, "accountEnable") => "Réactivation",
                 (_, "accountUnlock") => "Déverrouillage",
                 (_, "passwordChange") => "Changement du mot de passe",
                 (_, "passwordReset") => "Réinitialisation du mot de passe",
                 (_, "groupAdd") => "Ajout au groupe",
+                (_, "accountCreate") => "Création du compte",
                 (_, "groupCreate") => "Création du groupe",
                 (_, "groupDelete") => "Suppression du groupe",
                 (_, "groupRemove") => "Retrait du groupe",
@@ -445,6 +457,11 @@ impl State {
                     } else {
                         ""
                     }
+                ),
+                _ if r["managed"].is_string() => format!(
+                    "Compte géré · {} · Expiration · {}",
+                    field(r, "managed"),
+                    formats::plain(field(r, "expiry"))
                 ),
                 _ => match field(r, "state") {
                     "verified" => "Vérifié après écriture",
@@ -516,11 +533,13 @@ impl State {
             } else {
                 if let Some(message) = receipt_guidance(r) {
                     let _ = write!(out, "<small>{message}</small>");
-                } else if r["operation"] == "groupCreate" && field(r, "id").is_empty() {
+                } else if matches!(field(r, "operation"), "accountCreate" | "groupCreate")
+                    && field(r, "id").is_empty() {
                     out.push_str("<small>Aucune identité confirmée. Contrôlez l’unité.</small>");
                 } else {
                     button(out, "checkRecord", "Vérifier la fiche");
                 }
+                self.undo_choice(out, i, r);
                 if role == "action"
                     && r["confirmedAt"].is_null()
                     && r["reviewedAt"].is_null()

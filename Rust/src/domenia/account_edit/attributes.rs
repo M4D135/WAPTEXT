@@ -48,7 +48,7 @@ pub(super) fn panel(out: &mut String, row: &Value) {
 
 // Indépendant de l’éditeur pour les fiches inactives et les consultations
 // sans droit d’écriture. Ne jamais itérer sur les clés brutes de la réponse.
-pub(super) fn inventory(out: &mut String, row: &Value) {
+pub(in crate::domenia) fn inventory(out: &mut String, row: &Value) {
     let kind = field(row, "kind");
     out.push_str(
         r#"<details class="ad-technical"><summary>Attributs techniques de la fiche</summary>

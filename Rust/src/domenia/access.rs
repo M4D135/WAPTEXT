@@ -4,7 +4,7 @@ mod comparison;
 mod markers;
 use super::*;
 use crate::{directory::relation_in_scope, formats, studio::escape as e};
-use markers::Marker;
+pub(super) use markers::Marker;
 
 /// Repères fonctionnels uniquement. Afficher cette aide ne sonde aucun
 /// service et ne remplace ni les contrôles de la fiche ni ceux du serveur.
@@ -25,12 +25,16 @@ pub(super) fn rights_panel(out: &mut String) {
         (AD, READ, "Arbre, recherche et fiche", AD, "Lister les objets de la branche et lire les propriétés demandées.", LDAP, "Annuaire"),
         (AD, READ, "Comparer les groupes et lire les membres principaux", AD, "Lire les liens, les SID et les identifiants des groupes du parcours. Une lecture limitée laisse le résultat indéterminé.", LDAP, "nestedGroups"),
         (AD, READ, "Propriétaire et autorisations", AD, "Lire le propriétaire et la liste de contrôle de la fiche. Une fiche visible ne suffit pas pour lire sa délégation.", LDAP, "privileges adDelegation"),
+        (AD, READ, "Équipe d’un responsable", AD, "Lire le responsable de chaque compte de l’unité choisie. Un compte dont le responsable n’est pas lisible n’apparaît pas.", LDAP, "adTeam"),
+        (AD, READ, "Usages visibles d’un groupe", AD, "Lire le gestionnaire des unités, des postes et des groupes, puis la liste de contrôle des unités déjà chargées dans l’arbre.", LDAP, "adGroupUse privileges adDelegation"),
         (AD, READ, "Relire un champ technique", AD, "Lire le champ LDAP choisi, sa définition dans le schéma et les autorisations de la fiche. Sans ces autorisations, une absence reste indéterminée.", LDAP, "adFieldRead"),
         (AD, READ, "Stratégies d’un compte", AD, "Lire le compte et ses unités parentes, les liens et titres de stratégie. Pour un utilisateur, lire aussi la stratégie de mot de passe.", LDAP, "adPolicy"),
         (AD, READ, "État des contrôleurs", AD, "Lire les propriétés RootDSE publiées par les contrôleurs identifiés par Windows, dans la limite de 16.", LDAP, "adHealth"),
         (AD, READ, "Services et réplication du contrôleur choisi", AD, "Consulter l’état des services via SCM et les partenaires de réplication entrante via NTDS. Chaque accès demande ses propres droits de lecture.", "RPC SCM et NTDS · TCP 135 et ports négociés, SMB selon la configuration", "adHealth adHealthLive"),
         (AD, READ, "Dernière connexion", AD, "Lire la date locale du compte sur le contrôleur de session et le PDC identifié.", LDAP, "lastLogons"),
         (AD, READ, "Verrouillages récents", AD, "Lire le journal Sécurité du contrôleur retenu. L’accès à la fiche ne suffit pas.", "LDAP puis journal Windows distant · RPC avec Kerberos", "lockouts"),
+        (AD, READ, "Qui a modifié un compte ou un groupe", AD, "Lire le journal Sécurité de chaque contrôleur interrogé. L’audit Windows doit garder ces modifications.", "LDAP puis journal Windows distant · RPC avec Kerberos", "adChanges"),
+        (AD, READ, "Comptes à privilèges et comptes de service", AD, "Lire le responsable, le nom principal de service, la protection, la délégation et les groupes de chaque compte. Une valeur illisible reste non vérifiable.", LDAP, "adHygiene adAccountReview"),
         (AD, CHANGE, "Modifier une fiche", AD, "Écrire la propriété choisie sur cet objet. Un changement de responsable demande aussi la lecture de la personne.", LDAP, "directoryEdit"),
         (AD, CHANGE, "Modifier un champ technique", AD, "Lire puis écrire le champ LDAP choisi sur cet utilisateur. Une valeur actuelle non accessible bloque la modification.", LDAP, "directoryEdit technicalEdit"),
         (AD, CHANGE, "Activer un compte", AD, "Écrire les indicateurs du compte. Relire le statut de la cible.", LDAP, "enableAccount"),
@@ -44,16 +48,21 @@ pub(super) fn rights_panel(out: &mut String) {
         (AD, CHANGE, "Réinitialiser le mot de passe", AD, "Droit étendu de réinitialisation. Vérifier aussi le droit d’imposer le prochain changement si demandé.", LDAP, "passwordReset"),
         (AD, CHANGE, "Ajouter un membre", AD, "Modifier les membres sur le groupe concerné. Le droit d’écrire sur la fiche du membre ne suffit pas.", LDAP, "groupAdd"),
         (AD, CHANGE, "Retirer un membre", AD, "Modifier les membres directs du groupe. Les liens indirects et principaux sont exclus.", LDAP, "groupRemove"),
+        (AD, CHANGE, "Créer un compte désactivé", AD, "Créer un utilisateur dans l’unité parente et écrire ses attributs.", LDAP, "accountCreate"),
         (AD, CHANGE, "Créer un groupe", AD, "Créer un groupe dans l’unité parente.", LDAP, "groupCreate"),
         (AD, CHANGE, "Créer une unité", AD, "Créer une unité d’organisation dans l’unité parente.", LDAP, "ouCreate"),
         (AD, REMOVE, "Supprimer un groupe", AD, "Supprimer l’objet ou un enfant de cette classe dans son unité. Les protections et les liens détectés peuvent bloquer l’opération.", LDAP, "groupDelete"),
         (AD, REMOVE, "Supprimer un compte désactivé ou une unité vide", AD, "Droit de suppression sur l’objet ou dans le parent pour cette classe. Vérifier la protection et les dépendances avant toute confirmation.", LDAP, "adRetire leafDelete"),
+        (AD, READ, "Lire la corbeille de l’annuaire", AD, "Lister et lire le conteneur des objets supprimés. Ce droit se délègue à part, souvent aux seuls administrateurs.", LDAP, "adRecycle"),
+        (AD, CHANGE, "Restaurer un objet supprimé", AD, "Droit étendu de réanimation sur le domaine, écriture sur l’objet supprimé et création d’un enfant de cette classe à destination.", LDAP, "recycleRestore"),
         (AD, REMOVE, "Annuler la création d’une unité", AD, "Supprimer l’unité créée après contrôle de son identité, de son contenu et de sa protection.", LDAP, "ouDelete"),
         (AD, CHANGE, "Déplacer un utilisateur", AD, "Écrire son nom, créer un enfant de cette classe à destination et disposer du droit de suppression sur l’objet ou au départ.", LDAP, "userMove"),
         (AD, CHANGE, "Déplacer un groupe", AD, "Créer un groupe à destination et disposer du droit de suppression sur l’objet ou au départ. Vérifier la catégorie et les liens.", LDAP, "groupMove"),
         (AD, CHANGE, "Déplacer un poste", AD, "Créer un objet ordinateur à destination et disposer du droit de suppression sur l’objet ou au départ.", LDAP, "Ou move"),
         ("Postes", CHANGE, "Renommer un poste distant", AD, "Disposer des droits de renommage sur le poste et sur son compte dans le domaine.", "LDAP et API Windows du poste distant", "Renommer rename"),
         (AD, READ, "Lire un mot de passe géré", "LAPS", "Lire la propriété protégée et, si nécessaire, disposer du droit de déchiffrement.", "LDAP signé et chiffré puis déchiffrement Windows si nécessaire", "Laps"),
+        (AD, READ, "Lire les stratégies liées à une unité", AD, "Lire les liens et le blocage d’héritage de l’unité et de ses parentes, puis le nom des stratégies.", LDAP, "adUnitPolicy"),
+        (AD, READ, "Lire une clé BitLocker", AD, "Lire la propriété protégée de l’objet de récupération placé sous le poste. Ce droit se délègue à part.", LDAP, "bitlocker"),
         ("Postes", READ, "Ouvrir le partage C$", POST, "Accéder au partage administratif et aux fichiers demandés. Contrôler les sessions SMB existantes.", SMB, "Partage"),
         ("Postes", READ, "Lire le cache des paquets", POST, "Lire les dossiers de cache de l’agent distant.", SMB, "Cache"),
         ("Postes", READ, "Lire les journaux de l’agent", POST, "Lire les dossiers de journaux de l’agent distant.", SMB, "Journaux"),
@@ -386,7 +395,7 @@ mod tests {
         assert!(html.starts_with(r#"<details class="card ad-rights">"#));
         assert!(!html.contains("<button") && !html.contains("data-op="));
         // Nombre repris par docs/COUVERTURE-ANNUAIRE.md.
-        assert_eq!(html.matches("<tr data-key=").count(), 54);
+        assert_eq!(html.matches("<tr data-key=").count(), 63);
         for needle in [
             "Droit à vérifier",
             "Postes distants",
@@ -632,6 +641,17 @@ impl<'a> Memberships<'a> {
     }
 }
 
+/// Groupes reconnus par SID dans la lecture des groupes imbriqués, avec la nature
+/// du lien. Le second membre dit si cette lecture est complète.
+pub(super) fn recognized(row: &Value) -> (Vec<(&str, &'static str)>, bool) {
+    if row["nested"]["key"] != "groups" {
+        return (vec![], false);
+    }
+    let links = Memberships::from_read(&row["nested"]);
+    let known = links.by_id.values().filter(|l| l.marker == Marker::KnownSid);
+    (known.map(|l| (l.dn, l.role)).collect(), !links.unknown)
+}
+
 pub(super) fn summary(out: &mut String, row: &Value) {
     let reply = &row["nested"];
     let links = Memberships::from_read(reply);
@@ -640,7 +660,7 @@ pub(super) fn summary(out: &mut String, row: &Value) {
             out,
             r#"<div class="note" role="status"><h4>Appartenance · {} → {}</h4><small>{}</small><br>"#,
             e(field(target, "member")),
-            e(field(target, "dn")),
+            e(&relations::segment(field(target, "dn"))),
             formats::text(field(reply, "when"))
         );
         links.show(out, field(target, "id"), field(target, "dn"));
@@ -668,9 +688,9 @@ pub(super) fn summary(out: &mut String, row: &Value) {
         if let Some(group) = links.by_id.values().find(|link| link.role == "Principal") {
             let _ = write!(
                 out,
-                "<p{}>Groupe principal · {}</p>",
+                "<div class=\"ad-primary\"{}><span>Groupe principal · </span>{}</div>",
                 group_mark(group.dn),
-                e(group.dn)
+                facts::named(group.dn)
             );
         } else {
             out.push_str("<p>Groupe principal indéterminé ou hors périmètre.</p>");
@@ -685,6 +705,9 @@ pub(super) fn comparison(out: &mut String, a: &Value, b: &Value) {
         return;
     }
     out.push_str(r#"<div class="actions"><button class="outline" data-op="compareNested">Relire et comparer les appartenances</button></div><small>Relit les deux comptes et leurs groupes dans l’annuaire. Les fiches datées ci-dessus restent inchangées.</small>"#);
+    if a["kind"] == "user" && b["kind"] == "user" {
+        out.push_str(r#"<div class="actions ad-align-start"><button class="outline" data-op="alignPair">Aligner A sur B</button><small>Relit les deux comptes et ouvre le choix groupe par groupe. Ne modifie rien.</small></div>"#);
+    }
     let (a, b) = (&a["nested"], &b["nested"]);
     if !a.is_object() || !b.is_object() {
         return;

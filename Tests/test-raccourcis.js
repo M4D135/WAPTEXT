@@ -177,6 +177,12 @@ const combo=key=>key.replace('Page ','Page').split(' ').map(k=>NAMES[k]||(k.leng
     const shut=p.locator('#Annuaire .ad-unit[aria-expanded=false]').first();
     const wide=await shut.evaluate(n=>n.closest('.ad-item').querySelector('.ad-toggle').dataset.op);await shut.focus();await asks(wide,'→')
    }],
+   adZones:['Annuaire',['F6','Maj F6'],async()=>{
+    await tree();await p.focus('#title');
+    const zone=()=>eval_(()=>document.activeElement.className.match(/ad-zone-(\w+)/)?.[1]);
+    await press('F6');assert.equal(await zone(),'tree');await press('F6');assert.equal(await zone(),'list');
+    await press('Maj F6');assert.equal(await zone(),'tree')
+   }],
    treeReload:['Annuaire',['F5'],async()=>{await tree();await p.locator('#Annuaire .ad-unit').first().focus();await asks('tree','F5')}],
    ldap:['Annuaire',['Ctrl Entrée'],async()=>{await tree();const field=p.locator('#Annuaire .ad-query textarea[name=ldap]');await p.locator('#Annuaire .ad-ldap summary').first().click();await field.fill('(cn=demo*)');await asks('ldapSearch','Ctrl Entrée')}]
   };

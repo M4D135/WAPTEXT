@@ -1,12 +1,12 @@
 //! Les champs de la page servent à préparer un aperçu. Seule sa copie
 //! native, liée à la branche et à la fiche courantes, est exécutable.
 use super::*;
-mod attributes;
+pub(super) mod attributes;
 mod availability;
 mod multi;
 pub(super) mod reading;
 use crate::{directory::account_edit as edits, studio::escape as e};
-pub(super) use availability::obstacle;
+pub(super) use availability::{barrier, obstacle, PENDING};
 use availability::{gestures_panel, hardening_enabled, options_panel};
 use crate::clock::Instant;
 use std::time::Duration;
@@ -16,8 +16,29 @@ pub(super) struct Draft {
     created: Instant,
     branch: usize,
     waiting: bool,
+    pub(super) departure: bool,
     completed: Vec<Value>,
     remaining: Vec<Value>,
+}
+impl Draft {
+    pub(super) fn request(&self) -> &Value {
+        &self.request
+    }
+    /// Une demande isolée, sans suite.
+    pub(super) fn single(request: Value, branch: usize) -> Self {
+        Self {
+            request,
+            branch,
+            created: Instant::now(),
+            waiting: false,
+            departure: false,
+            completed: Vec::new(),
+            remaining: Vec::new(),
+        }
+    }
+    pub(super) fn restores(&self) -> bool {
+        self.request["operation"] == "recycleRestore"
+    }
 }
 
 fn target(row: &Value) -> Value {
@@ -31,6 +52,10 @@ fn same_exemption(row: &Value, request: &Value) -> bool {
 }
 
 impl State {
+    pub(crate) fn departure_plan(&self) -> bool {
+        self.edit_plan.as_ref().is_some_and(|d| d.departure)
+    }
+
     /// L’interrupteur des champs LDAP s’applique aussi à un aperçu déjà prêt.
     pub(crate) fn technical_plan(&self) -> bool {
         self.edit_plan
@@ -43,7 +68,8 @@ impl State {
     pub(crate) fn plan_left(&self, op: &str) -> Option<Duration> {
         let edit = self.edit_plan.as_ref().map(|d| (&d.request, d.created));
         let group = self.group_plan.as_ref().map(group_lifecycle::Draft::dated);
-        [edit, group]
+        let arrival = self.arrival.as_ref().map(arrival::Arrival::dated);
+        [edit, group, arrival]
             .into_iter()
             .flatten()
             .find(|(request, _)| request["operation"] == op)
@@ -86,13 +112,20 @@ impl State {
             .edit_plan
             .as_ref()
             .filter(|d| {
-                self.tab == "search"
+                self.tab == if op == "recycleRestore" { "recycle" } else { "search" }
                     && !d.waiting
                     && d.branch == self.branch
                     && d.request["operation"] == op
                     && d.created.elapsed() < Duration::from_secs(120)
             })
             .ok_or(EXPIRED)?;
+        if op == "recycleRestore" {
+            if !self.restorable(&d.request) {
+                return Err(EXPIRED.into());
+            }
+            edits::question(&d.request)?;
+            return Ok(d.request.clone());
+        }
         let b = self.live_branch(self.branch)?;
         let o = &d.request["object"];
         if op == "ouCreate" {
@@ -326,6 +359,7 @@ impl State {
             branch: self.branch,
             created: Instant::now(),
             waiting: false,
+            departure: false,
             completed: Vec::new(),
             remaining: Vec::new(),
         });
@@ -337,14 +371,7 @@ impl State {
             json!({"action":"DirectoryEditInspect","operation":"leafDelete","object":object,"snapshot":null}),
             read,
         )?;
-        self.edit_plan = Some(Draft {
-            request,
-            branch: self.branch,
-            created: Instant::now(),
-            waiting: false,
-            completed: Vec::new(),
-            remaining: Vec::new(),
-        });
+        self.edit_plan = Some(Draft::single(request, self.branch));
         Ok(())
     }
 
@@ -443,7 +470,7 @@ impl State {
         }
         if !draft.remaining.is_empty() || !draft.completed.is_empty() {
             if verified && self.detail.is_some() {
-                draft.completed.push(plan);
+                draft.completed.push(plan.clone());
                 let _ = write!(
                     message,
                     " Corrections vérifiées · {} sur {}.",
@@ -459,6 +486,9 @@ impl State {
             } else {
                 message.push_str(" Brouillon arrêté. Aucun autre champ ne sera envoyé. Les corrections déjà vérifiées restent en place.");
             }
+        }
+        if plan["operation"] == "accountDisable" {
+            self.departure_disabled(&plan["object"], verified, failed);
         }
         Ok(json!({"verified":verified,"message":message,"failed":failed}))
     }
@@ -528,6 +558,15 @@ impl State {
         );
     }
 
+    /// Unité parente, nommée en entier, avec l’état de sa dernière lecture.
+    fn parent_state(&self, b: &Branch) -> String {
+        format!(
+            r#"<div class="ad-parent"><small>Unité parente</small><code class="ad-path">{}</code><small>{}. La vérification relit cette unité avant tout envoi.</small></div>"#,
+            e(group_lifecycle::parent(b)),
+            tree::reading_state(b)
+        )
+    }
+
     pub(super) fn edit_tools(&self, out: &mut String) {
         if let Some(d) = &self.edit_plan {
             if d.multi_panel(out) {
@@ -539,11 +578,18 @@ impl State {
             };
             let _ = write!(
                 out,
-                r#"<section class="card ad-edit-plan ad-{op}"><h2>Vérifier avant confirmation</h2><p>{}</p>{}<small>La confirmation expire après deux minutes. Aucune écriture à ce stade.</small><div class="actions"><button class="outline" data-op="cancelEditPlan">Annuler</button><button class="danger{}" data-op="{op}">Confirmer…</button></div></section>"#,
+                r#"<section class="card ad-edit-plan ad-{op}"><h2>Vérifier avant confirmation</h2><p>{}</p>{}{}<small>La confirmation expire après deux minutes. Aucune écriture à ce stade.</small><div class="actions"><button class="outline" data-op="cancelEditPlan">Annuler</button><button class="danger{}" data-op="{op}">Confirmer…</button></div></section>"#,
                 e(&question),
                 changes::table(&rows),
+                self.branches
+                    .get(self.branch)
+                    .filter(|_| op == "ouCreate")
+                    .map(|b| self.parent_state(b))
+                    .unwrap_or_default(),
                 if self.technical_plan() {
                     " ad-technical-edit"
+                } else if d.departure {
+                    " ad-from-accountDeparture"
                 } else {
                     ""
                 }
@@ -560,11 +606,11 @@ impl State {
         let _ = write!(
             out,
             r#"<details class="ad-edit ad-ouCreate"><summary>Créer une sous-unité</summary>
-            <p class="mono">{}</p><form>
+            {}<form>
             <label class="field"><span>Nom de l’unité · virgules et accents acceptés</span><input name="name" maxlength="64" required autocomplete="off"></label>
             <label class="field"><span>Description facultative</span><input name="description" maxlength="256" autocomplete="off"></label>
             <details><summary>Adresse et bureau · facultatifs</summary><div class="ws-grid">"#,
-            e(group_lifecycle::parent(b))
+            self.parent_state(b)
         );
         for (key, label, _, limit) in edits::address_fields() {
             let _ = write!(
@@ -583,7 +629,6 @@ impl State {
     }
 
     pub(super) fn edit_fields(&self, out: &mut String, row: &Value) {
-        attributes::inventory(out, row);
         let pending = self.edit_plan.is_some() || self.group_plan.is_some();
         gestures_panel(out, row, pending);
         options_panel(out, row, pending);
@@ -746,6 +791,7 @@ pub(super) mod tests {
         row["private"] = json!("exclu");
         let mut html = String::new();
         State::default().edit_fields(&mut html, &row);
+        attributes::inventory(&mut html, &row);
         assert!(html.contains("givenName") && html.contains("&lt;exemple&gt;"));
         assert!(!html.contains("<form") && !html.contains("data-op="));
         assert!(!html.contains("exclu") && !html.contains("<exemple>"));

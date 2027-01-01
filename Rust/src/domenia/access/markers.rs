@@ -3,7 +3,7 @@
 use super::*;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) enum Marker {
+pub(in crate::domenia) enum Marker {
     KnownSid,
     Protected,
     Name,
@@ -44,7 +44,7 @@ fn usual_name(dn: &str) -> bool {
 }
 
 impl Marker {
-    pub(super) fn read(group: &Value) -> Self {
+    pub(in crate::domenia) fn read(group: &Value) -> Self {
         if group["privileged"] == true {
             Self::KnownSid
         } else if group["adminMarker"] == true {
@@ -57,17 +57,22 @@ impl Marker {
             Self::Other
         }
     }
-    pub(super) fn flagged(self) -> bool {
+    pub(in crate::domenia) fn flagged(self) -> bool {
         self <= Self::Name
     }
-    pub(super) fn render(self, out: &mut String) {
-        out.push_str(match self {
-            Self::KnownSid => " · Groupe à privilèges reconnu par SID",
-            Self::Protected => " · Protection actuelle ou passée (adminCount = 1)",
-            Self::Name => " · Nom usuel à vérifier",
-            Self::NoSid => " · SID non vérifié",
+    pub(in crate::domenia) fn label(self) -> &'static str {
+        match self {
+            Self::KnownSid => "Groupe à privilèges reconnu par SID",
+            Self::Protected => "Protection actuelle ou passée (adminCount = 1)",
+            Self::Name => "Nom usuel à vérifier",
+            Self::NoSid => "SID non vérifié",
             Self::Other => "",
-        })
+        }
+    }
+    pub(super) fn render(self, out: &mut String) {
+        if self != Self::Other {
+            let _ = write!(out, " · {}", self.label());
+        }
     }
 }
 

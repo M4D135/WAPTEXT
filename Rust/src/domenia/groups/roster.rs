@@ -108,12 +108,14 @@ pub(super) fn panel(out: &mut String, row: &Value, filter: &str) {
     if rows.is_empty() {
         out.push_str("<p>Aucun compte confirmé dans cette vue. Vérifiez le filtre et les droits de lecture.</p>");
     } else {
-        let mut sheet = Sheet::new("ad-principal", "Membres par groupe principal", &[("dn", "Compte"), ("kind", "Type")]);
+        let titles = [("name", "Compte"), ("unit", "Unité"), ("kind", "Type")];
+        let mut sheet = Sheet::new("ad-principal", "Membres par groupe principal", &titles).scope(field(row, "dn").into());
         for (i, item) in rows {
             let kind = if item["kind"] == "user" { "Utilisateur" } else { "Poste" };
             let (key, dn) = (format!("primaryOpen/{i}"), field(item, "dn"));
             let object = super::render::link_target("account", field(item, "kind"), dn, Some(json!(["nestedGroups", key])), None);
-            sheet.row(i, object, false, vec![feuille::command("nestedGroups", &key, dn, dn), json!(kind)]);
+            let name = feuille::command("nestedGroups", &key, &relations::segment(dn), dn);
+            sheet.row(i, object, false, vec![name, json!(facts::place(dn)), json!(kind)]);
         }
         sheet.write(out);
     }

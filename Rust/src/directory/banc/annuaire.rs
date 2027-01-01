@@ -40,6 +40,8 @@ pub(crate) struct Demande<'a> {
     pub(crate) filtre: &'a str,
     pub(crate) clefs: &'a [String],
     pub(crate) descripteur: u8,
+    /// Contrôle qui rend les objets supprimés visibles.
+    pub(crate) supprimes: bool,
 }
 pub(crate) struct Modification {
     /// 0 ajout, 1 retrait, 2 remplacement.
@@ -139,6 +141,10 @@ const ATTRIBUTS: &[Attribut] = &[
     a("adminCount", Entier, true, "", ""),
     a("isCriticalSystemObject", Texte, true, "", ""),
     a("isDeleted", Texte, true, "", ""),
+    a("isRecycled", Texte, true, "", ""),
+    a("lastKnownParent", Nom, true, "", ""),
+    a("msDS-LastKnownRDN", Texte, true, "", ""),
+    a("msDS-EnabledFeatureBL", Nom, false, "", ""),
     a("groupType", Entier, true, "", "g"),
     a("managedBy", Lien, true, "", "cgo"),
     a("managedObjects", Lien, false, "", ""),
@@ -171,6 +177,11 @@ const ATTRIBUTS: &[Attribut] = &[
     a("extensionAttribute13", Texte, true, "", "u"),
     a("extensionAttribute14", Texte, true, "", "u"),
     a("extensionAttribute15", Texte, true, "", "u"),
+    a("msLAPS-PasswordExpirationTime", Entier, true, "", "c"),
+    a("msLAPS-Password", Texte, true, "", "c"),
+    a("ms-Mcs-AdmPwdExpirationTime", Entier, true, "", "c"),
+    a("msFVE-RecoveryGuid", Octets, true, "", ""),
+    a("msFVE-RecoveryPassword", Texte, true, "", ""),
     a("schemaIDGUID", Octets, true, "", ""),
     a("attributeSecurityGUID", Octets, true, "", ""),
     a("invocationId", Octets, true, "", ""),
@@ -218,6 +229,8 @@ pub(crate) fn schema(nom: &str) -> Guid {
         "container" => "bf967a8b-0de6-11d0-a285-00aa003049e2",
         "member" => "bf9679c0-0de6-11d0-a285-00aa003049e2",
         "memberof" => "bf967991-0de6-11d0-a285-00aa003049e2",
+        "gplink" => "f30e3bbe-9ff0-11d1-b603-0000f80367c1",
+        "gpoptions" => "f30e3bbf-9ff0-11d1-b603-0000f80367c1",
         other => return empreinte(other),
     };
     guid(connu).expect("GUID du schéma")
@@ -240,6 +253,7 @@ fn lignee(classe: &str) -> &'static [&'static str] {
         "domainDNS" => &["top", "domain", "domainDNS"],
         "nTDSDSA" => &["top", "applicationSettings", "nTDSDSA"],
         "attributeSchema" => &["top", "attributeSchema"],
+        "msFVE-RecoveryInformation" => &["top", "msFVE-RecoveryInformation"],
         "groupPolicyContainer" => &["top", "container", "groupPolicyContainer"],
         "msDS-PasswordSettings" => &["top", "msDS-PasswordSettings"],
         _ => &["top", "container"],
@@ -323,6 +337,7 @@ pub(crate) fn cle(dn: &str) -> Option<String> {
     Some(out)
 }
 
+#[derive(Clone)]
 pub(crate) struct Fiche {
     pub(crate) guid: Guid,
     pub(crate) parent: Option<Guid>,
@@ -364,6 +379,17 @@ pub(crate) struct Controleur {
     pub(crate) voisins: Option<Vec<Value>>,
     /// Journal Sécurité. `None` : ce compte n’a pas le droit de le lire.
     pub(crate) journal: Option<Vec<Audit>>,
+    /// Modifications de comptes et de groupes auditées par ce contrôleur seul.
+    pub(crate) gestes: Vec<Trace>,
+    /// Premier événement encore gardé. `None` : début du journal illisible.
+    pub(crate) debut: Option<OffsetDateTime>,
+}
+/// Champs d’un événement 4720 à 4781, sous leurs noms Windows.
+#[derive(Clone)]
+pub(crate) struct Trace {
+    pub(crate) id: u64,
+    pub(crate) date: OffsetDateTime,
+    pub(crate) champs: Vec<(&'static str, String)>,
 }
 /// Verrouillage 4740, ou échec Kerberos 4771 quand `echec` est vrai.
 #[derive(Clone)]
@@ -378,6 +404,11 @@ pub(crate) struct Annuaire {
     pub(crate) racine: String,
     pub(crate) domaine: String,
     fiches: Vec<Fiche>,
+    /// Objets supprimés, avec les groupes qui les contenaient. Hors de `fiches`,
+    /// aucune lecture ordinaire ne les atteint.
+    jetes: Vec<(Fiche, Vec<Guid>)>,
+    /// Le compte ne peut pas lister la corbeille.
+    pub(crate) corbeille_fermee: bool,
     usn: u64,
     rid: u32,
     /// Compte Windows de la session, puis identité empruntée éventuelle.
@@ -525,6 +556,8 @@ impl Annuaire {
             racine,
             domaine: domaine.into(),
             fiches: vec![],
+            jetes: vec![],
+            corbeille_fermee: false,
             usn: 41_000,
             rid: 1500,
             session: session.into(),
@@ -552,7 +585,9 @@ impl Annuaire {
         self.fiches.iter().position(|f| f.guid == id)
     }
     pub(crate) fn fiche(&self, id: Guid) -> Option<&Fiche> {
-        self.rang(id).map(|i| &self.fiches[i])
+        self.rang(id)
+            .map(|i| &self.fiches[i])
+            .or_else(|| self.jetes.iter().map(|(f, _)| f).find(|f| f.guid == id))
     }
     pub(crate) fn dn(&self, id: Guid) -> Option<String> {
         let f = self.fiche(id)?;
@@ -785,6 +820,10 @@ impl Annuaire {
         match nom.to_ascii_lowercase().as_str() {
             "objectguid" => Some(vec![f.guid.to_vec()]),
             "distinguishedname" => texte(self.dn(f.guid)?),
+            // Le lien suit l’ancienne unité, même supprimée à son tour.
+            "lastknownparent" => {
+                texte(self.dn(f.valeurs.get("lastKnownParent")?.first()?.as_slice().try_into().ok()?)?)
+            }
             "name" => texte(f.nom.clone()),
             "cn" if f.genre == "CN" => texte(f.nom.clone()),
             "ou" if f.genre == "OU" => texte(f.nom.clone()),
@@ -872,6 +911,12 @@ impl Annuaire {
 
     pub(crate) fn chercher(&mut self, d: &Demande<'_>) -> Result<Vec<Ligne>, u32> {
         self.recherches += 1;
+        // Ce qui ne doit jamais partir sur le réseau, quel que soit l’écran.
+        for clef in d.clefs {
+            let clef = clef.to_lowercase();
+            assert!(!["ms-mcs-admpwd", "msfve-keypackage"].contains(&clef.as_str()), "secret demandé : {clef}");
+            assert!(clef != "msfve-recoverypassword" || d.portee == Portee::Base, "clé demandée dans une liste");
+        }
         let (dus, reste) = std::mem::take(&mut self.reveils)
             .into_iter()
             .partition(|(n, _)| *n <= self.recherches);
@@ -885,6 +930,9 @@ impl Annuaire {
                 return Err(32);
             }
             return self.racine_dse(d.hote, &jetons, d.clefs);
+        }
+        if d.supprimes {
+            return self.chercher_supprimes(d, &jetons);
         }
         let base = self
             .trouver(d.base)
@@ -904,6 +952,25 @@ impl Annuaire {
             let vue = self.vue(id, &jetons, d.descripteur).ok_or(32u32)?;
             if filtre.vrai(&vue) {
                 rows.push(Self::projeter(&vue, d.clefs, d.portee == Portee::Base));
+            }
+        }
+        Ok(rows)
+    }
+    fn chercher_supprimes(&self, d: &Demande<'_>, jetons: &[Sid]) -> Result<Vec<Ligne>, u32> {
+        let seul = d.base.strip_prefix("<GUID=").and_then(|s| guid(s.strip_suffix('>')?));
+        let bac = format!("CN=Deleted Objects,{}", self.racine);
+        match d.portee {
+            _ if self.corbeille_fermee => return Err(32),
+            Portee::Base if seul.is_some() => (),
+            Portee::Enfants if d.base == bac => (),
+            _ => return Err(32),
+        }
+        let filtre = filtre::lire(d.filtre).ok_or(87u32)?;
+        let mut rows = Vec::new();
+        for (f, _) in self.jetes.iter().filter(|(f, _)| seul.is_none_or(|id| id == f.guid)) {
+            let vue = self.vue(f.guid, jetons, 0).ok_or(32u32)?;
+            if filtre.vrai(&vue) {
+                rows.push(Self::projeter(&vue, d.clefs, seul.is_some()));
             }
         }
         Ok(rows)
@@ -1201,10 +1268,16 @@ impl Annuaire {
             let genre = rdn.split_once('=').map_or("CN", |p| p.0).to_uppercase();
             let id = a.creer(parent, &genre, &nom, &classe);
             let i = a.rang(id).expect("fiche créée");
-            if classe == "group" {
+            if matches!(classe.as_str(), "group" | "user") {
                 a.rid += 1;
                 let sid = droits::du_domaine(a.rid);
                 a.fiches[i].valeurs.insert("objectSid".into(), vec![sid]);
+            }
+            if classe == "user" {
+                // Ce que l’annuaire pose seul. 546 : mot de passe facultatif quand rien n’est demandé.
+                for (nom, valeur) in [("primaryGroupID", "513"), ("pwdLastSet", "0"), ("userAccountControl", "546")] {
+                    a.fiches[i].valeurs.insert(nom.into(), vec![valeur.into()]);
+                }
             }
             for m in attrs {
                 let Some(spec) = attribut(&m.attribut) else {
@@ -1245,9 +1318,81 @@ impl Annuaire {
             if !a.enfants(id).is_empty() {
                 return 66;
             }
-            a.effacer(id);
+            a.jeter(id);
             0
         })
+    }
+    /// Suppression ordinaire. Corbeille éteinte, il ne reste rien d’utilisable.
+    pub(crate) fn jeter(&mut self, id: Guid) {
+        let mut f = self.fiche(id).expect("fiche").clone();
+        let groupes = self.suivants(id, "memberOf");
+        let regles = self.regles(&f);
+        self.effacer(id);
+        if !self.corbeille() {
+            return;
+        }
+        let parent = f.parent.take().expect("parent");
+        for (cle, valeur) in [
+            ("isDeleted", b"TRUE".to_vec()),
+            ("lastKnownParent", parent.to_vec()),
+            ("msDS-LastKnownRDN", f.nom.clone().into_bytes()),
+        ] {
+            f.valeurs.insert(cle.into(), vec![valeur]);
+        }
+        let marque: String = f.guid.iter().map(|b| format!("{b:02x}")).collect();
+        f.nom = format!("{}={}\\0ADEL:{marque},CN=Deleted Objects,{}", f.genre, echapper(&f.nom), self.racine);
+        (f.regles, f.isolee, f.modifie, f.usn) = (regles, true, crate::clock::utc(), self.usn);
+        self.jetes.push((f, groupes));
+    }
+    pub(crate) fn corbeille(&self) -> bool {
+        let dn = format!("CN=Recycle Bin Feature,CN=Optional Features,CN=Directory Service,CN=Windows NT,CN=Services,{}", self.configuration());
+        self.trouver(&dn).and_then(|id| self.fiche(id)).is_some_and(|f| f.valeurs.contains_key("msDS-EnabledFeatureBL"))
+    }
+    /// Réanimation : isDeleted retiré et nouveau chemin posé dans la même demande.
+    pub(crate) fn restaurer(&mut self, operateur: &str, cible: &str, mods: &[Modification]) -> u32 {
+        let formes: Vec<_> = mods.iter().map(|m| (m.operation, m.attribut.as_str(), m.valeurs.len())).collect();
+        assert_eq!(formes, [(1, "isDeleted", 0), (2, "distinguishedName", 1)]);
+        let dn = String::from_utf8(mods[1].valeurs[0].clone()).expect("chemin");
+        self.recevoir(operateur, "restauration", cible, json!({"dn":dn}), |a, jetons| {
+            let id = cible.strip_prefix("<GUID=").and_then(|s| guid(s.strip_suffix('>')?));
+            let Some(rang) = a.jetes.iter().position(|(f, _)| Some(f.guid) == id) else {
+                return 32;
+            };
+            let (rdn, parent) = couper(&dn);
+            let Some(dest) = parent.and_then(|p| a.trouver(p)) else {
+                return 32;
+            };
+            let classe = schema(&a.jetes[rang].0.classe);
+            if !a.vue(dest, jetons, 0).expect("destination").autorise(droits::CREER, &[classe]) {
+                return 50;
+            }
+            if a.trouver(&dn).is_some() {
+                return 68;
+            }
+            a.reprendre(rang, dest, &valeur_rdn(rdn).expect("nom"));
+            0
+        })
+    }
+    fn reprendre(&mut self, rang: usize, dest: Guid, nom: &str) {
+        let (mut f, groupes) = self.jetes.remove(rang);
+        for cle in ["isDeleted", "lastKnownParent", "msDS-LastKnownRDN"] {
+            f.valeurs.remove(cle);
+        }
+        (f.nom, f.parent, f.regles, f.isolee) = (nom.into(), Some(dest), vec![], false);
+        let id = f.guid;
+        self.fiches.push(f);
+        for groupe in groupes {
+            if let Some(i) = self.rang(groupe) {
+                self.fiches[i].liens.entry("member".into()).or_default().push(id);
+            }
+        }
+        self.toucher(id);
+    }
+    /// Un autre administrateur restaure l’objet supprimé qui portait ce nom.
+    pub(crate) fn ramener(&mut self, nom: &str, parent: &str) {
+        let rang = self.jetes.iter().position(|(f, _)| f.texte("msDS-LastKnownRDN").as_deref() == Some(nom));
+        let dest = self.trouver(parent).expect("unité");
+        self.reprendre(rang.expect("objet supprimé"), dest, nom);
     }
     pub(crate) fn effacer(&mut self, id: Guid) {
         self.fiches.retain(|f| f.guid != id);
@@ -1328,6 +1473,20 @@ impl Annuaire {
         f.parent = Some(parent);
         f.genre = genre.into();
         id
+    }
+    /// Beaucoup de comptes ordinaires d’un coup, sans rechercher chaque chemin.
+    pub(crate) fn peupler(&mut self, parent: Guid, nombre: u32) {
+        for i in 0..nombre {
+            self.creer(parent, "CN", &format!("Compte {i:04}"), "user");
+            let f = self.fiches.last_mut().expect("fiche");
+            for (nom, valeur) in [
+                ("objectSid", droits::du_domaine(700_000 + i)),
+                ("sAMAccountName", format!("compte{i:04}").into_bytes()),
+                ("userAccountControl", b"512".to_vec()),
+            ] {
+                f.valeurs.insert(nom.into(), vec![valeur]);
+            }
+        }
     }
     pub(crate) fn dater(&mut self, dn: &str, jours: i64) {
         let id = self.trouver(dn).expect("fiche");

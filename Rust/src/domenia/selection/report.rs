@@ -80,6 +80,15 @@ pub(in crate::domenia) fn summary(out: &mut String, list: &Reading, rows: &[(usi
     if rows.is_empty() {
         return;
     }
+    let _ = write!(
+        out,
+        r#"<details class="ad-report"><summary>Bilan de supervision AD · {} objets</summary>
+        <small>Deux diapositives sur tous les objets retenus par la recherche, sans tenir compte des filtres de colonnes. Uniquement des effectifs, sans identité ni chemin. Vérifiez les petits effectifs avant tout partage.</small>
+        <form class="actions"><label class="field"><span>Présentation locale</span><select name="format">
+        <option value="html">HTML autonome</option><option value="pdf">PDF</option><option value="pptx">PowerPoint</option></select></label>
+        <button type="submit" class="soft" data-op="adReport">Exporter le bilan AD</button></form></details>"#,
+        rows.len()
+    );
     let alerts = counts(list, rows);
     if alerts.iter().any(|&n| n > 0) {
         out.push_str(r#"<div class="ad-summary actions"><small>Sur les résultats filtrés</small>"#);
@@ -90,15 +99,6 @@ pub(in crate::domenia) fn summary(out: &mut String, list: &Reading, rows: &[(usi
         }
         out.push_str("</div>");
     }
-    let _ = write!(
-        out,
-        r#"<details class="ad-report"><summary>Bilan de supervision AD · {} objets</summary>
-        <small>Deux diapositives sur tous les objets retenus par la recherche, sans tenir compte des filtres de colonnes. Uniquement des effectifs, sans identité ni chemin. Vérifiez les petits effectifs avant tout partage.</small>
-        <form class="actions"><label class="field"><span>Présentation locale</span><select name="format">
-        <option value="html">HTML autonome</option><option value="pdf">PDF</option><option value="pptx">PowerPoint</option></select></label>
-        <button type="submit" class="soft" data-op="adReport">Exporter le bilan AD</button></form></details>"#,
-        rows.len()
-    );
 }
 
 #[derive(Default)]

@@ -26,9 +26,11 @@ enum Operation {
     OuCreate,
     OuDelete,
     LeafDelete,
+    RecycleRestore,
     AccountEnable,
     AccountUnlock,
     GroupCreate,
+    AccountCreate,
     GroupDelete,
     GroupAdd,
     GroupRemove,
@@ -91,9 +93,11 @@ impl Operation {
                     "ouCreate" => Self::OuCreate,
                     "ouDelete" => Self::OuDelete,
                     "leafDelete" => Self::LeafDelete,
+                    "recycleRestore" => Self::RecycleRestore,
                     "accountEnable" => Self::AccountEnable,
                     "accountUnlock" => Self::AccountUnlock,
                     "groupCreate" => Self::GroupCreate,
+                    "accountCreate" => Self::AccountCreate,
                     "groupDelete" => Self::GroupDelete,
                     "groupAdd" => Self::GroupAdd,
                     "groupRemove" => Self::GroupRemove,
@@ -130,9 +134,11 @@ impl Operation {
             | Self::OuCreate
             | Self::OuDelete
             | Self::LeafDelete
+            | Self::RecycleRestore
             | Self::AccountEnable
             | Self::AccountUnlock
             | Self::GroupCreate
+            | Self::AccountCreate
             | Self::GroupDelete
             | Self::GroupAdd
             | Self::GroupRemove
@@ -174,9 +180,11 @@ impl Operation {
             Self::AccountForceChange => "Changement obligatoire du mot de passe AD",
             Self::OuCreate => "Création d’une unité AD",
             Self::LeafDelete => "Retrait définitif d’un objet AD",
+            Self::RecycleRestore => "Restauration d’un objet AD",
             Self::OuDelete => "Annulation de création d’une unité AD",
             Self::AccountEnable => "Réactivation de compte AD",
             Self::GroupCreate => "Création de groupe AD",
+            Self::AccountCreate => "Création de compte AD désactivé",
             Self::GroupDelete => "Suppression de groupe AD",
             Self::GroupAdd => "Ajout à un groupe AD",
             Self::GroupRemove => "Retrait d’un groupe AD",
@@ -215,8 +223,10 @@ impl Operation {
             Self::DirectoryEdit | Self::AccountDisable | Self::AccountExpiry | Self::AccountForceChange | Self::AccountHarden | Self::AccountEnforceExpiry =>
                 "Vérifier le reçu et la valeur sur la fiche après réplication avant toute autre intervention.",
             Self::LeafDelete => "Contrôler le journal et le parent sans renvoyer la suppression.",
+            Self::RecycleRestore => "Relire la fiche dans l’unité de destination, puis la corbeille, sans renvoyer la restauration.",
             Self::OuCreate | Self::OuDelete => "Relire la branche parente pour contrôler l’unité.",
             Self::AccountEnable => "Relire la fiche dans l’annuaire et contrôler l’activation du compte.",
+            Self::AccountCreate => "Relire le reçu et chercher le compte dans son unité. Ne pas relancer la création.",
             Self::GroupCreate | Self::GroupDelete => "Relire le reçu et vérifier l’unité dans l’annuaire. Une absence peut aussi résulter des droits de lecture.",
             Self::GroupAdd | Self::GroupRemove => "Contrôler le lien direct sur les deux fiches avant toute nouvelle intervention.",
             Self::PasswordChange | Self::PasswordReset => "Consulter le reçu et la date sur la fiche. Une date seule ne prouve pas quelle opération a abouti.",
@@ -378,13 +388,16 @@ fn classify(op: Operation, data: Option<&Value>) -> (Outcome, String) {
         }
         UserMove | GroupMove | DirectoryEdit | AccountDisable | AccountExpiry
         | AccountForceChange | AccountHarden | AccountEnforceExpiry | OuCreate | OuDelete
-        | LeafDelete | AccountEnable | AccountUnlock | GroupCreate | GroupDelete | GroupAdd
+        | LeafDelete | RecycleRestore | AccountEnable | AccountUnlock | GroupCreate | AccountCreate | GroupDelete | GroupAdd
         | GroupRemove | PasswordChange | PasswordReset => match (
             d["verified"].as_bool(),
             d["failed"].as_bool(),
         ) {
             (Some(true), Some(false)) if matches!(op, UserMove | GroupMove) => {
                 (Verified, "Identité et unité de destination vérifiées.")
+            }
+            (Some(true), Some(false)) if op == RecycleRestore => {
+                (Verified, "Objet vivant dans l’unité de destination, même identité.")
             }
             (Some(true), Some(false)) if op == LeafDelete => {
                 (Verified, "Retrait non récursif et parent vérifiés.")
@@ -411,6 +424,9 @@ fn classify(op: Operation, data: Option<&Value>) -> (Outcome, String) {
             }
             (Some(true), Some(false)) if op == GroupCreate => {
                 (Verified, "Création et identité du groupe vérifiées.")
+            }
+            (Some(true), Some(false)) if op == AccountCreate => {
+                (Verified, "Création, identité et état désactivé du compte vérifiés.")
             }
             (Some(true), Some(false)) if op == GroupDelete => (
                 Verified,

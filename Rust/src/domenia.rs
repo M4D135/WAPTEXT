@@ -7,24 +7,37 @@ use std::fmt::Write as _;
 use time::OffsetDateTime;
 
 mod access;
+mod align;
+mod arrival;
 mod account_edit;
+mod authors;
+mod departure;
 pub(crate) mod changes;
 pub(crate) mod desk;
 mod ecarts;
+mod facts;
 pub(crate) mod finder;
 mod group_lifecycle;
 mod groups;
 mod health;
+mod hygiene;
+mod listed;
+mod incident;
 mod ldap_query;
 mod lockouts;
 mod management;
 mod policy;
+mod related;
 mod relations;
 mod render;
 mod retirement;
 mod selection;
 mod timing;
 mod tree;
+mod undo;
+mod recycle;
+mod unit_policy;
+mod wanted;
 mod workspace;
 pub(crate) use policy::gaps;
 pub(crate) use relations::account;
@@ -77,6 +90,9 @@ fn date_ok(s: &str) -> bool {
         .is_ok_and(|date| y >= 1900 && date <= today && date.to_string() == s)
 }
 
+fn plural(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n > 1 { many } else { one })
+}
 fn field<'a>(v: &'a Value, k: &str) -> &'a str {
     v[k].as_str().unwrap_or("").trim()
 }
@@ -141,6 +157,8 @@ struct Branch {
     container: bool,
     expanded: bool,
     live: bool,
+    /// Date de lecture des sous-unités. Vide tant qu’elles n’ont pas été lues.
+    read: String,
 }
 #[derive(Default, Clone)]
 struct Filter {
@@ -346,6 +364,8 @@ struct Reading {
     delta: String,
     changed: BTreeSet<usize>,
     past: bool,
+    /// Numéro du relevé dans la session. Les positions changent quand les plus anciens partent.
+    seq: u64,
 }
 impl Reading {
     fn filtered(&self, index: &Index) -> Vec<(usize, Link)> {
@@ -459,6 +479,11 @@ impl Reading {
         value
     }
 
+    /// Fiche ouverte par un lien ou un identifiant, et non une liste cherchée.
+    fn single(&self) -> bool {
+        self.relation.is_some() || self.request["op"] == "identity"
+    }
+
     fn compare(&mut self, old: &Self) {
         if self.request != old.request || !old.warning.is_empty() || !self.warning.is_empty() {
             return;
@@ -538,6 +563,10 @@ fn reread(row: &Value, read: &mut Read) -> Data {
 pub struct State {
     timings: timing::Session,
     health_sources: Option<health::live::Selection>,
+    /// Dix relevés au plus par contrôleur. Ils partent avec la session et le compte.
+    health_series: health::Series,
+    unit_policy: Option<unit_policy::View>,
+    recycle: recycle::Bin,
     tab: &'static str,
     branches: Vec<Branch>,
     tree_page: usize,
@@ -557,6 +586,12 @@ pub struct State {
     edit_plan: Option<account_edit::Draft>,
     recent_ous: BTreeMap<String, crate::clock::Instant>,
     group_plan: Option<group_lifecycle::Draft>,
+    arrival: Option<arrival::Arrival>,
+    departure: Option<departure::Departure>,
+    align: Option<align::Align>,
+    listed: Option<listed::Listed>,
+    /// Saisie gardée après un aperçu refusé, expiré ou à corriger.
+    arrival_form: Value,
     pair: [Option<Value>; 2],
     groups: String,
     observations: Filter,
@@ -566,8 +601,13 @@ pub struct State {
     ldap_comparison: Option<String>,
     directory_form: Value,
     records: Vec<Value>,
+    /// Reçu dont l’action inverse est prête à être confirmée sur la fiche ouverte.
+    undoing: Option<undo::Undoing>,
     desk: desk::Desk,
+    hygiene: hygiene::Hygiene,
     gaps: ecarts::View,
+    readings: u64,
+    trail: related::Trail,
 }
 impl State {
     fn current(&self) -> Option<&Reading> {
@@ -608,6 +648,7 @@ impl State {
         self.edit_plan = None;
         self.group_plan = None;
         self.membership = None;
+        self.undoing = None;
         self.detail = None;
         self.preview = None;
         self.groups.clear()
@@ -617,7 +658,9 @@ impl State {
     pub(crate) fn cancel_plans(&mut self) -> bool {
         let mut dropped = self.edit_plan.take().is_some();
         dropped |= self.group_plan.take().is_some();
+        dropped |= self.arrival_unready();
         dropped |= self.membership.take().is_some();
+        dropped |= self.undoing.take().is_some();
         dropped |= self.desk.pending.take().is_some();
         dropped |= self.retirement.as_mut().is_some_and(|r| r.disarm());
         dropped |= self.selection.unready();
@@ -634,6 +677,7 @@ impl State {
         self.tab = "search";
         self.close();
         if past {
+            self.trail = related::Trail::default();
             self.reveal(self.branch);
         }
         Ok(())
@@ -654,7 +698,8 @@ impl State {
             self.branch
         };
         self.live_branch(branch)?;
-        let raw = read(&req)?;
+        // Une liste collée se relit objet par objet, par GUID.
+        let raw = if req["op"] == "ids" { listed::gather(&req, read)? } else { read(&req)? };
         let (mut rows, warning) = rows(raw, "list", field(&req, "base"))?;
         if req["op"] == "identity"
             && (rows.len() != 1
@@ -672,6 +717,7 @@ impl State {
             }
         }
         let bytes = rows.iter().map(|r| r.to_string().len()).sum();
+        self.readings += 1;
         let mut list = Reading {
             when: stamp(),
             at: desk::now(),
@@ -681,6 +727,7 @@ impl State {
             rows,
             warning,
             filter: Filter::default(),
+            seq: self.readings,
             bytes,
             delta: String::new(),
             changed: BTreeSet::new(),
@@ -709,6 +756,9 @@ impl State {
             }
         }
         let kept = reload.then(|| self.selection.reloaded(&list));
+        if !reload {
+            self.leave(list.single());
+        }
         self.history.push(list);
         while self.history.len() > 1
             && (self.history.len() > HISTORY
@@ -811,6 +861,9 @@ impl State {
         if matches!(op, "groupCreate" | "groupDelete") {
             return self.group_request(op);
         }
+        if op == "accountCreate" {
+            return self.arrival_request();
+        }
         if matches!(
             op,
             "groupAdd" | "groupRemove" | "passwordChange" | "passwordReset"
@@ -887,6 +940,9 @@ impl State {
                 message = "La nouvelle fiche ne permet pas de confirmer le résultat. Actualisez la liste et vérifiez le compte.".into();
             }
         }
+        if request["action"] == "DirectoryPassword" && !failed {
+            self.arrival_password(&request, verified);
+        }
         if !verified {
             self.close();
         }
@@ -939,12 +995,21 @@ impl State {
         if !matches!(op, "groupCreate" | "groupDelete" | "open") {
             self.group_plan = None;
         }
+        if op != "open" && !arrival::handles(op) {
+            self.arrival_unready();
+        }
+        if op != "open" {
+            self.undoing = None;
+        }
         match op {
             "openObject" if self.selection.in_series() || self.reviewing_links() => {
                 return Err(SERIES.into());
             }
             _ if self.reviewing_links() && !matches!(op, "open" | "clear") => {
                 response = self.links_action(input, query)?;
+                self.sync_arrival();
+                self.sync_departure();
+                self.sync_align();
             }
             _ if self.selection.in_series() && !matches!(op, "open" | "clear") => {
                 response = self.series_action(input, query)?;
@@ -973,10 +1038,21 @@ impl State {
             "cancelEditPlan" => self.edit_plan = None,
             "adPrepareDraft" => self.prepare_draft(input, query)?,
             "adDraftNext" => self.draft_next(input, query)?,
+            "recycleRestore" => response = self.execute_restore(input, query)?,
+            "adRecycle" | "adRecycleRead" | "prepareRecycleRestore" => {
+                self.recycle_action(op, input, query)?;
+                if op == "adRecycleRead" {
+                    response["message"] = json!(self.recycle_said());
+                }
+            }
             _ if edit == Some(op) => response = self.execute_edit(input, query)?,
             _ if edit.is_some() => self.prepare_edit(input, query)?,
             _ if desk::handles(op) => response = self.desk_action(op, input, query, &index)?,
             "prepareGroupCreate" | "prepareGroupDelete" => self.prepare_group(input, query)?,
+            _ if arrival::handles(op) => response = self.arrival_action(op, input, query)?,
+            _ if align::handles(op) => response = self.align_action(op, input, query)?,
+            _ if listed::handles(op) => response = self.list_action(op, input, query)?,
+            _ if departure::handles(op) => response = self.departure_action(op, input, &index, query)?,
             "cancelGroupPlan" => self.group_plan = None,
             "groupCreate" | "groupDelete" => response = self.execute_group(input, query)?,
             "open" => (),
@@ -1027,6 +1103,9 @@ impl State {
                     "query":text,"prefix":prefix,"recursive":field(input,"recursive")=="1"});
                 self.search(request, query, false, None)?
             }
+            "adTeam" | "adGroupUse" => self.related_action(op, input, query)?,
+            "adCardBack" => self.card_back(query)?,
+            "adCardList" => self.card_list()?,
             "findGroup" | "findMember" | "findManager" => {
                 let detail = self
                     .detail
@@ -1097,7 +1176,14 @@ impl State {
             "detail" => self.details(query)?,
             "adPolicy" => self.account_policy(input, query)?,
             "adPolicyCompare" => self.compare_policy(input)?,
-            "adDelegation" => response["acl"] = self.read_delegation(input, query)?,
+            "adDelegation" => {
+                let acl = self.read_delegation(input, query)?;
+                if let Some(detail) = self.detail.as_mut().filter(|_| acl["at"].is_string()) {
+                    detail["aclAt"] = acl["at"].clone();
+                }
+                response["acl"] = acl
+            }
+            "adUnitPolicy" | "adUnitCompare" => self.unit_policy(op, input, query)?,
             "adFieldRead" => {
                 let reading = self.read_field(input, query)?;
                 let (message, established) = account_edit::reading::notice(&reading);
@@ -1117,8 +1203,12 @@ impl State {
             "explainGroup" => self.explain_group(input, query)?,
             "lockouts" => self.lockouts(input, query)?,
             "lastLogons" => self.last_logons(input, query)?,
+            "adChanges" => self.authors(input, query)?,
+            "adHygiene" | "adHygieneUnit" | "adHygieneProbe" | "adAccountReview" => {
+                response = self.hygiene_action(input, query, &index)?
+            }
             "saveCard" | "saveSearch" | "records" | "reviewRecord" | "forgetRecord" | "recordA"
-            | "recordB" | "reopenSearch" | "checkRecord" => {
+            | "recordB" | "reopenSearch" | "checkRecord" | "undoRecord" => {
                 response = self.workspace_action(op, input, query)?;
             }
             "accountEnable" | "accountUnlock" | "groupAdd" | "groupRemove" | "passwordChange"
@@ -1196,6 +1286,7 @@ impl State {
                 self.branch = 0;
                 self.tab = "search";
                 self.position = None;
+                self.trail = related::Trail::default();
                 self.close();
             }
             "observed" => {
@@ -1281,6 +1372,10 @@ impl State {
                 response["export"] = json!(out)
             }
             _ => return Err("Commande de consultation inconnue.".into()),
+        }
+        // Un constat importé garde ses propres dates : il ne compte pas comme un relevé de la session.
+        if response["health"].is_object() && response["health"]["reportDate"].is_null() {
+            self.health_series.push(&response["health"]);
         }
         response["html"] = json!(self.render(&index, selected, &response));
         self.desk.timeline = None;

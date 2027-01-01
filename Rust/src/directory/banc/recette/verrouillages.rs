@@ -77,7 +77,10 @@ fn du_compte_verrouille_au_poste_puis_au_deverrouillage() {
     // La dernière connexion par contrôleur se lit au même endroit, pas au bout de la fiche.
     let (suite, reste) = apres.split_once("data-op=\"lastLogons\"").expect("dernière connexion");
     assert_eq!(suite.matches("<button").count(), 1, "aucun autre geste entre les deux");
-    assert!(!reste.contains("lastLogons"));
+    // Seule la synthèse d’incident reprend ce bouton, à la fin du même volet.
+    let (entre, synthese) = reste.split_once(r#"<details class="ad-incident">"#).expect("synthèse d’incident");
+    let (_, fin) = synthese.split_once("</details>").unwrap();
+    assert!(!entre.contains("lastLogons") && !fin.contains("lastLogons"));
     let question = c.demander(json!({"op":"accountUnlock"})).unwrap();
     assert!(crate::string(&question["question"]).contains("camille.exemple"));
     let _ = c.repondre(&question, false, "");

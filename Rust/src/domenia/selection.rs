@@ -29,6 +29,11 @@ impl Selection {
         self.ids.len()
     }
 
+    /// Coche exactement ces objets, déjà bornés par l’appelant.
+    pub(super) fn take(&mut self, rows: &[Value]) {
+        self.ids = rows.iter().take(LIMIT).map(guid).collect();
+    }
+
     pub(super) fn only(&self) -> bool {
         self.only
     }
@@ -635,19 +640,23 @@ impl State {
         } else if series.items.iter().any(|(_, s)| *s == Step::Uncertain) {
             out.push_str(r#"<p class="ws-alert">Série arrêtée. Un résultat est incertain. Vérifiez le compte dans l’annuaire avant toute nouvelle intervention.</p>"#);
         }
-        out.push_str(r#"<div class="ws-scroll"><table><thead><tr><th>Compte</th><th>Nom</th><th>Type</th><th>Suivi</th></tr></thead><tbody>"#);
+        let mut columns = vec![("account", "Compte"), ("name", "Nom"), ("kind", "Type"), ("state", "Suivi")];
+        let day = series.edit.as_ref().filter(|_| series.operation == "accountExpiry").map(|v| field(v, "value"));
+        if day.is_some() {
+            columns.insert(3, ("day", "Dernier jour demandé"));
+        }
+        // Tableau commun : la file se trie, se copie et s’enregistre en CSV.
+        let mut sheet = crate::feuille::Sheet::new("ad-queue", "File des comptes", &columns).scope(list.when.clone()).wrap();
         for &(i, step) in &series.items {
             let row = &list.rows[i];
-            let _ = write!(
-                out,
-                "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
-                e(field(row, "account")),
-                e(field(row, "name")),
-                kind(row),
-                step.label()
-            );
+            let mut cells = vec![row["account"].clone(), row["name"].clone(), json!(kind(row)), json!(step.label())];
+            if let Some(day) = day {
+                cells.insert(3, if day.is_empty() { json!("Aucune échéance") } else { crate::feuille::date(day) });
+            }
+            sheet.row(i, Value::Null, false, cells);
         }
-        out.push_str("</tbody></table></div></section>");
+        sheet.write(&mut out);
+        out.push_str("</section>");
         Some(out)
     }
 }

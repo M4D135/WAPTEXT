@@ -38,6 +38,24 @@ pub(crate) fn application(nom: &str) -> String {
 
 /// Groupe des techniciens délégués sur la branche.
 pub(crate) const SUPPORT: &str = "CN=GG Support annuaire,OU=Administration,DC=wxdemo,DC=local";
+/// Un compte ou un groupe de plus dans l’unité donnée, avec son propre SID.
+pub(crate) fn ajouter(parent: &str, nom: &str, classe: &str, compte: &str) -> String {
+    annuaire::avec(|a| ajouter_dans(a, parent, nom, classe, compte))
+}
+pub(crate) fn ajouter_dans(a: &mut Annuaire, parent: &str, nom: &str, classe: &str, compte: &str) -> String {
+    let parent = a.trouver(parent).expect("unité");
+    let rid = 5000 + a.enfants(parent).len() as u32 + compte.len() as u32 * 100;
+    let id = a.creer(parent, "CN", nom, classe);
+    let dn = a.dn(id).expect("chemin");
+    a.poser_octets(&dn, "objectSid", vec![droits::du_domaine(rid)]);
+    a.poser(&dn, "sAMAccountName", &[compte]);
+    if classe == "user" {
+        a.poser(&dn, "userAccountControl", &["512"]);
+    } else {
+        a.poser(&dn, "groupType", &[&SECURITE_GLOBALE.to_string()]);
+    }
+    dn
+}
 /// Rendre un attribut illisible aux techniciens délégués, comme une
 /// délégation incomplète. La valeur existe toujours sur le serveur.
 pub(crate) fn masquer(dn: &str, attribut: &str) {
@@ -83,10 +101,100 @@ pub(crate) fn verrouiller(dn: &str, evenements: &[(i64, Option<&str>)]) {
         a.ecritures.clear();
     });
 }
-fn refuser(dn: &str, regle: impl FnOnce(droits::Sid) -> Regle) {
+/// Identifiant de sécurité écrit d’un objet du domaine.
+pub(crate) fn identifiant(dn: &str) -> String {
+    let sid = annuaire::avec(|a| a.fiche(a.trouver(dn).expect("objet")).and_then(|f| f.sid()));
+    crate::directory::lockouts::sid_text(&sid.expect("identité")).expect("SID")
+}
+/// Un geste audité par un seul contrôleur, il y a tant de minutes.
+pub(crate) fn auditer(dc: usize, id: u64, minutes: i64, champs: &[(&'static str, &str)]) {
+    let mut lus = vec![("SubjectUserName", "tech.delegue".to_owned()), ("SubjectDomainName", "WXDEMO".to_owned())];
+    lus.extend(champs.iter().map(|(cle, valeur)| (*cle, (*valeur).to_owned())));
+    annuaire::avec(|a| {
+        a.controleurs[dc].gestes.push(annuaire::Trace {
+            id,
+            date: crate::clock::utc() - Duration::minutes(minutes),
+            champs: lus,
+        })
+    });
+}
+pub(crate) fn refuser(dn: &str, regle: impl FnOnce(droits::Sid) -> Regle) {
     annuaire::avec(|a| {
         let qui = a.fiche(a.trouver(SUPPORT).expect("support")).and_then(|f| f.sid());
         a.regle(dn, regle(qui.expect("identité")));
+    });
+}
+
+/// Stratégies d’exemple.
+pub(crate) const A: &str = "aaaaaaaa-0000-4000-8000-000000000001";
+pub(crate) const B: &str = "bbbbbbbb-0000-4000-8000-000000000002";
+
+/// Deux stratégies, l’une imposée en haut de la branche des postes, l’autre liée à un site.
+pub(crate) fn strategies() {
+    annuaire::avec(|a| {
+        let racine = a.trouver(RACINE).unwrap();
+        let systeme = a.creer(racine, "CN", "System", "container");
+        let dossier = a.creer(systeme, "CN", "Policies", "container");
+        for (id, titre) in [(A, "Demo Impression"), (B, "Demo Énergie")] {
+            let fiche = a.creer(dossier, "CN", &format!("{{{id}}}"), "groupPolicyContainer");
+            let dn = a.dn(fiche).unwrap();
+            a.poser(&dn, "displayName", &[titre]);
+        }
+        let lien = |id: &str, options: u8| format!("[LDAP://CN={{{id}}},CN=Policies,CN=System,{RACINE};{options}]");
+        a.poser(&sous("OU=990_AA,OU=SITES,OU=WINDOWS 11,OU=Postes"), "gPLink", &[&lien(A, 0)]);
+        a.poser(&sous("OU=Postes"), "gPLink", &[&lien(B, 2)]);
+    });
+}
+
+/// Mot de passe et clés inventés : aucun essai ne doit les retrouver dans une réponse.
+pub(crate) const MOT: &str = "Fictif-Opale-7";
+pub(crate) const CLE: &str = "000011-000022-000033-000044-000055-000066-000077-000088";
+/// Un poste sous Windows LAPS avec deux clés BitLocker, son voisin sous l’ancien LAPS.
+pub(crate) fn secrets() {
+    annuaire::avec(|a| {
+        let site = "OU=990_AA,OU=SITES,OU=WINDOWS 11,OU=Postes";
+        let fin = filetime(crate::clock::utc() + Duration::days(20)).to_string();
+        let poste = sous(&format!("CN=P990001AA123001,{site}"));
+        a.poser(&poste, "msLAPS-PasswordExpirationTime", &[&fin]);
+        a.poser(&poste, "msLAPS-Password", &[&json!({"n":"admin-fictif","p":MOT,"t":"1"}).to_string()]);
+        a.poser(&sous(&format!("CN=P990001AA123002,{site}")), "ms-Mcs-AdmPwdExpirationTime", &[&fin]);
+        let id = a.trouver(&poste).expect("poste");
+        for (n, valeur) in [(1u8, CLE), (2, "pas-une-clef")] {
+            let cle = a.creer(id, "CN", &format!("2026-12-0{n}T08:00:00-00:00{{{n}}}"), "msFVE-RecoveryInformation");
+            let dn = a.dn(cle).expect("clé");
+            a.poser_octets(&dn, "msFVE-RecoveryGuid", vec![[&[n, 0, 0, 0xA0][..], &[7; 12]].concat()]);
+            a.poser(&dn, "msFVE-RecoveryPassword", &[valeur]);
+            a.dater(&dn, 40 - i64::from(n));
+        }
+        a.ecritures.clear();
+    });
+}
+
+/// Fonction facultative du domaine. L’objet existe toujours, éteint au départ.
+const OPTION: &str = "CN=Recycle Bin Feature,CN=Optional Features,CN=Directory Service,CN=Windows NT,CN=Services,CN=Configuration,DC=wxdemo,DC=local";
+/// Corbeille activée, avec un compte à deux groupes, un poste, un groupe et une unité
+/// supprimée après son occupant.
+pub(crate) fn corbeille() {
+    annuaire::avec(|a| {
+        if a.corbeille() {
+            return;
+        }
+        a.poser(OPTION, "msDS-EnabledFeatureBL", &[&format!("CN=Partitions,CN=Configuration,{RACINE}")]);
+        for nom in ["GG Accueil", "GG Mobile"] {
+            a.membre(&application(nom), &sous("CN=Jetable Inactif,OU=Essais"), true);
+        }
+        a.membre(&sous("CN=GG Jetable,OU=Essais"), &sous("CN=Voisin Témoin,OU=Essais"), true);
+        for objet in [
+            "CN=Jetable Inactif,OU=Essais",
+            "CN=GG Jetable,OU=Essais",
+            "CN=P990001BB123001,OU=990_BB,OU=SITES,OU=WINDOWS 11,OU=Postes",
+            "CN=Jetable Actif,OU=Unité pleine,OU=Essais",
+            "OU=Unité pleine,OU=Essais",
+        ] {
+            let id = a.trouver(&sous(objet)).unwrap_or_else(|| panic!("{objet}"));
+            a.jeter(id);
+        }
+        a.ecritures.clear();
     });
 }
 
@@ -214,6 +322,11 @@ pub(crate) fn installer() {
 
     // Configuration, schéma et contrôleurs.
     let config = c.objet(RACINE, "CN=Configuration", "container");
+    let mut option = config.clone();
+    for nom in ["Services", "Windows NT", "Directory Service", "Optional Features", "Recycle Bin Feature"] {
+        option = c.objet(&option, &format!("CN={nom}"), "container");
+    }
+    assert_eq!(option, OPTION);
     let schema_dn = c.objet(&config, "CN=Schema", "container");
     definir(&mut c, &schema_dn, "description", Some(1024));
     definir(&mut c, &schema_dn, "info", Some(1024));
@@ -227,6 +340,12 @@ pub(crate) fn installer() {
     // Les extensions 8 à 15 manquent, comme sur un domaine sans messagerie.
     for n in 1..=7 {
         definir(&mut c, &schema_dn, &format!("extensionAttribute{n}"), Some(1024));
+    }
+    // Lus par la revue des comptes. Seuls leurs identifiants servent.
+    for nom in ["manager", "servicePrincipalName", "adminCount", "msDS-AllowedToDelegateTo"] {
+        if c.0.trouver(&format!("CN={nom},{schema_dn}")).is_none() {
+            definir(&mut c, &schema_dn, nom, None);
+        }
     }
     let sites = c.objet(&config, "CN=Sites", "container");
     let demo = c.objet(&sites, "CN=Demo", "container");
@@ -271,6 +390,8 @@ pub(crate) fn installer() {
             services,
             voisins,
             journal: Some(vec![]),
+            gestes: vec![],
+            debut: Some(crate::clock::utc() - Duration::days(60)),
         });
     }
     c.0.pdc = Some("srv-demo1.wxdemo.local".into());

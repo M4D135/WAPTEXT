@@ -117,6 +117,17 @@ pub(crate) fn account(request: &Value) -> Result<Vec<Value>, String> {
             "user" => one("Compte utilisateur", &place(dn), "Supprimé"),
             _ => return Err(UNREAD.into()),
         },
+        "recycleRestore" => {
+            let dest = field(&request["destination"], "dn");
+            let kind = field(object, "kind");
+            let label = match kind {
+                "ou" => "Unité",
+                "group" => "Groupe",
+                "computer" => "Compte du poste",
+                _ => "Compte utilisateur",
+            };
+            one(label, "Dans la corbeille", &place(&crate::directory::recycle::path(kind, name, dest)))
+        }
         "groupDelete" => one("Groupe", &place(dn), "Supprimé"),
         "groupCreate" => {
             let kind = object["groupType"].as_i64().and_then(|n| i32::try_from(n).ok());
@@ -124,6 +135,22 @@ pub(crate) fn account(request: &Value) -> Result<Vec<Value>, String> {
             let mut rows = vec![row("Groupe", "Absent", &place(dn)), row("Type", NEW, &kind)];
             if !field(object, "description").is_empty() {
                 rows.push(row("Description", NEW, field(object, "description")));
+            }
+            rows
+        }
+        "accountCreate" => {
+            let mut rows = vec![
+                row("Compte", "Absent", &place(dn)),
+                row("Identifiant Windows", NEW, field(object, "account")),
+                row("Nom de connexion", NEW, field(object, "upn")),
+                row("État", NEW, "Désactivé, sans mot de passe ni groupe"),
+            ];
+            for (key, label, ..) in crate::directory::arrival::copied() {
+                let value = field(&object["fields"], key);
+                if !value.is_empty() {
+                    let value = if key == "manager" { place(value) } else { value.into() };
+                    rows.push(row(label, NEW, &value));
+                }
             }
             rows
         }
@@ -201,6 +228,7 @@ mod tests {
             request["object"]["locked"] = json!(true);
             request["object"]["lockout"] = json!(AT);
             match op {
+                "accountCreate" => request["object"]["upn"] = json!("c.exemple@exemple.test"),
                 "accountHarden" => request["value"] = json!("required"),
                 "accountExpiry" => request["value"] = json!("2090-06-30"),
                 "directoryEdit" => {
@@ -213,7 +241,7 @@ mod tests {
                 assert!(!label.is_empty() && !before.is_empty() && before != after, "{op} {label}");
             }
         }
-        for op in ["", "accountCreate", "Move"] {
+        for op in ["", "operationInconnue", "Move"] {
             assert_eq!(account(&edit(op, "", false, AT)).unwrap_err(), UNREAD);
         }
     }

@@ -31,12 +31,35 @@ fn delegation(out: &mut String, row: &Value) {
     out.push_str(". Ces indices ne garantissent pas l’autorisation d’agir.</small>");
 }
 
+/// Portée de la prochaine recherche, en toutes lettres. La page la suit pendant la saisie.
+fn scope_text(req: &Value) -> String {
+    format!(
+        "Portée · {} · {} · {}",
+        match field(req, "kind") {
+            "user" => "utilisateurs",
+            "computer" => "postes",
+            "group" => "groupes",
+            _ => "tous les objets",
+        },
+        if req["recursive"] == true {
+            "unité et sous-unités"
+        } else {
+            "unité seule"
+        },
+        if req["prefix"] == true {
+            "commence par"
+        } else {
+            "correspondance exacte"
+        }
+    )
+}
+
 /// Fiche portée par une ligne. `open` reprend le bouton qui l’ouvre. Sans lui, la fiche est
 /// déjà lue et affichée.
-fn card(row: &Value, index: &Index, link: &Link, open: Option<(&str, String)>) -> String {
+pub(super) fn card(row: &Value, index: &Index, link: &Link, open: Option<(&str, String)>) -> String {
     crate::studio::target(&described(row, index, link, open))
 }
-fn described(row: &Value, index: &Index, link: &Link, open: Option<(&str, String)>) -> Value {
+pub(super) fn described(row: &Value, index: &Index, link: &Link, open: Option<(&str, String)>) -> Value {
     let kind = field(row, "kind");
     let login = field(row, "account");
     let seen = (kind == "user")
@@ -158,7 +181,7 @@ fn disabled(yes: bool) -> &'static str {
         ""
     }
 }
-fn select(out: &mut String, id: &str, title: &str, current: &str, options: &[(&str, &str)]) {
+pub(super) fn select(out: &mut String, id: &str, title: &str, current: &str, options: &[(&str, &str)]) {
     let _ = write!(
         out,
         r#"<label class="field grow"><span>{title}</span><select name="{id}">"#
@@ -169,7 +192,7 @@ fn select(out: &mut String, id: &str, title: &str, current: &str, options: &[(&s
     }
     out.push_str("</select></label>");
 }
-fn warn(out: &mut String, message: &str) {
+pub(super) fn warn(out: &mut String, message: &str) {
     if !message.is_empty() {
         let _ = write!(out, r#"<p class="ws-alert">{}</p>"#, e(message));
     }
@@ -318,6 +341,9 @@ fn ldap_marker(r: &Reading) -> &'static str {
     }
 }
 fn scope(r: &Reading) -> String {
+    if r.request["op"] == "ids" {
+        return "Objets d’une liste".into();
+    }
     if let Some(dn) = &r.relation {
         return format!("Relation · {}", e(dn));
     }
@@ -372,6 +398,7 @@ fn group_differences(out: &mut String, a: &Value, b: &Value) {
             .map(|(_, dn)| *dn)
             .enumerate(),
         None,
+        "",
     );
     for (title, names, other) in [
         ("Observés seulement dans A", &left, &right),
@@ -387,6 +414,7 @@ fn group_differences(out: &mut String, a: &Value, b: &Value) {
                 .map(|(_, dn)| *dn)
                 .enumerate(),
             None,
+            "",
         );
     }
     out.push_str("</div>");
@@ -397,20 +425,23 @@ fn directory_names<'a>(
     note: &str,
     names: impl Iterator<Item = (usize, &'a str)>,
     action: Option<(&str, bool)>,
+    cover: &str,
 ) {
     let names = names.collect::<Vec<_>>();
     let _ = write!(
         out,
         r#"<div class="stack"><h3>{title} · {}</h3>"#,
-        names.len()
+        // Une liste vide avec une réserve n’est pas un zéro.
+        if names.is_empty() && !note.is_empty() { "–".into() } else { names.len().to_string() }
     );
     warn(out, note);
+    out.push_str(cover);
     if !names.is_empty() {
         let extra = if action.is_some_and(|(_, manage)| manage) { r#"<th class="tw-skip">Retrait</th>"# } else { "" };
         let search = if action.is_some() { r#"<th class="tw-skip">Annuaire</th>"# } else { "" };
         let _ = write!(
             out,
-            r#"<div class="ws-scroll"><table class="ad-names" aria-label="{title}"><thead><tr><th>Chemin</th>{search}{extra}</tr></thead><tbody>"#
+            r#"<div class="ws-scroll"><table class="ad-names" aria-label="{title}"><thead><tr><th>Nom, unité et chemin</th>{search}{extra}</tr></thead><tbody>"#
         );
         let blank = action.map_or("", |(_, manage)| if manage { "<td></td><td></td>" } else { "<td></td>" });
         let (on, kind) = if matches!(action, Some(("findMember", _))) {
@@ -423,7 +454,7 @@ fn directory_names<'a>(
             let action = action.filter(|_| relations::target(dn).is_some());
             let _ = write!(
                 out,
-                r#"<tr{}><td class="mono">{}</td>"#,
+                r#"<tr{}><td>{}</td>"#,
                 linked(
                     on,
                     kind,
@@ -431,7 +462,7 @@ fn directory_names<'a>(
                     action.map(|(op, _)| json!([op, i.to_string()])),
                     action.filter(|(_, manage)| *manage).map(|_| i),
                 ),
-                e(dn)
+                facts::named(dn)
             );
             if let Some((op, manage)) = action {
                 let _ = write!(
@@ -533,9 +564,11 @@ impl State {
             ("archive", "Objets déjà lus"),
             ("history", "Historique"),
             ("records", "Relevés et interventions"),
+            ("adHygiene", "Hygiène"),
+            ("adRecycle", "Corbeille"),
             ("desk", "Espace local"),
         ] {
-            let on = tab == self.tab || tab == "adGaps" && self.tab == "gaps";
+            let on = tab == self.tab || tab == "adGaps" && self.tab == "gaps" || tab == "adRecycle" && self.tab == "recycle";
             let style = if on {
                 "gradient"
             } else {
@@ -548,9 +581,15 @@ impl State {
             );
         }
         self.links_button(&mut out);
-        out.push_str(r#"</div><span class="tag">Active Directory</span></div>"#);
+        out.push_str(r#"</div>"#);
+        // La page complète ce repère selon les fonctions actives et la consultation seule.
+        let _ = write!(
+            out,
+            r#"<span class="tag ad-banner"><span class="ad-mode">Lecture</span> · {}</span></div>"#,
+            e(&self.branches.get(self.branch).map_or("", |b| b.name.as_str()))
+        );
         access::rights_panel(&mut out);
-        health::panel(&mut out, &response["health"]);
+        health::panel(&mut out, &response["health"], &self.health_series);
         if let Some(verified) = response["verified"].as_bool() {
             let class = if verified { "note" } else { "ws-alert" };
             let _ = write!(
@@ -570,62 +609,116 @@ impl State {
             }
             "observations" => self.users_panel(&mut out, index, selected),
             "comparison" => self.compare_panel(&mut out),
+            "adHygiene" => self.hygiene_panel(&mut out, index),
+            "recycle" => self.recycle_panel(&mut out),
             "gaps" => self.gaps_panel(&mut out, selected.len()),
             _ => {
-                self.explorer(&mut out);
-                let label = if self.branch == 0 {
-                    "Retirer ma préférence d’unité"
-                } else {
-                    "Mémoriser cette unité"
-                };
+                // Emplacement · au-dessus des volets. Un aperçu à confirmer prend toute la largeur.
+                if self.group_plan.is_some() {
+                    self.group_tools(&mut out);
+                }
+                self.arrival_panel(&mut out);
+                self.undo_panel(&mut out);
+                if self.edit_plan.is_some() {
+                    self.edit_tools(&mut out);
+                }
+                self.departure_panel(&mut out);
+                self.align_panel(&mut out);
+                let card = self.preview.filter(|_| self.current().is_some());
                 let _ = write!(
                     out,
-                    r#"<details class="ad-default"><summary>Unité de travail</summary><p>Retrouvez votre unité dans Espace local. Son chemin et son identité seront vérifiés avant de la sélectionner.</p><button class="outline" data-op="deskBase">{label}</button></details>"#
+                    r#"<div class="ad-explorer{}">"#,
+                    if card.is_some() { " ad-has-card" } else { "" }
                 );
-                if self.branch != 0 {
-                    out.push_str(r#"<button class="link ad-default" data-op="deskBaseAuto">Ouvrir cette unité par défaut</button>"#);
+                self.tree_zone(&mut out);
+                self.list_zone(&mut out, index, response);
+                if let Some((i, reading)) = card.zip(self.current()) {
+                    out.push_str(r#"<section class="ad-zone ad-zone-card" aria-label="Fiche" tabindex="-1">"#);
+                    self.object_panel(
+                        &mut out,
+                        index,
+                        self.detail.as_ref().unwrap_or(&reading.rows[i]),
+                        response,
+                    );
+                    out.push_str("</section>");
                 }
-                self.scope_controls(&mut out);
-                self.group_tools(&mut out);
-                self.edit_tools(&mut out);
-                self.retirement_panel(&mut out, true);
-                if self.preview.is_none() {
-                    self.timeline_panel(&mut out);
-                }
-                if let Some(reading) = self.current() {
-                    if let Some(i) = self.preview {
-                        self.object_panel(
-                            &mut out,
-                            index,
-                            self.detail.as_ref().unwrap_or(&reading.rows[i]),
-                            response,
-                        )
-                    }
-                    self.results(&mut out, index, reading, response["columnsOpen"] == true);
-                    if !reading.past && !reading.rows.is_empty() {
-                        out.push_str(r#"<div class="actions ad-copy"><button class="outline" data-op="deskSave">Conserver hors connexion</button><button class="outline" data-op="deskQueue">Préparer une collecte</button><small>Sur tous les objets retenus par la recherche, sans tenir compte des filtres de colonnes.</small></div>"#);
-                    }
-                }
+                out.push_str("</div>");
             }
         }
         out.push_str("</div>");
         out
     }
 
-    fn explorer(&self, out: &mut String) {
-        let b = &self.branches[self.branch];
-        out.push_str(r#"<div class="ws-pair ad-explorer">"#);
+    /// Volet de gauche : l’arbre, puis ce qui concerne l’unité choisie.
+    fn tree_zone(&self, out: &mut String) {
+        out.push_str(r#"<section class="ad-zone ad-zone-tree" aria-label="Arbre des unités" tabindex="-1">"#);
         self.tree_panel(out);
+        out.push_str(r#"<section class="card ad-unit-tools"><h2>Outils de l’unité</h2>"#);
+        let label = if self.branch == 0 {
+            "Retirer ma préférence d’unité"
+        } else {
+            "Mémoriser cette unité"
+        };
+        let _ = write!(
+            out,
+            r#"<details class="ad-default"><summary>Unité de travail</summary><p>Retrouvez votre unité dans Espace local. Son chemin et son identité seront vérifiés avant de la sélectionner.</p><button class="outline" data-op="deskBase">{label}</button></details>"#
+        );
+        if self.branch != 0 {
+            out.push_str(r#"<button class="link ad-default" data-op="deskBaseAuto">Ouvrir cette unité par défaut</button>"#);
+        }
+        self.scope_controls(out);
+        // Emplacement · créer dans l’unité, puis étudier son retrait.
+        if self.group_plan.is_none() {
+            self.group_tools(out);
+        }
+        self.arrival_form(out);
+        if self.edit_plan.is_none() {
+            self.edit_tools(out);
+        }
+        self.retirement_panel(out, true);
+        if self.preview.is_none() {
+            self.timeline_panel(out);
+        }
+        out.push_str("</section></section>");
+    }
+
+    /// Volet du milieu : la portée, la recherche et ses résultats.
+    fn list_zone(&self, out: &mut String, index: &Index, response: &Value) {
+        out.push_str(r#"<section class="ad-zone ad-zone-list" aria-label="Recherche et résultats" tabindex="-1">"#);
+        if self.preview.is_none() {
+            let mut back = String::new();
+            self.trail_buttons(&mut back);
+            if !back.is_empty() {
+                let _ = write!(out, r#"<div class="actions">{back}</div>"#);
+            }
+        }
+        self.search_panel(out);
+        self.listed_panel(out);
+        if let Some(reading) = self.current() {
+            self.results(out, index, reading, response["columnsOpen"] == true);
+            if !reading.past && !reading.rows.is_empty() {
+                out.push_str(r#"<div class="actions ad-copy"><button class="outline" data-op="deskSave">Conserver hors connexion</button><button class="outline" data-op="deskQueue">Préparer une collecte</button><small>Sur tous les objets retenus par la recherche, sans tenir compte des filtres de colonnes.</small></div>"#);
+            }
+        }
+        // Emplacement · sous les résultats.
+        self.unit_policy_panel(out);
+        out.push_str("</section>");
+    }
+
+    fn search_panel(&self, out: &mut String) {
+        let b = &self.branches[self.branch];
         let req = &self.directory_form;
         let _ = write!(
             out,
             r#"<form class="card ad-query"><h2>Rechercher dans {}</h2>
-             <details><summary>Chemin LDAP</summary><code class="ad-path">{}</code></details>
+             <p class="ad-scope" role="status">{}</p>
+             <details class="ad-dn"><summary>Chemin LDAP</summary><code class="ad-path">{}</code></details>
              <label class="field"><span>Nom, compte, DNS ou identifiant</span>
              <input name="query" type="search" value="{}" maxlength="4100" placeholder="Nom, compte, DNS, DN, guid:… ou sid:…" autocomplete="off">
              <small>En mode exact, collez le DN complet de l’objet ou utilisez guid: ou sid: avec l’identifiant complet. Pour un objet sous l’unité choisie, cochez « Inclure les sous-unités ».</small></label>
              <div class="actions">"#,
             e(&b.name),
+            scope_text(req),
             e(if self.branch == 0 {
                 &crate::enterprise::active().scope
             } else {
@@ -665,7 +758,7 @@ impl State {
             check(req["recursive"] == true)
         );
         self.ldap_panel(out);
-        out.push_str("</form></div>");
+        out.push_str("</form>");
     }
 
     fn selection_toolbar(
@@ -681,11 +774,21 @@ impl State {
                 .iter()
                 .filter(|(i, _)| self.selection.contains(&r.rows[*i]))
                 .count();
+        let remaining = selection::LIMIT - count;
+        let all = rows.len() - (count - hidden);
         let _ = write!(
             out,
             r#"<div class="ad-selection actions"><strong role="status">{count} / {} sélectionnés</strong>"#,
             selection::LIMIT
         );
+        if remaining == 0 {
+            out.push_str(r#"<small class="ad-limit">Limite atteinte. Décochez un objet pour en ajouter un autre.</small>"#);
+        } else if !self.selection.only() && all > remaining {
+            let _ = write!(
+                out,
+                r#"<small>Encore {remaining} au maximum. Filtrez la liste pour tout ajouter.</small>"#
+            );
+        }
         if hidden > 0 {
             let _ = write!(out, r#"<small>dont {hidden} hors filtre</small>"#);
         }
@@ -754,7 +857,7 @@ impl State {
             .len();
         let _ = write!(
             out,
-            r#"<section class="card"><div class="between"><div><h2>{} sur {} objets · {}</h2><p>{} · {}</p></div>
+            r#"<section class="card"><div class="between"><div><h2>{} sur {} objets · {}</h2><p>{} · {} {}</p></div>
           <div class="actions"><button class="outline" data-op="refresh"{ldap}>Actualiser</button>
           <button class="outline" data-op="saveSearch"{ldap}{}>Mémoriser la recherche</button>
           <button class="outline" data-op="saveList"{}>Enregistrer la liste</button>
@@ -764,6 +867,11 @@ impl State {
             e(&self.branches[r.branch].name),
             scope(r),
             formats::text(&r.when),
+            facts::cover(if r.warning.is_empty() {
+                ("full", "Lecture complète")
+            } else {
+                ("partial", "Lecture partielle")
+            }),
             disabled(r.relation.is_some() || r.request["op"] != "list"),
             disabled(rows.is_empty()),
             disabled(linked == 0),
@@ -778,7 +886,7 @@ impl State {
         self.checkpoint_panel(out,r);
         warn(out, &r.warning);
         if !r.delta.is_empty() {
-            let _ = write!(out, r#"<p class="note">{}</p>"#, formats::text(&r.delta));
+            let _ = write!(out, r#"<p class="note"><span>{}</span></p>"#, formats::text(&r.delta));
         }
         if r.rows.is_empty() {
             out.push_str("<p>Aucun objet visible avec ces critères. Vérifiez le périmètre et les sous-unités.</p></section>");
@@ -790,6 +898,13 @@ impl State {
             )
         }
         let f = &r.filter;
+        // Sans critère actif, les filtres se replient : les lignes viennent plus haut.
+        let active = f.rules.len() + [&f.text, &f.facet, &f.column].iter().filter(|v| !v.is_empty()).count();
+        let _ = write!(
+            out,
+            r#"<div class="ad-list-tools"><details class="ad-refine"{}><summary>Filtrer et trier · {active}</summary>"#,
+            if self.preview.is_some() || active == 0 { "" } else { " open" }
+        );
         let _ = write!(
             out,
             r#"<form class="stack"><div class="actions"><label class="field grow"><span>Dans les résultats</span>
@@ -867,21 +982,23 @@ impl State {
         if r.delta.is_empty() {
             out.push_str("<small>La comparaison nécessite deux lectures complètes de la même recherche. Utilisez Actualiser.</small>");
         }
-        out.push_str(r#"</details><div class="actions"><button type="submit" class="soft" data-op="filter">Filtrer</button></div></form><div class="between">"#);
-        if !f.text.is_empty() || !f.facet.is_empty() || !f.column.is_empty() || !f.rules.is_empty()
-        {
+        out.push_str(r#"</details><div class="actions"><button type="submit" class="soft" data-op="filter">Filtrer</button></div></form></details>"#);
+        let columns = selection::Columns::for_list(r, &self.columns);
+        columns.controls(out, &self.columns, columns_open);
+        selection::report::summary(out, r, &rows);
+        out.push_str(r#"</div><div class="between">"#);
+        if active > 0 {
             out.push_str(r#"<button type="button" class="link" data-op="filter">Effacer les critères</button>"#);
         }
         if r.warning.is_empty() {
-            out.push_str("<small>Ouvrez un nom pour consulter sa fiche.</small>");
+            if self.preview.is_none() {
+                out.push_str("<small>Ouvrez un nom pour consulter sa fiche.</small>");
+            }
         } else {
             out.push_str("<small>Lecture partielle. Les filtres portent uniquement sur les objets reçus. Une absence ici ne prouve pas une absence dans l’annuaire.</small>");
         }
         out.push_str("</div>");
-        let columns = selection::Columns::for_list(r, &self.columns);
         self.selection_toolbar(index, out, r, &rows);
-        selection::report::summary(out, r, &rows);
-        columns.controls(out, &self.columns, columns_open);
         if rows.is_empty() {
             out.push_str("<p>Aucun résultat pour ce filtre.</p></section>");
             return;
@@ -896,6 +1013,8 @@ impl State {
         out.push_str(r#"<div class="ad-results">"#);
         let mut sheet = Sheet::new("ad-resultats", "Résultats de l’annuaire", &titles)
             .pick("adPick")
+            .current(self.preview)
+            .reading(r.seq)
             .scope(format!("{}/{:?}/{}", self.branches[r.branch].dn, r.relation, r.request))
             .note("Les filtres de colonnes changent seulement cette liste. Les boutons de la recherche, « Enregistrer la liste » et « Afficher dans Postes » compris, portent sur tous les objets retenus par la recherche.");
         for (i, link) in rows.iter() {
@@ -912,13 +1031,14 @@ impl State {
         out.push_str("</div><p>Le rapprochement utilise le parc actuellement visible. Un lien utilisateur signale un compte relevé par WAPT, sans indication de propriété du poste.</p></section>");
     }
 
+    /// La fiche se lit par volets. Chacun est une section nommée, que la page
+    /// présente en onglets : `ad-pane-etat`, `-actions`, `-liens`, `-details`.
     fn object_panel(&self, out: &mut String, index: &Index, row: &Value, response: &Value) {
         let detail = self.detail.is_some();
         let _ = write!(
             out,
-            r#"<section class="card tint ad-card"><div class="between"{}><div><span class="caps">{} · {}</span><h2>{}</h2></div>
-            <div class="actions"><button data-op="detail">{}</button>{}<button class="outline" data-op="close">Fermer la fiche</button></div></div>
-            <p class="mono">{}</p><dl class="ws-grid">"#,
+            r#"<section class="card tint ad-card"><div class="between"{}><div><span class="caps">{} · {}</span><h2>{}</h2><p class="ad-place">{}</p></div>
+            <div class="actions"><button data-op="detail">{}</button>"#,
             card(
                 row,
                 index,
@@ -930,14 +1050,42 @@ impl State {
             kind(row),
             if detail { "Détail" } else { "Aperçu" },
             label(row, "name"),
+            e(&facts::place(field(row, "dn"))),
             if detail {
                 "Actualiser la fiche"
             } else {
                 "Lire la fiche et les groupes"
-            },
-            crate::lien::button(row),
-            label(row, "dn")
+            }
         );
+        self.trail_buttons(out);
+        let _ = write!(
+            out,
+            r#"{}<button class="outline" data-op="close">Fermer la fiche</button></div></div>{}"#,
+            crate::lien::button(row),
+            facts::path(field(row, "dn"), "Chemin complet")
+        );
+        let read = if detail {
+            field(row, "localDate")
+        } else {
+            self.current().map_or("", |r| r.when.as_str())
+        };
+        let _ = write!(
+            out,
+            r#"<p class="ad-fresh">{} le {}</p>"#,
+            if detail { "Fiche lue" } else { "Aperçu de la liste lue" },
+            formats::cell(read)
+        );
+        warn(out, field(row, "localWarning"));
+        if detail {
+            facts::blind(out, row);
+        }
+
+        // Volet État · où en est l’objet, maintenant.
+        out.push_str(r#"<section class="ad-pane ad-pane-etat" aria-label="État"><dl class="ws-grid">"#);
+        // L’essentiel d’abord : ce qui a été lu et ce qui arrive ensuite.
+        if detail {
+            facts::summary(out, row);
+        }
         for (key, name) in [
             ("account", "Compte"),
             ("display", "Nom affiché"),
@@ -946,7 +1094,6 @@ impl State {
             ("department", "Service"),
             ("office", "Bureau"),
             ("changed", "Modification AD"),
-            ("localDate", "Lecture de la fiche"),
         ] {
             let value = field(row, key);
             if !value.is_empty() {
@@ -986,78 +1133,8 @@ impl State {
             {
                 let _ = write!(out, "<div><dt>Groupe</dt><dd>{}</dd></div>", e(&label));
             }
-            for (key, title) in [
-                ("upn", "Identifiant principal"),
-                ("mail", "Adresse de messagerie"),
-                ("phone", "Téléphone"),
-                ("title", "Fonction"),
-                ("location", "Emplacement"),
-                (
-                    "manager",
-                    if row["kind"] == "user" {
-                        "Responsable"
-                    } else {
-                        "Gestionnaire"
-                    },
-                ),
-                ("description", "Description"),
-            ] {
-                if key == "manager" && relations::target(field(row, key)).is_some() {
-                    let _ = write!(
-                        out,
-                        r#"<div{}><dt>{title}</dt><dd><button class="link" data-op="findManager">{}</button></dd></div>"#,
-                        linked(
-                            "account",
-                            "",
-                            field(row, key),
-                            Some(json!(["findManager"])),
-                            None
-                        ),
-                        label(row, key)
-                    );
-                } else if !field(row, key).is_empty() {
-                    let _ = write!(
-                        out,
-                        "<div><dt>{title}</dt><dd>{}</dd></div>",
-                        label(row, key)
-                    );
-                }
-            }
         }
         out.push_str("</dl>");
-        warn(out, field(row, "localWarning"));
-        // La page y ajoute la note gardée sur ce PC, si elle existe. Un ordinateur reconnu sans
-        // ambiguïté dans WAPT partage la note de sa fiche de poste. « also » retrouve celle prise
-        // avant ce lien.
-        if matches!(field(row, "kind"), "user" | "computer") {
-            let own = format!("{}:{}", field(row, "kind"), field(row, "id"));
-            let host = match index.link(row).indices[..] {
-                // Sans UUID sûr, la note n’aurait pas de clef. Elle reste sur l’objet de l’annuaire.
-                [i] if field(row, "kind") == "computer" && index.eligible(i) => {
-                    Some(format!("host:{}", field(&index.hosts[i], "uuid")))
-                }
-                _ => None,
-            };
-            let _ = match host {
-                Some(host) => write!(
-                    out,
-                    r#"<div class="actions"><button class="outline" data-view="Traiter" data-key="{}" data-also="{}">Note et rappel…</button></div>"#,
-                    e(&host),
-                    e(&own)
-                ),
-                None => write!(
-                    out,
-                    r#"<div class="actions"><button class="outline" data-view="Traiter" data-key="{}">Note et rappel…</button></div>"#,
-                    e(&own)
-                ),
-            };
-        }
-        if detail {
-            access::field_rights(out, row);
-        }
-        if detail && matches!(field(row, "kind"), "user" | "computer") {
-            delegation(out, row);
-        }
         // Un compte verrouillé montre d’abord l’origine, puis le geste qui la suit et la dernière connexion.
         let locked = detail && row["locked"] == true;
         if locked {
@@ -1091,11 +1168,32 @@ impl State {
             if locked {
                 self.render_logons(out, row);
             }
-            access::delegation_panel(out, row, &response["acl"]);
-            policy::panel(out, row);
-            account_edit::reading::panel(out, row, &response["fieldRead"]);
-            self.retirement_panel(out, false);
-            self.edit_fields(out, row);
+        }
+        // La page y ajoute la note gardée sur ce PC, si elle existe. Un ordinateur reconnu sans
+        // ambiguïté dans WAPT partage la note de sa fiche de poste. « also » retrouve celle prise
+        // avant ce lien.
+        if matches!(field(row, "kind"), "user" | "computer") {
+            let own = format!("{}:{}", field(row, "kind"), field(row, "id"));
+            let host = match index.link(row).indices[..] {
+                // Sans UUID sûr, la note n’aurait pas de clef. Elle reste sur l’objet de l’annuaire.
+                [i] if field(row, "kind") == "computer" && index.eligible(i) => {
+                    Some(format!("host:{}", field(&index.hosts[i], "uuid")))
+                }
+                _ => None,
+            };
+            let _ = match host {
+                Some(host) => write!(
+                    out,
+                    r#"<div class="actions"><button class="outline" data-view="Traiter" data-key="{}" data-also="{}">Note et rappel…</button></div>"#,
+                    e(&host),
+                    e(&own)
+                ),
+                None => write!(
+                    out,
+                    r#"<div class="actions"><button class="outline" data-view="Traiter" data-key="{}">Note et rappel…</button></div>"#,
+                    e(&own)
+                ),
+            };
         }
         if field(row, "kind") != "group" {
             let link = index.link(row);
@@ -1157,70 +1255,163 @@ impl State {
             }
         }
         if detail {
-            self.management_panel(out, row);
-            self.queue_link_button(out);
-            self.group_delete_button(out, row);
             if !locked {
                 self.render_lockouts(out, index, row);
                 self.render_logons(out, row);
             }
-            self.object_history(out, row);
-            self.timeline_panel(out);
-            self.compare_detail(out, row);
-            out.push_str(r#"<div class="actions"><button class="outline" data-op="saveCard">Conserver pour comparaison</button><button class="outline" data-op="deskPin">Épingler au dossier</button><button class="link" data-op="records">Ouvrir les relevés locaux</button></div>"#);
-            self.desk.procedure_actions(out, row);
-            let _ = write!(
-                out,
-                r#"<form class="actions"><label class="field fill"><span>Relations directes</span>
-                 <input name="filter" type="search" value="{}" placeholder="Nom de groupe, membre ou unité" maxlength="175"></label>
-                 <button class="soft" data-op="groups">Filtrer les relations</button></form><div class="ws-grid">"#,
-                e(&self.groups)
-            );
-            let needle = fold(&self.groups);
-            for (k, name, partial) in [
-                ("groups", "Groupes directs", "groupsPartial"),
-                ("members", "Membres directs", "membersPartial"),
-            ] {
-                if k == "members" && field(row, "kind") != "group" {
-                    continue;
-                }
-                out.push_str(r#"<div class="stack">"#);
-                let doubt = field(row, if k == "groups" { "groupsDoubt" } else { "membersDoubt" });
-                let note = if doubt == "hidden" {
-                    "Liste non accessible au compte actif. Des liens peuvent exister."
-                } else if row[partial] != false || !row[k].is_array() {
-                    "Liste partielle ou indisponible dans ce périmètre."
-                } else if doubt == "unproven" {
-                    "Aucun lien visible. Le droit de lire cette liste n’a pas pu être établi."
-                } else {
-                    ""
-                };
-                directory_names(
-                    out,
-                    name,
-                    note,
-                    row[k]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .enumerate()
-                        .filter_map(|(i, v)| v.as_str().map(|s| (i, s)))
-                        .filter(|(_, s)| !s.trim().is_empty() && fold(s).contains(&needle)),
-                    Some((
-                        if k == "groups" {
-                            "findGroup"
-                        } else {
-                            "findMember"
-                        },
-                        (row["kind"] == "group") == (k == "members"),
-                    )),
-                );
-                out.push_str("</div>");
-            }
-            out.push_str("</div>");
-            self.nested_panel(out, row);
+        }
+        if detail && row["kind"] == "user" && self.recovery_object().is_some_and(|o| o["id"] == row["id"]) {
+            let pending = self.edit_plan.is_some() || self.group_plan.is_some();
+            incident::panel(out, row, &response["acl"], pending);
+        }
+        // Emplacement · fiche / État.
+        out.push_str("</section>");
+        if detail {
+            self.actions_pane(out, row);
+            self.links_pane(out, row);
+            self.details_pane(out, row, response);
         }
         out.push_str("</section>")
+    }
+
+    /// Volet Actions · tout ce qui prépare un changement ou garde une trace.
+    fn actions_pane(&self, out: &mut String, row: &Value) {
+        out.push_str(r#"<section class="ad-pane ad-pane-actions" aria-label="Actions">"#);
+        self.password_actions(out, row);
+        if self.recovery_object().is_some() {
+            self.edit_fields(out, row);
+            self.align_button(out, row);
+            self.departure_button(out, row);
+            self.retirement_panel(out, false);
+        }
+        self.group_delete_button(out, row);
+        self.desk.procedure_actions(out, row);
+        out.push_str(r#"<div class="actions"><button class="outline" data-op="saveCard">Conserver pour comparaison</button><button class="outline" data-op="deskPin">Épingler au dossier</button><button class="link" data-op="records">Ouvrir les relevés locaux</button></div>"#);
+        // Emplacement · fiche / Actions.
+        out.push_str("</section>");
+    }
+
+    /// Volet Groupes et membres · liens directs, principaux et imbriqués, puis leur gestion.
+    fn links_pane(&self, out: &mut String, row: &Value) {
+        out.push_str(r#"<section class="ad-pane ad-pane-liens" aria-label="Groupes et membres">"#);
+        self.management_panel(out, row);
+        self.queue_link_button(out);
+        let _ = write!(
+            out,
+            r#"<form class="actions"><label class="field fill"><span>Relations directes</span>
+             <input name="filter" type="search" value="{}" placeholder="Nom de groupe, membre ou unité" maxlength="175"></label>
+             <button class="soft" data-op="groups">Filtrer les relations</button></form><div class="ws-grid">"#,
+            e(&self.groups)
+        );
+        let needle = fold(&self.groups);
+        for (k, name, partial) in [
+            ("groups", "Groupes directs", "groupsPartial"),
+            ("members", "Membres directs", "membersPartial"),
+        ] {
+            if k == "members" && field(row, "kind") != "group" {
+                continue;
+            }
+            out.push_str(r#"<div class="stack">"#);
+            let doubt = field(row, if k == "groups" { "groupsDoubt" } else { "membersDoubt" });
+            let note = if doubt == "hidden" {
+                "Liste non accessible au compte actif. Des liens peuvent exister."
+            } else if row[partial] != false || !row[k].is_array() {
+                "Liste partielle ou indisponible dans ce périmètre."
+            } else if doubt == "unproven" {
+                "Aucun lien visible. Le droit de lire cette liste n’a pas pu être établi."
+            } else {
+                ""
+            };
+            directory_names(
+                out,
+                name,
+                note,
+                row[k]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .enumerate()
+                    .filter_map(|(i, v)| v.as_str().map(|s| (i, s)))
+                    .filter(|(_, s)| !s.trim().is_empty() && fold(s).contains(&needle)),
+                Some((
+                    if k == "groups" {
+                        "findGroup"
+                    } else {
+                        "findMember"
+                    },
+                    (row["kind"] == "group") == (k == "members"),
+                )),
+                &facts::cover(facts::coverage(row, k)),
+            );
+            out.push_str("</div>");
+        }
+        out.push_str("</div>");
+        self.nested_panel(out, row);
+        self.uses_panel(out, row);
+        self.compare_detail(out, row);
+        // Emplacement · fiche / Groupes et membres.
+        out.push_str("</section>");
+    }
+
+    /// Volet Détails · coordonnées, équipe, attributs, droits et historiques.
+    fn details_pane(&self, out: &mut String, row: &Value, response: &Value) {
+        out.push_str(r#"<section class="ad-pane ad-pane-details" aria-label="Détails"><dl class="ws-grid">"#);
+        for (key, title) in [
+            ("upn", "Identifiant principal"),
+            ("mail", "Adresse de messagerie"),
+            ("phone", "Téléphone"),
+            ("title", "Fonction"),
+            ("location", "Emplacement"),
+            (
+                "manager",
+                if row["kind"] == "user" {
+                    "Responsable"
+                } else {
+                    "Gestionnaire"
+                },
+            ),
+            ("description", "Description"),
+        ] {
+            if key == "manager" && relations::target(field(row, key)).is_some() {
+                let _ = write!(
+                    out,
+                    r#"<div{}><dt>{title}</dt><dd><button class="link" data-op="findManager" title="{}">{}</button> <small>{}</small></dd></div>"#,
+                    linked(
+                        "account",
+                        "",
+                        field(row, key),
+                        Some(json!(["findManager"])),
+                        None
+                    ),
+                    label(row, key),
+                    e(&relations::segment(field(row, key))),
+                    e(&facts::place(field(row, key)))
+                );
+            } else if !field(row, key).is_empty() {
+                let _ = write!(
+                    out,
+                    "<div><dt>{title}</dt><dd>{}</dd></div>",
+                    label(row, key)
+                );
+            }
+        }
+        out.push_str("</dl>");
+        self.team_panel(out, row);
+        access::field_rights(out, row);
+        if matches!(field(row, "kind"), "user" | "computer") {
+            delegation(out, row);
+        }
+        if self.recovery_object().is_some() {
+            access::delegation_panel(out, row, &response["acl"]);
+            policy::panel(out, row);
+            account_edit::reading::panel(out, row, &response["fieldRead"]);
+            account_edit::attributes::inventory(out, row);
+        }
+        self.render_authors(out, row);
+        self.object_history(out, row);
+        self.timeline_panel(out);
+        // Emplacement · fiche / Détails.
+        out.push_str("</section>");
     }
 
     fn compare_detail(&self, out: &mut String, row: &Value) {

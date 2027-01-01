@@ -6,11 +6,52 @@ use super::{
     group_lifecycle::{guid, safe},
     json, membership, permitted, split_dn, Data, Directory, Result, Value,
 };
+#[cfg(any(windows, test))]
+use super::unit;
 
-pub(crate) const LIMIT: usize = 6;
+pub(crate) const LIMIT: usize = 16;
 pub(crate) const LEVELS: usize = 6;
 pub(super) const STALE: &str =
     "La stratégie n’a pas pu être reliée à cette fiche. Relisez la fiche du compte.";
+
+const UNREAD: &str = "Cette unité a changé ou ses liens ne sont pas lisibles avec ce compte. Actualisez sa branche.";
+
+/// Une unité à lire, ou deux à comparer. Le chemin et l’identifiant viennent de l’arbre lu.
+fn units_asked(req: &Value) -> Result<Vec<(&str, &str)>> {
+    permitted(false)?;
+    let rows = req["units"].as_array().filter(|v| (1..=2).contains(&v.len())).ok_or(UNREAD)?;
+    let read = |v: &Value| v.as_object().is_some_and(|o| o.len() == 2);
+    let units: Vec<_> = rows.iter().map(|v| (super::field(v, "id"), super::field(v, "dn"))).collect();
+    let unit = |(id, dn): &(&str, &str)| {
+        guid(id) && dn.get(..3).is_some_and(|s| s.eq_ignore_ascii_case("OU=")) && browse::in_scope(dn, false)
+    };
+    if req.as_object().map(|m| m.len()) != Some(2)
+        || !rows.iter().all(read)
+        || !units.iter().all(unit)
+        || units.len() == 2 && units[0].0.eq_ignore_ascii_case(units[1].0)
+    {
+        return Err(UNREAD.into());
+    }
+    Ok(units)
+}
+
+/// Une unité : ses liens dans l’ordre de force. Deux : leurs écarts.
+#[cfg(any(windows, test))]
+fn present(units: &[(&str, &str)], read: &[Value]) -> Data {
+    if read.len() != units.len() || units.iter().zip(read).any(|((id, _), v)| v["unit"] != **id) {
+        return Err(UNREAD.into());
+    }
+    let mut out = match read {
+        [one] => {
+            let u = unit::read(one);
+            json!({"lines":u.lines.iter().map(unit::Line::json).collect::<Vec<_>>(),"gaps":u.gaps,"note":unit::NOTE})
+        }
+        [a, b] => unit::compare(a, b),
+        _ => return Err(UNREAD.into()),
+    };
+    out["units"] = json!(units.iter().zip(read).map(|((id, _), v)| json!({"id":id,"name":v["name"]})).collect::<Vec<_>>());
+    Ok(out)
+}
 
 fn target(req: &Value) -> Result<membership::Target<'_>> {
     permitted(false)?;
@@ -109,15 +150,14 @@ pub(super) struct Link {
 
 // Reconstituer les DN depuis des GUID valides. Une URL, un serveur,
 // un autre domaine ou une syntaxe partielle ne sont jamais résolus.
+// Le dernier lien de l’attribut est le plus fort : au-delà de la limite, ce
+// sont les premiers qui manquent.
 pub(super) fn links(mut raw: &str) -> Option<(Vec<Link>, bool)> {
     if raw.len() > 16_384 || raw.chars().any(char::is_control) {
         return None;
     }
     let mut found = Vec::new();
     while !raw.is_empty() {
-        if found.len() == LIMIT {
-            return Some((found, true));
-        }
         let (part, rest) = raw.strip_prefix('[')?.split_once(']')?;
         let (path, options) = part.rsplit_once(';')?;
         if !path.get(..7)?.eq_ignore_ascii_case("LDAP://") {
@@ -141,7 +181,9 @@ pub(super) fn links(mut raw: &str) -> Option<(Vec<Link>, bool)> {
         });
         raw = rest;
     }
-    Some((found, false))
+    let extra = found.len().saturating_sub(LIMIT);
+    found.drain(..extra);
+    Some((found, extra > 0))
 }
 
 // Lecture du conteneur le plus proche vers la racine gérée. Une unité
@@ -194,7 +236,29 @@ pub(super) fn inheritance(mut levels: Vec<Value>, limited: bool) -> Value {
 }
 
 impl Directory {
+    fn read_units(&self, req: &Value, stop: &(dyn Fn() -> bool + Sync)) -> Data {
+        let units = units_asked(req)?;
+        #[cfg(any(windows, test))]
+        {
+            use super::{ldap, system, Scope};
+            self.with_account(Scope::Directory, |credential| {
+                if credential.is_some_and(|c| !c.domain_account()) {
+                    return Err(super::CREDENTIAL.into());
+                }
+                let read = system::with_user(credential, || ldap::policy::units(&units, stop))?;
+                present(&units, &read)
+            })
+        }
+        #[cfg(not(any(windows, test)))]
+        {
+            let _ = (units, stop);
+            Err(super::WINDOWS.into())
+        }
+    }
     pub(crate) fn read_policy(&self, req: &Value, stop: &(dyn Fn() -> bool + Sync)) -> Data {
+        if req.get("units").is_some() {
+            return self.read_units(req, stop);
+        }
         let user = target(req)?;
         if stop() {
             return Err(browse::CANCELLED.into());
@@ -325,8 +389,11 @@ mod tests {
             "[LDAP://cn={{11111111-2222-4333-8444-555555555555}},cn=policies,cn=system,{};2]",
             active().root
         );
-        let (list, more) = links(&item.repeat(LIMIT + 1)).unwrap();
+        // Le premier lien, le plus faible, est celui qui manque.
+        let weak = item.replace(";2]", ";1]");
+        let (list, more) = links(&(weak + &item.repeat(LIMIT))).unwrap();
         assert!(more && list.len() == LIMIT && list[0].enabled && list[0].enforced);
+        assert!(!links(&item.repeat(LIMIT)).unwrap().1);
         assert!(!links(&item.replace(";2]", ";1]")).unwrap().0[0].enabled);
         for bad in [
             item.replace("LDAP://", "LDAP://host/"),
@@ -338,5 +405,30 @@ mod tests {
         ] {
             assert!(links(&bad).is_none())
         }
+    }
+
+    #[test]
+    fn deux_unites_distinctes_du_perimetre_et_rien_d_autre() {
+        let id = |n: u32| format!("{n:08}-2222-4333-8444-555555555555");
+        let one = |n: u32| json!({"id":id(n),"dn":format!("OU=U{n},{}",active().scope)});
+        let ask = |units: Value| json!({"action":"DirectoryPolicy","units":units});
+        assert_eq!(units_asked(&ask(json!([one(1), one(2)]))).unwrap().len(), 2);
+        let mut outside = one(1);
+        outside["dn"] = json!("OU=Ailleurs,DC=autre,DC=test");
+        let mut account = one(1);
+        account["dn"] = json!(format!("CN=Compte,{}", active().scope));
+        let mut extra = ask(json!([one(1)]));
+        extra["server"] = json!("x");
+        for bad in [ask(json!([])), ask(json!([one(1), one(1)])), ask(json!([one(1), one(2), one(3)])),
+            ask(json!([outside])), ask(json!([account])), extra] {
+            assert!(units_asked(&bad).is_err(), "{bad}");
+        }
+        // Une autre unité recréée au même chemin ne prête pas ses liens.
+        let asked = one(1);
+        let asked = [(asked["id"].as_str().unwrap(), asked["dn"].as_str().unwrap())];
+        let mut read = json!({"unit":id(9),"name":"U1","entries":[],"partial":false,"inherit":true,"parents":[],"limited":false});
+        assert!(present(&asked, &[read.clone()]).is_err());
+        read["unit"] = json!(id(1));
+        assert_eq!(present(&asked, &[read]).unwrap()["units"][0]["name"], "U1");
     }
 }

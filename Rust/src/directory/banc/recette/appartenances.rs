@@ -31,7 +31,7 @@ fn une_liste_de_membres_illisible_n_est_jamais_annoncee_vide() {
     masquer(&groupe, "member");
     c.fiche(&groupe);
     assert!(c.texte().contains(
-        "Membres directs · 0 Liste non accessible au compte actif. Des liens peuvent exister."
+        "Membres directs · – Liste non accessible au compte actif. Des liens peuvent exister."
     ));
 }
 
@@ -57,7 +57,7 @@ fn le_groupe_principal_se_lit_a_part_des_membres_directs() {
     assert!(c.texte().contains("Groupes directs · 0"));
     c.voir(json!({"op":"nestedGroups","key":"groups"}));
     let page = c.bloc("Groupes imbriqués · 0", 500);
-    assert!(page.contains("Groupe principal · CN=GG Équipe"), "{page}");
+    assert!(page.contains("Groupe principal · GG Équipe Groupes › Applications"), "{page}");
     assert!(!page.contains("Lecture partielle"), "{page}");
     // Retour depuis ce groupe : les deux listes restent séparées.
     c.fiche(&application("GG Équipe"));
@@ -65,7 +65,8 @@ fn le_groupe_principal_se_lit_a_part_des_membres_directs() {
     let page = c.bloc("Membres directs · 1", 400);
     assert!(page.contains("CN=Sacha Démo") && !page.contains("Alex"), "{page}");
     let page = c.bloc("Membres par groupe principal · 1", 400);
-    assert!(page.contains("CN=Alex Principal") && !page.contains("Sacha"), "{page}");
+    assert!(!page.contains("Sacha"), "{page}");
+    assert_eq!(c.lignes("ad-principal"), ["Alex Principal Utilisateurs › Technique Utilisateur"]);
     assert!(page.contains("ne se retire pas comme un membre direct"));
 }
 

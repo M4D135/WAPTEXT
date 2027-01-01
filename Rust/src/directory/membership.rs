@@ -30,6 +30,8 @@ pub(super) struct Plan<'a> {
     pub(super) object: Target<'a>,
     pub(super) group: Target<'a>,
     pub(super) add: bool,
+    /// Compte désactivé, annoncé comme tel dans la confirmation.
+    pub(super) disabled: bool,
 }
 
 pub(super) fn reserved_group(name: &str, account: &str) -> bool {
@@ -105,7 +107,10 @@ fn probe(req: &Value) -> Result<(Target<'_>, Target<'_>)> {
 }
 
 fn prepare(req: &Value) -> Result<Plan<'_>> {
-    if req["action"] != "DirectoryMembership" || req.as_object().map(|o| o.len()) != Some(4) {
+    let disabled = req["disabled"] == true && req["object"]["kind"] == "user";
+    if req["action"] != "DirectoryMembership"
+        || req.as_object().map(|o| o.len()) != Some(4 + usize::from(disabled))
+    {
         return Err(INVALID.into());
     }
     let add = match req["operation"].as_str() {
@@ -114,11 +119,11 @@ fn prepare(req: &Value) -> Result<Plan<'_>> {
         _ => return Err(INVALID.into()),
     };
     let (object, group) = pair(req)?;
-    Ok(Plan { object, group, add })
+    Ok(Plan { object, group, add, disabled })
 }
 
 pub(crate) fn question(req: &Value) -> Result<String> {
-    let Plan { object, group, add } = prepare(req)?;
+    let Plan { object, group, add, disabled } = prepare(req)?;
     let (verb, link, effect) = if add {
         ("Ajouter", "au", "accorder des accès")
     } else {
@@ -129,8 +134,9 @@ pub(crate) fn question(req: &Value) -> Result<String> {
     } else {
         "le poste"
     };
+    let state = if disabled { " Le compte est désactivé et le restera." } else { "" };
     Ok(format!(
-        "{verb} {kind} « {} » ({}) {link} groupe « {} » ({}) ?\n\nCompte\n{}\nGroupe\n{}\n\nSeule cette appartenance directe sera modifiée. Ce changement peut {effect} au compte. Les autres membres et les autorisations du groupe restent inchangés.",
+        "{verb} {kind} « {} » ({}) {link} groupe « {} » ({}) ?\n\nCompte\n{}\nGroupe\n{}\n\nSeule cette appartenance directe sera modifiée. Ce changement peut {effect} au compte.{state} Les autres membres et les autorisations du groupe restent inchangés.",
         object.name, object.account, group.name, group.account, object.dn, group.dn
     ))
 }

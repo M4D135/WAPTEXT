@@ -61,6 +61,13 @@ pub(crate) fn locked_since(o: &Value) -> Option<String> {
     filetime(field(o, "lockout")).map(display_utc)
 }
 
+/// Jours écoulés depuis une date AD brute. Une date future ne dit rien.
+pub(crate) fn age(raw: &str) -> Option<i64> {
+    // Le contrôleur peut avancer de quelques minutes sur ce PC. Kerberos en tolère cinq.
+    let since = crate::clock::utc() - filetime(raw)? + time::Duration::minutes(5);
+    (!since.is_negative()).then(|| (since - time::Duration::minutes(5)).whole_days())
+}
+
 pub(super) fn filetime(raw: &str) -> Option<time::OffsetDateTime> {
     let ticks = raw.parse::<u64>().ok()?;
     if ticks == 0 || ticks >= i64::MAX as u64 {
@@ -174,6 +181,17 @@ impl Directory {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_controller_slightly_ahead_still_gives_an_age() {
+        let at = |minutes: i64| {
+            let t = crate::clock::utc() + time::Duration::minutes(minutes);
+            age(&(t.unix_timestamp_nanos() / 100 + 116_444_736_000_000_000).to_string())
+        };
+        assert_eq!(at(2), Some(0));
+        assert_eq!(at(10), None);
+        assert_eq!(at(-60 * 24 * 3 - 1), Some(3));
+        assert_eq!(age("0"), None);
+    }
     fn sample(pc: bool) -> Value {
         let mut o = json!({"name":"Exemple","account":"exemple","kind":"user",
             "dn":format!("CN=Exemple,OU=Test,{}",active().scope),

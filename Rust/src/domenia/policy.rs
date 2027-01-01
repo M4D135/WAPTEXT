@@ -314,7 +314,7 @@ fn show_links(out: &mut String, links: &Value, ancestor: bool) {
         }
         out.push_str("</ul>");
         if links["partial"] == true {
-            out.push_str("<p>Liste partielle limitée aux six premiers liens.</p>")
+            let _ = write!(out, "<p>Liste incomplète. Au plus {} liens par unité, les plus forts.</p>", crate::directory::policy::LIMIT);
         }
     } else {
         out.push_str("<p>Aucun lien direct visible ou lecture indisponible.</p>");

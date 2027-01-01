@@ -314,7 +314,7 @@ fn route(raw: &str) -> Route {
         | "CopyLaps" | "Fleet" | "Names" | "Network" | "Ping" | "Service" | "StartService"
         | "RestartService" | "Cache" | "Journaux" | "OpenLogs" | "OpenCache" | "Share" | "Laps"
         | "FindOU" | "Move" | "FindName" | "Rename" | "Restart" | "Diagnostic" | "Decision"
-        | "ResetLaps" | "DirectoryCard" | "DirectoryAccount" | "KeptFleet" | "LastView" | "Link" | "Studio"
+        | "ResetLaps" | "BitLocker" | "BitLockerKey" | "CopyBitLocker" | "DirectoryCard" | "DirectoryAccount" | "KeptFleet" | "LastView" | "Link" | "Studio"
         | "ReadOnly" | "Mask" | "Services" | "ChangeService"
         | "Sessions" | "SessionMessage" | "CloseSession" | "PlanRestart" | "CancelRestart"
         | "Trust" | "Admins" | "Policies" | "RefreshPolicies" | "Crashes" | "LastStart"

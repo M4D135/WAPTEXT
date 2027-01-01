@@ -3,7 +3,7 @@
 use super::*;
 use crate::{directory, studio::escape as e};
 
-fn identity(row: &Value) -> Value {
+pub(super) fn identity(row: &Value) -> Value {
     json!({"id":row["id"],"kind":row["kind"],"dn":row["dn"],"name":row["name"],"account":row["account"]})
 }
 
@@ -61,7 +61,7 @@ impl State {
                 .is_some_and(|(new, old)| new > old),
             None => false,
         };
-        if !directory::password::eligible(row)
+        if !(directory::password::eligible(row) || reset && directory::password::arriving(row))
             || ["id", "kind", "dn", "account", "name", "flags"]
                 .iter()
                 .any(|key| before[*key] != row[*key])
@@ -86,7 +86,9 @@ impl State {
         let mut object = identity(detail);
         if matches!(op, "passwordChange" | "passwordReset") {
             // Les deux gestes exigent le même compte. Le motif de la fiche suffit.
-            if let Some(cause) = account_edit::obstacle("passwordReset", detail) {
+            // Le compte de l’arrivée en cours reçoit son mot de passe avant d’être réactivé.
+            let arriving = op == "passwordReset" && self.arriving(detail) && directory::password::arriving(detail);
+            if let Some(cause) = account_edit::obstacle("passwordReset", detail).filter(|_| !arriving) {
                 return Err(cause.into());
             }
             object["flags"] = detail["flags"].clone();
@@ -150,7 +152,22 @@ impl State {
         {
             return Err("Aucun résultat unique et complet. Utilisez l’identifiant exact dans le périmètre géré.".into());
         }
-        let candidate = &matches[0];
+        self.draft_link(&matches[0], relation, read)
+    }
+    /// Lien entre la fiche ouverte et cet objet, prêt à confirmer. Les deux sont relus.
+    pub(super) fn draft_link(
+        &mut self,
+        candidate: &Value,
+        relation: bool,
+        read: &mut Read,
+    ) -> Result<(), String> {
+        self.membership = None;
+        let current = self
+            .detail
+            .as_ref()
+            .filter(|_| self.recovery_object().is_some())
+            .ok_or(REREAD)?;
+        let group_card = current["kind"] == "group";
         if group_card && !matches!(field(candidate, "kind"), "user" | "computer") {
             return Err(
                 "Seuls les liens directs avec un utilisateur ou un poste peuvent être modifiés."
@@ -194,12 +211,42 @@ impl State {
         Ok(())
     }
 
+    /// Lien relu, prêt à être confirmé.
+    pub(super) fn link_ready(out: &mut String, r: &Value) {
+        let (headline, label) = if r["operation"] == "groupAdd" {
+            ("Aucune appartenance directe visible", "Ajouter au groupe…")
+        } else {
+            ("Appartenance directe", "Retirer du groupe…")
+        };
+        let _ = write!(out, "<strong>{headline}</strong>");
+        for (key, label) in [("object", "Compte"), ("group", "Groupe")] {
+            let v = &r[key];
+            let _ = write!(
+                out,
+                "<div>{label} · <strong>{}</strong> ({})<br><small>{}</small></div>",
+                e(field(v, "name")),
+                e(field(v, "account")),
+                e(field(v, "dn"))
+            );
+        }
+        let _ = write!(
+            out,
+            r#"<div class="actions"><button class="outline" data-op="{}">{label}</button><button class="link" data-op="cancelGroup">Annuler</button></div>"#,
+            e(field(r, "operation"))
+        );
+    }
+
+    pub(super) fn password_actions(&self, out: &mut String, row: &Value) {
+        if self.recovery_object().is_some()
+            && account_edit::obstacle("passwordReset", row).is_none()
+        {
+            out.push_str(r#"<div class="actions"><button class="outline" data-op="passwordChange" title="Le mot de passe actuel sera demandé dans Windows">Changer le mot de passe…</button><button class="outline" data-op="passwordReset" title="Une délégation de réinitialisation est requise">Réinitialiser le mot de passe…</button></div>"#);
+        }
+    }
+
     pub(super) fn management_panel(&self, out: &mut String, row: &Value) {
         if self.recovery_object().is_none() {
             return;
-        }
-        if account_edit::obstacle("passwordReset", row).is_none() {
-            out.push_str(r#"<div class="actions"><button class="outline" data-op="passwordChange" title="Le mot de passe actuel sera demandé dans Windows">Changer le mot de passe…</button><button class="outline" data-op="passwordReset" title="Une délégation de réinitialisation est requise">Réinitialiser le mot de passe…</button></div>"#);
         }
         let group = row["kind"] == "group";
         let title = if group {
@@ -207,7 +254,9 @@ impl State {
         } else {
             "Gérer les groupes directs"
         };
-        let open = if self.membership.is_some() {
+        // L’action inverse montre ce lien en tête de fiche, avec son bouton.
+        let ready = self.membership.as_ref().filter(|_| !self.undoes());
+        let open = if ready.is_some() {
             " open"
         } else {
             ""
@@ -216,28 +265,8 @@ impl State {
             out,
             r#"<details class="ad-membership"{open}><summary>{title}</summary><div class="stack">"#
         );
-        if let Some(r) = &self.membership {
-            let (headline, label) = if r["operation"] == "groupAdd" {
-                ("Aucune appartenance directe visible", "Ajouter au groupe…")
-            } else {
-                ("Appartenance directe", "Retirer du groupe…")
-            };
-            let _ = write!(out, "<strong>{headline}</strong>");
-            for (key, label) in [("object", "Compte"), ("group", "Groupe")] {
-                let v = &r[key];
-                let _ = write!(
-                    out,
-                    "<div>{label} · <strong>{}</strong> ({})<br><small>{}</small></div>",
-                    e(field(v, "name")),
-                    e(field(v, "account")),
-                    e(field(v, "dn"))
-                );
-            }
-            let _ = write!(
-                out,
-                r#"<div class="actions"><button class="outline" data-op="{}">{label}</button><button class="link" data-op="cancelGroup">Annuler</button></div>"#,
-                e(field(r, "operation"))
-            );
+        if let Some(r) = ready {
+            Self::link_ready(out, r);
         } else {
             out.push_str(r#"<form class="actions">"#);
             if group {

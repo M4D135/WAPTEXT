@@ -12,6 +12,7 @@ pub(in crate::domenia) struct LinkBatch {
 
 struct Change {
     request: Value,
+    origin: &'static str,
     step: Step,
     when: String,
 }
@@ -72,8 +73,19 @@ impl Change {
                         .into(),
                 );
             }
-            if role == "object" && rows[0]["enabled"] != true {
-                return Err("Compte inactif ou état inconnu. Aucune modification.".into());
+            // Seule une demande qui annonce un compte désactivé admet cet état.
+            let disabled = request["disabled"] == true;
+            if role == "object" && rows[0]["enabled"] != !disabled {
+                return Err(if disabled {
+                    "Le compte n’est plus désactivé ou son état est inconnu. Aucune modification."
+                } else {
+                    "Compte inactif ou état inconnu. Aucune modification."
+                }
+                .into());
+            }
+            // L’annuaire refuserait à l’envoi : le dire avant la confirmation.
+            if role == "group" && rows[0]["groups"].as_array().is_some_and(|g| !g.is_empty()) {
+                return Err("Ce groupe appartient lui-même à un autre groupe. La console ne le modifie pas. Passez ce lien et demandez ce changement à un administrateur.".into());
             }
             if role == "group" && rows[0]["fieldRights"]["member"] != true {
                 return Err(crate::directory::membership::DENIED.into());
@@ -111,7 +123,36 @@ impl LinkBatch {
         changed
     }
 
-    fn push(&mut self, request: Value) -> Result<(), String> {
+    /// Série inachevée, ou suivi d’un autre compte qui n’a pas encore été fermé.
+    pub(in crate::domenia) fn busy(&self, object: &str) -> bool {
+        self.halted()
+            || self.current().is_some()
+            || self.items.iter().any(|c| !field(&c.request["object"], "id").eq_ignore_ascii_case(object))
+    }
+    #[cfg(test)]
+    pub(in crate::domenia) fn skip_all(&mut self) {
+        self.items.iter_mut().for_each(|c| c.set(Step::Skipped));
+    }
+    pub(in crate::domenia) fn full(&self) -> bool {
+        self.items.len() >= LIMIT
+    }
+    /// Ouvre la série préparée. Faux si elle est vide.
+    pub(in crate::domenia) fn start(&mut self) -> bool {
+        self.open = !self.items.is_empty();
+        self.open
+    }
+    /// Lien de la série, puis son résultat s’il en a un.
+    pub(in crate::domenia) fn settled(&self, op: &str, object: &str, group: &str) -> Option<Option<(&'static str, String)>> {
+        let same = |v: &Value, id: &str| field(v, "id").eq_ignore_ascii_case(id);
+        let item = self.items.iter().find(|c| c.request["operation"] == op && same(&c.request["object"], object) && same(&c.request["group"], group))?;
+        Some((!matches!(item.step, Step::Draft | Step::Ready)).then(|| (item.step.label(), item.when.clone())))
+    }
+
+    pub(in crate::domenia) fn push(&mut self, request: Value) -> Result<(), String> {
+        self.push_from(request, "")
+    }
+
+    pub(in crate::domenia) fn push_from(&mut self, request: Value, origin: &'static str) -> Result<(), String> {
         if self.items.len() >= LIMIT {
             return Err(format!(
                 "Limite de {LIMIT} changements atteinte. Terminez cette série."
@@ -127,6 +168,7 @@ impl LinkBatch {
         }
         self.items.push(Change {
             request,
+            origin,
             step: Step::Draft,
             when: stamp(),
         });
@@ -162,6 +204,13 @@ impl State {
                 .request
         };
         req["operation"].as_str()
+    }
+    pub(crate) fn link_origin(&self) -> &'static str {
+        let plan = &self.link_batch;
+        if !plan.open {
+            return "";
+        }
+        plan.current().map_or("", |i| plan.items[i].origin)
     }
     pub(crate) fn reviewing_links(&self) -> bool {
         self.link_batch.open
@@ -335,15 +384,20 @@ impl State {
                 );
             }
             out.push_str(r#"<div class="actions">"#);
+            let origin = if item.origin.is_empty() { String::new() } else { format!(" ad-from-{}", item.origin) };
             if item.step == Step::Ready {
                 let _ = write!(
                     out,
-                    r#"<button class="gradient ad-link-batch" data-op="{}">{} et confirmer dans Windows…</button>"#,
+                    r#"<button class="gradient ad-link-batch{origin}" data-op="{}">{} et confirmer dans Windows…</button>"#,
                     e(field(&item.request, "operation")),
                     item.verb()
                 );
             } else {
-                out.push_str(r#"<button class="gradient" data-op="adLinkReview">Relire le compte, le groupe et le lien</button>"#);
+                let _ = write!(
+                    out,
+                    r#"<button class="gradient ad-{}{origin}" data-op="adLinkReview">Relire le compte, le groupe et le lien</button>"#,
+                    e(field(&item.request, "operation"))
+                );
             }
             out.push_str(
                 r#"<button class="outline" data-op="adLinkSkip">Passer ce lien</button></div>"#,

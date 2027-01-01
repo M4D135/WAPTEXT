@@ -4,6 +4,20 @@
 
 [Reprendre dans Claude Code](../RELAIS-CLAUDE-CODE.md) avec le contexte, les limites et les commandes de recette.
 
+## Vérifier la 3.5-31
+
+Le guide [L’annuaire au quotidien](ANNUAIRE-AU-QUOTIDIEN.md) décrit les parcours. Utiliser uniquement le banc fictif. Exécuter les essais Rust avant les scénarios de la page pour renouveler les vues et le programme du banc.
+
+| Point à contrôler | Essais à rejouer |
+| --- | --- |
+| La création reprend le bon identifiant, refuse un homonyme remplacé et laisse le compte désactivé. L’annulation et une réponse perdue ne produisent aucun second envoi. | `directory::banc::recette::arrivee`, scénario `arrivee` de `test-recette-ad.js` |
+| Un départ indique les données non lues. La réactivation du compte ou le remplacement du groupe empêche la préparation. | `domenia::departure`, `directory::banc::recette::depart`, scénario `depart` |
+| Une comparaison relit les groupes choisis. Un lien ignoré ne réapparaît pas si l’écart a disparu. | `directory::banc::recette::alignement`, scénario `aligner` |
+| Une sélection relit les GUID et signale les lignes ambiguës, trop longues ou au-delà de la limite. | `test-liste-collee.js`, `directory::banc::recette::liste`, scénario `liste` |
+| Une action inverse vérifie la révision. La restauration vise un seul objet et la lecture d’une clé ne la garde pas. | `directory::banc::recette`, modules `inverse`, `corbeille`, `secrets` |
+
+Vérifier aussi les 63 lignes d’autorisations, la lecture seule, les fonctions coupées entre deux étapes, les trois volets au clavier et les listes étroites. Les essais simulés ne qualifient ni les délégations d’un domaine, ni la réplication, ni l’effacement effectif du presse-papiers Windows.
+
 ## Vérifier la 3.5-30
 
 Un déploiement se prépare, s’envoie et se suit dans un seul écran. Le guide [Déployer sans surprise](DEPLOYER.md) décrit ce que voit le technicien. Avant toute modification, connaître ces points d’entrée.

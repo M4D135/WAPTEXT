@@ -400,7 +400,9 @@
   }
   const fqdn=dns(host.fqdn);
   search.value='';ad=data;info.textContent='Lu à '+clock(ad.at)+(ad.Partial?' · Lecture partielle':'');
-  values.replaceChildren(labelled('Nom DNS',ad.DNS),labelled('Compte ordinateur',ad.Enabled===true?'Activé':ad.Enabled===false?'Désactivé':''),labelled('Système AD',ad.OS),labelled('Modification AD',dateNode(ad.Changed)));
+  values.replaceChildren(labelled('Nom DNS',ad.DNS),labelled('Compte ordinateur',ad.Enabled===true?'Activé':ad.Enabled===false?'Désactivé':''),labelled('Système AD',ad.OS),labelled('Modification AD',dateNode(ad.Changed)),
+   ...(ad.LapsExpires?[labelled('Windows LAPS · expiration',dateNode(ad.LapsExpires))]:[]),
+   ...(ad.LegacyLapsExpires?[labelled('Ancien LAPS · expiration',dateNode(ad.LegacyLapsExpires)),labelled('Ancien LAPS · compte','Non indiqué dans l’annuaire'),labelled('Ancien LAPS · usage','Ancien format, lecture seule')]:[]));
   placement.replaceChildren(labelled('Unité selon WAPT',host.ou),labelled('Objet dans Active Directory',ad.DN));
   // Le même rapprochement que dans le résumé, en une ligne.
   const same=Object.fromEntries(window.wxConstats.list({host,card:ad}).compare.map(c=>[c.key,c.same]));

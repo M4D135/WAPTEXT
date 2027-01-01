@@ -143,16 +143,12 @@ impl State {
     ) -> Result<Vec<Row>, String> {
         let name = target.to_ascii_uppercase();
         if !self.rules.valid_proposal(&name) {
-            return Err(if self.rules.lab0 {
-                "Indiquez le nouveau nom complet avec un numéro entre 001 et 999."
-            } else {
-                "Saisissez un nom Windows valide de 1 à 15 caractères."
-            }
-            .into());
+            return Err(self.rules.wanted().into());
         }
-        let v = json!({"source":"paste","names":format!("{original};{name}"),"append":"1",
-            "exclude": exclusions});
-        let (_, prepared) = model::prepare(&v, inventory, &[], prior)?;
+        let v = json!({"source":"paste","names":format!("{original};{name}"),"exclude":exclusions});
+        let (settings, source) = model::request(&v, inventory, &[])?;
+        let mut prepared = prior.to_vec();
+        prepared.extend(model::prepare(&settings, &source, inventory, prior)?);
         let proposal = prepared.last().ok_or("Fiche absente de la préparation.")?;
         if let Intent::Issue(reason) = &proposal.intent {
             return Err((*reason).into());
@@ -219,6 +215,42 @@ impl State {
         self.redo = false;
         Ok(())
     }
+    // L’aperçu se corrige ligne par ligne. Le lot en place ne change pas.
+    fn update_preview(
+        &mut self,
+        input: &Value,
+        inventory: &Inventory,
+        hosts: &[Value],
+    ) -> Result<Vec<usize>, String> {
+        let preview = self.preview.as_mut().ok_or("Relancez l’aperçu de la liste.")?;
+        let (op, lot) = (field(input, "op"), &self.plan.rows);
+        let index = field(input, "key")
+            .parse::<usize>()
+            .ok()
+            .filter(|&i| i < preview.rows.len());
+        let line = || index.ok_or("Ligne absente de l’aperçu. Vérifiez à nouveau la liste.");
+        if op == "focus" {
+            return Ok(preview.holders(line()?, inventory, lot));
+        }
+        if preview.stale(inventory, hosts) {
+            return Err("Le relevé a changé depuis l’aperçu. Vérifiez à nouveau la liste.".into());
+        }
+        if op == "correct" {
+            let index = line()?;
+            let name = field(input, "target").to_ascii_uppercase();
+            if !preview.correctable(index, inventory) {
+                return Err("Cette ligne ne désigne pas un poste unique. Retirez-la ou corrigez la liste.".into());
+            }
+            if !self.rules.valid_proposal(&name) {
+                return Err(self.rules.wanted().into());
+            }
+            preview.correct(index, name, inventory, lot)?;
+        } else {
+            let gone = if op == "drop" { [line()?].into() } else { preview.removable() };
+            preview.remove(&gone, inventory, lot)?;
+        }
+        Ok(vec![])
+    }
     pub fn run(
         &mut self,
         input: &Value,
@@ -228,6 +260,7 @@ impl State {
         let op = field(input, "op");
         let inventory = Inventory::new(hosts, self.rules);
         let mut current = None;
+        let mut shown = vec![];
         match op {
             "" | "open" => {}
             "prepareHost" if input.as_object().is_some_and(|o| o.len() == 2) => {
@@ -256,10 +289,13 @@ impl State {
                 });
             }
             "audit" if self.rules.lab0 => self.switch(Tab::Audit),
-            "preview" if field(input, "source") == "paste" => {
-                let preview = preview::Preview::new(input, &inventory, &self.plan.rows)?;
+            "preview" => {
+                let preview = preview::Preview::new(input, &inventory, selected, &self.plan.rows)?;
                 self.switch(Tab::Setup);
                 self.preview = Some(preview);
+            }
+            "correct" | "drop" | "dropConflicts" | "focus" if self.preview.is_some() => {
+                shown = self.update_preview(input, &inventory, hosts)?
             }
             "appendPreview" if input.as_object().is_some_and(|o| o.len() == 1) => {
                 let preview = self
@@ -270,9 +306,15 @@ impl State {
                 self.replace(next);
             }
             "plan" => {
-                let (settings, rows) =
-                    model::prepare(input, &inventory, selected, &self.plan.rows)?;
-                self.replace(Plan { settings, rows });
+                // Même contrôle que l’aperçu. Un conflit s’affiche et le lot reste en place.
+                let preview = preview::Preview::new(input, &inventory, selected, &self.plan.rows)?;
+                if preview.conflicts() == 0 {
+                    let next = preview.append(&self.plan.rows, &inventory, hosts)?;
+                    self.replace(next);
+                } else {
+                    self.switch(Tab::Setup);
+                    self.preview = Some(preview);
+                }
             }
             "undo" => {
                 let previous = self.previous.as_mut().ok_or("Rien à annuler.")?;
@@ -315,14 +357,22 @@ impl State {
             &observations,
             hosts.len(),
             selected.len(),
-            matches!(op, "plan" | "series" | "appendPreview"),
+            matches!(op, "plan" | "series" | "appendPreview") && self.preview.is_none(),
         );
         let mut result = json!({});
         if let Some(draft) = &self.draft {
             self.host_editor(&mut html, draft, &inventory);
         } else if let Some(preview) = &self.preview {
+            if op == "focus" {
+                if shown.is_empty() {
+                    return Err("Aucune fiche WAPT pour cette ligne.".into());
+                }
+                result["label"] = json!(format!("Conflit de la ligne {}", preview.line(
+                    field(input, "key").parse().unwrap_or_default())));
+                result["focus"] = json!(shown);
+            }
             let sheet = self.preview_sheet(&mut html, preview, &inventory, hosts);
-            self.table(&mut html, &sheet, None);
+            self.table(&mut html, &sheet, None, &inventory, hosts);
         } else if self.tab == Tab::Setup {
             self.editor(&mut html, selected.len());
         } else {
@@ -341,7 +391,7 @@ impl State {
                 result["focus"] = json!(indices);
                 result["label"] = Value::String(sheet.title.into());
             }
-            self.table(&mut html, &sheet, current);
+            self.table(&mut html, &sheet, current, &inventory, hosts);
         }
         html.push_str("</div>");
         result["html"] = Value::String(html);

@@ -261,7 +261,7 @@ const PROTECTION={at:'08:01',unread:2,lines:[{key:'defender',title:'Antivirus Wi
 
   // Fonctions coupées : ni bouton, ni registre, ni ouverture indirecte.
   const keys=['quickCheck','protection','oldProfiles','crashes','remoteDesktop','wakeInfo','wake','wuaScan',
-   'services','sessions','trust','localAdmins','appliedPolicies','series','history'];
+   'services','sessions','trust','localAdmins','appliedPolicies','series','history','bitlocker'];
   const off=await start(browser,{style:{disabled:keys}});
   await off.page.evaluate(()=>show('Toolbox'));assert(await off.page.locator('#at-poste-tab').isHidden());
   // « wakeInfo » partage le panneau du réveil, « history » est un onglet de la fiche. Tous les autres ont le leur.

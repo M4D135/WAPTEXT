@@ -65,6 +65,13 @@ pub(super) fn unit(dn: &str) -> String {
     names.join(" › ")
 }
 
+/// Nom lisible du premier segment d’un chemin.
+pub(super) fn segment(dn: &str) -> String {
+    let rdn = crate::directory::split_dn(dn).map_or(dn, |(rdn, _)| rdn);
+    let name = rdn.split_once('=').and_then(|(_, raw)| decoded(raw));
+    name.unwrap_or_else(|| dn.to_owned())
+}
+
 fn dns(value: &str) -> String {
     value.trim().trim_end_matches('.').to_ascii_lowercase()
 }

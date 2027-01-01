@@ -78,6 +78,15 @@ mod access {
             ],
             set: Some(Self::MEMBERSHIP),
         };
+        /// Liens de stratégie d’une unité, `gPLink`, et blocage d’héritage, `gPOptions`.
+        pub(in crate::directory) const LINKS: Self = Self {
+            id: [0xbe, 0x3b, 0x0e, 0xf3, 0xf0, 0x9f, 0xd1, 0x11, 0xb6, 0x03, 0, 0, 0xf8, 0x03, 0x67, 0xc1],
+            set: None,
+        };
+        pub(in crate::directory) const LINK_OPTIONS: Self = Self {
+            id: [0xbf, 0x3b, 0x0e, 0xf3, 0xf0, 0x9f, 0xd1, 0x11, 0xb6, 0x03, 0, 0, 0xf8, 0x03, 0x67, 0xc1],
+            set: None,
+        };
         /// Groupes directs d’un objet, attribut calculé `memberOf`.
         pub(in crate::directory) const GROUPS: Self = Self {
             id: [

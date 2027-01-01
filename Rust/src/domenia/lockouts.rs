@@ -105,6 +105,9 @@ impl State {
     }
 }
 
+pub(super) fn period(days: u64) -> Option<&'static str> {
+    WINDOWS.iter().find(|(d, _)| *d == days).map(|pair| pair.1)
+}
 /// Journal d’un seul compte. Une réponse qui parle d’un autre est écartée.
 fn events(user: &Value, days: u64, read: &mut Read) -> Data {
     let mut query = json!({"action":"DirectoryLockouts","id":user["id"],
@@ -138,7 +141,7 @@ fn source(audit: &Value) -> String {
     format!("{role} · {}", field(audit, "source"))
 }
 /// Ce qui manque au relevé et empêche de conclure sur un nombre.
-fn notes(audit: &Value) -> Vec<&'static str> {
+pub(super) fn notes(audit: &Value) -> Vec<&'static str> {
     if audit["failureUnavailable"] == true || audit["timedOut"] == true {
         vec!["Lecture complémentaire indisponible ou interrompue. Résultat partiel."]
     } else if audit["failureLimited"] == true {

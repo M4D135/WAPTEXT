@@ -2,6 +2,9 @@
 use super::*;
 pub(super) mod evidence;
 pub(super) mod live;
+mod summary;
+pub(super) use summary::Series;
+use summary::Tone;
 use crate::studio::escape as e;
 
 pub(super) fn read(input: &Value, query: &mut Read) -> Data {
@@ -114,7 +117,88 @@ fn diagnosis(out: &mut String, health: &Value, rows: &[Value]) {
     }
 }
 
-pub(super) fn panel(out: &mut String, health: &Value) {
+fn role(health: &Value, i: usize, row: &Value) -> &'static str {
+    let pdc = field(health, "pdc").eq_ignore_ascii_case(field(row, "source"));
+    match (i, pdc) {
+        (0, true) => "Session et PDC",
+        (0, false) => "Session",
+        (_, true) => "Émulateur PDC",
+        _ => "Domaine",
+    }
+}
+
+/// Une ligne par contrôleur. Le détail reste replié, les changements depuis le relevé précédent aussi.
+fn controllers(out: &mut String, health: &Value, rows: &[Value], series: &Series) {
+    let now = crate::clock::utc().unix_timestamp();
+    let failing = rows.iter().filter(|r| !series.repeated(field(r, "source")).is_empty()).count();
+    let _ = write!(
+        out,
+        r#"<div class="ad-dcs"><div class="actions"><p role="status">Relevé du {}</p>"#,
+        crate::formats::text(field(health, "at"))
+    );
+    if failing > 0 {
+        let _ = write!(
+            out,
+            r#"<label class="check"><input type="checkbox" class="ad-dc-repeated">Échecs répétés seulement · {}</label>"#,
+            plural(failing, "contrôleur", "contrôleurs")
+        );
+    }
+    out.push_str("</div>");
+    for (i, row) in rows.iter().enumerate() {
+        let source = field(row, "source");
+        let line = summary::line(row, now);
+        let (class, word) = match line.tone {
+            Tone::Ok => (" ok", "Rien à signaler"),
+            Tone::Unknown => ("", "Incomplet"),
+            Tone::Warn => (" warn", "À vérifier"),
+            Tone::Bad => (" bad", "En défaut"),
+        };
+        let changes = if row["available"] == true { series.changes(source) } else { series.silent(source) };
+        let repeated = series.repeated(source);
+        let _ = write!(
+            out,
+            r#"<details class="ad-dc{}"><summary><span class="tag{class}">{word}</span> <strong>{}</strong> <small>{}</small><span class="ad-dc-line">{}</span>{}</summary>"#,
+            if repeated.is_empty() { "" } else { " ad-dc-failing" },
+            e(source),
+            role(health, i, row),
+            e(&line.text),
+            if changes.is_empty() {
+                String::new()
+            } else {
+                format!(r#" <span class="tag blue">{}</span>"#, plural(changes.len(), "changement", "changements"))
+            }
+        );
+        let kept = series.count(source);
+        let _ = write!(
+            out,
+            "<p>{}</p>",
+            match (kept, changes.is_empty()) {
+                (0, _) => "Aucun relevé de cette session pour ce contrôleur.".into(),
+                (1, _) => "Premier relevé de cette session. Relisez pour voir une évolution.".into(),
+                (n, true) => format!("Aucun changement depuis le relevé précédent · {n} relevés gardés, dix au plus"),
+                (n, false) => format!("Depuis le relevé précédent · {n} relevés gardés, dix au plus"),
+            }
+        );
+        if !changes.is_empty() || !repeated.is_empty() {
+            out.push_str("<ul>");
+            for text in &changes {
+                let _ = write!(out, "<li>{}</li>", e(text));
+            }
+            // Sans nouvelle lecture des partenaires, l’échec est celui d’avant.
+            let read = row["available"] == true && row["neighbors"].is_array();
+            for (partner, n) in &repeated {
+                let was = if read { "" } else { " non relue. Elle était" };
+                let _ = write!(out, "<li>Réplication depuis {}{was} en échec sur {n} relevés de suite</li>", e(partner));
+            }
+            out.push_str("</ul>");
+        }
+        live::detail(out, row);
+        out.push_str("</details>");
+    }
+    out.push_str("</div>");
+}
+
+pub(super) fn panel(out: &mut String, health: &Value, series: &Series) {
     let rows = health["rows"].as_array();
     let open = if rows.is_some() { " open" } else { "" };
     let _ = write!(
@@ -123,21 +207,13 @@ pub(super) fn panel(out: &mut String, health: &Value) {
     );
     if let Some(rows) = rows {
         diagnosis(out, health, rows);
+        controllers(out, health, rows, series);
         let _ = write!(
             out,
-            r#"<p role="status">Relevé du {}</p><div class="ws-scroll"><table><thead><tr><th>Source</th><th>Contrôleur</th><th>Synchronisé</th><th>Catalogue global prêt</th><th>Heure déclarée</th><th>Écart avec ce poste</th><th>Durée de lecture</th></tr></thead><tbody>"#,
-            crate::formats::text(field(health, "at"))
+            r#"<details class="ad-measures"><summary>Horloges et indicateurs côte à côte</summary><div class="ws-scroll"><table aria-label="Indicateurs des contrôleurs"><thead><tr><th>Source</th><th>Contrôleur</th><th>Synchronisé</th><th>Catalogue global prêt</th><th>Heure déclarée</th><th>Écart avec ce poste</th><th>Durée de lecture</th></tr></thead><tbody>"#
         );
         for (i, row) in rows.iter().enumerate() {
-            let pdc = health["pdc"]
-                .as_str()
-                .is_some_and(|p| p.eq_ignore_ascii_case(field(row, "source")));
-            let role = match (i, pdc) {
-                (0, true) => "Session et PDC",
-                (0, false) => "Session",
-                (_, true) => "Émulateur PDC",
-                _ => "Domaine",
-            };
+            let role = role(health, i, row);
             let _ = write!(
                 out,
                 r#"<tr><th scope="row">{role}</th><td>{}</td>"#,
@@ -166,7 +242,7 @@ pub(super) fn panel(out: &mut String, health: &Value) {
             }
             let _ = write!(out, "<td>{} ms</td></tr>", row["ms"]);
         }
-        out.push_str("</tbody></table></div>");
+        out.push_str("</tbody></table></div></details>");
         live::panel(out, health);
         if health["pdcKnown"] != true {
             out.push_str("<p>PDC non identifié.</p>");
@@ -191,7 +267,7 @@ mod tests {
             {"source":"trois","available":false,"ms":36,"sync":false,"catalog":true,"clock":"ancienne","skew":-500}
         ]});
         let mut out = String::new();
-        panel(&mut out, &h);
+        panel(&mut out, &h, &Series::default());
         for text in [
             "Lecture partielle",
             "PDC identifié mais",
@@ -207,6 +283,25 @@ mod tests {
         assert!(read(&json!({"op":"adHealth"}), &mut |_| Ok(h.clone())).is_err());
     }
 
+    #[test]
+    fn un_echec_ancien_n_est_pas_dit_present() {
+        let failing = json!({"at":"r","rows":[{"source":"un","available":true,"ms":1,"services":[],
+            "neighbors":[{"partner":"deux","failures":3,"code":5}]}]});
+        let mut series = Series::default();
+        series.push(&failing);
+        series.push(&failing);
+        let show = |row: Value, series: &Series| {
+            let mut out = String::new();
+            controllers(&mut out, &json!({"at":"r"}), &[row], series);
+            out
+        };
+        let now = "depuis deux en échec sur 2 relevés de suite";
+        assert!(show(failing["rows"][0].clone(), &series).contains(now));
+        for row in [json!({"source":"un","available":true,"ms":1}), json!({"source":"un","available":false,"ms":1})] {
+            let out = show(row, &series);
+            assert!(!out.contains(now) && out.contains("depuis deux non relue"), "{out}");
+        }
+    }
     #[test]
     fn health_snapshot_is_manual_ephemeral_and_has_no_target_input() {
         let mut state = State::default();

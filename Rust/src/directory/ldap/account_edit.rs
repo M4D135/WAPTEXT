@@ -541,6 +541,29 @@ pub(super) fn technical_schema(
     Ok(schema::conclude(found, witness))
 }
 
+/// Identifiants de plusieurs attributs, en une recherche. Un attribut absent du
+/// résultat ne permet aucune preuve d’absence.
+pub(super) fn properties(
+    session: &Session,
+    names: &[&'static str],
+    check: &Check,
+) -> Result<std::collections::HashMap<&'static str, Property>> {
+    let base = schema_base(session, check)?;
+    let any = names.iter().map(|name| format!("(lDAPDisplayName={})", literal(name))).collect::<String>();
+    let keys = ["lDAPDisplayName", "schemaIDGUID", "attributeSecurityGUID"];
+    let mut found = std::collections::HashMap::new();
+    session.visit(&base, &format!("(&(objectClass=attributeSchema)(|{any}))"), &keys, LDAP_SCOPE_ONELEVEL, check, |entry| {
+        let name = entry.get("lDAPDisplayName")?;
+        if let Some(name) = names.iter().find(|n| n.eq_ignore_ascii_case(&name)) {
+            if let Some(property) = property(entry) {
+                found.insert(*name, property);
+            }
+        }
+        Ok(true)
+    })?;
+    Ok(found)
+}
+
 fn property(entry: &Entry) -> Option<Property> {
     let guid = |raw: &[u8]| <[u8; 16]>::try_from(raw).ok().filter(|v| *v != [0; 16]);
     let id = guid(&entry.bytes("schemaIDGUID").ok()??)?;
@@ -695,6 +718,25 @@ fn verify(
     )
 }
 
+/// Identité de l’unité quittée, pour pouvoir y revenir. Illisible, elle n’empêche pas le
+/// déplacement : seule l’action inverse manquera.
+fn origin(session: &Session, p: &Plan<'_>, check: &Check) -> Option<String> {
+    p.destination.as_ref()?;
+    home(session, p.dn, check)
+}
+/// Identité de l’unité qui contient cet objet.
+pub(super) fn home(session: &Session, dn: &str, check: &Check) -> Option<String> {
+    let (_, from) = super::super::split_dn(dn)?;
+    let keys = ["distinguishedName", "objectGUID"];
+    one(session, from, "(objectClass=organizationalUnit)", &keys, check, |e| {
+        if !e.dn()?.eq_ignore_ascii_case(from) {
+            return Err(STALE.into());
+        }
+        Ok(browse::guid(e.guid()?))
+    })
+    .ok()
+}
+
 pub(in crate::directory) fn run(
     p: &Plan<'_>,
     stop: &(dyn Fn() -> bool + Sync),
@@ -710,6 +752,7 @@ pub(in crate::directory) fn run(
     let operator = Operator { current, delegated };
     preflight(&session, p, &operator, &|| cancelled(stop))?;
     let next = p.after()?;
+    let origin = origin(&session, p, &|| cancelled(stop));
     cancelled(stop)?;
     let status = if let Some(ref dest) = p.destination {
         // Les deux identités sont immuables. Pas de repli sur le DN si
@@ -767,7 +810,7 @@ pub(in crate::directory) fn run(
             } else {
                 "Modification vérifiée sur le contrôleur d’écriture."
             };
-            Ok(json!({"verified":true,"id":id,"createdStamp":created_stamp,"message":message}))
+            Ok(json!({"verified":true,"id":id,"createdStamp":created_stamp,"originId":origin,"message":message}))
         }
         Err(_) => Ok(
             json!({"verified":false,"message":"Opération acceptée, relecture non concluante. Contrôlez l’annuaire sans relancer la demande."}),

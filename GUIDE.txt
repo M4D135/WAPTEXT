@@ -1,11 +1,11 @@
 ÉDITION PORTABLE • Les exemples et les lieux de démonstration sont fictifs. Conservez les données de votre organisation et les configurations préparées hors des dépôts publics.
 
-WAPTEXT 3.5-30   |   Windows 10 et 11 x64
+WAPTEXT 3.5-31   |   Windows 10 et 11 x64
 Guide du technicien et de l’administrateur
 
 DÉMARRAGE RAPIDE
 
-1. Extrayez tout WAPTEXT-3.5-30-Portable-x64.zip dans un dossier Windows local accessible en écriture. Ouvrez WAPTEXT.exe à la racine. Microsoft Edge WebView2 Evergreen x64 est requis. La console WAPT peut rester fermée.
+1. Extrayez tout WAPTEXT-3.5-31-Portable-x64.zip dans un dossier Windows local accessible en écriture. Ouvrez WAPTEXT.exe à la racine. Microsoft Edge WebView2 Evergreen x64 est requis. La console WAPT peut rester fermée.
 2. Ouvrez « Connexion WAPT ». Vérifiez le serveur HTTPS, choisissez « Session Windows » ou « Mot de passe », puis « Se connecter ».
 3. Dans « Postes », vérifiez le nombre de fiches et les avertissements. Le parc est lu directement dans WAPT, sans export CSV ni plafond de 100 postes. Les droits du compte et les réponses du serveur déterminent le périmètre visible.
 4. Filtrez par site, unité d’organisation, système, agent ou état. Pour plusieurs noms, saisissez PC01|PC02. La case d’en-tête sélectionne la page affichée. « Tout sélectionner » couvre toutes les pages du filtre. Pour reprendre 2 000 postes, retirez les filtres inutiles et contrôlez le compteur des postes sélectionnés.
@@ -238,6 +238,31 @@ IMPORTS ET RÉGLAGES
 
 Sites et lieux accepte le CSV de cartographie, les lieux WAPTEXT et la projection compatible des codes de sites. Examinez l’aperçu puis choisissez de compléter les champs vides, conserver vos valeurs, remplacer les conflits ou remplacer la liste entière. Dans la même session, importez les lieux puis les codes ou l’inverse. Les noms se correspondent sans tenir compte des accents, des espaces ni des tirets. Contrôlez les conflits de code ou d’alias. Le message cite la fiche concernée. Dans Réglages et transferts, l’import d’un export de préférences compatible reprend le thème. Les identifiants, scripts et secrets des outils précédents restent exclus.
 
+L’ANNUAIRE AU QUOTIDIEN
+
+Chaque écriture suit le même chemin : aperçu, confirmation, envoi unique, relecture. Une liste masquée ne vaut jamais une liste vide.
+
+• Explorateur AD. L’arbre, la liste et la fiche côte à côte dès 1 200 pixels. F6 passe d’un volet à l’autre.
+• Clic droit sur une unité → Créer un compte. Homonymes vérifiés dans tout le domaine, compte créé désactivé, mot de passe saisi dans la fenêtre Windows, groupes du modèle ajoutés un par un.
+• Clic droit sur un compte → Préparer un départ. Compte, groupes, équipe et postes réunis avant d’agir. Désactivation puis retraits confirmés un par un. Jamais de suppression.
+• Fiche → Aligner ses groupes. Comparez au modèle ou à un autre compte, cochez les écarts et confirmez chaque lien séparément.
+• Explorateur AD → Coller une liste ou reprendre une sélection. Contrôlez les résultats ligne par ligne et reprenez les objets par identifiant unique.
+• Relevés et interventions → Préparer l’action inverse. Groupe, unité, attribut, activation ou nom. Refusée si l’objet a changé depuis.
+• Clic droit → Qui l’a modifié. L’auteur, l’heure et le contrôleur, lus dans le journal de sécurité. Il faut le droit de le lire.
+• Annuaire → Hygiène. Comptes inactifs, verrouillés, sans responsable, à privilèges ou de service, unités vides ou de même nom. Les objets non vérifiables sont comptés à part.
+• Fiche → Incident de sécurité. Tout ce qui compte sur un compte suspect, avec les gestes habituels et leur confirmation.
+• Fiche d’un groupe → À quoi sert ce groupe. Ce qui n’a pas été regardé est écrit.
+• Fiche d’un utilisateur → Voir l’équipe. Les comptes dont cette personne est le responsable.
+• Renommage. Le nom et l’unité dans un seul tableau, puis deux confirmations relues. Le mode Par lot signale les noms en double avant de générer les fiches.
+• Clic droit sur une unité → Stratégies liées. Liens directs, hérités, imposés ou bloqués. Un lien lu n’est pas une stratégie appliquée.
+• Espace local → Écarts. Ce qui a changé entre deux copies de l’annuaire ou entre deux unités.
+• État des contrôleurs. Une ligne par contrôleur, avec les dix derniers relevés de la session.
+• Windows LAPS. Un seul compte à rebours et un reçu sans mot de passe. L’ancien LAPS ne donne que sa date d’expiration.
+• Boîte à outils → Clé BitLocker. Une seule clé lue, copiée une fois, effacée ensuite. Rien n’est gardé.
+• Annuaire → Corbeille. Choisissez la destination, puis « Restaurer… » sur la ligne. Un objet à la fois, si la Corbeille est activée dans la forêt.
+
+Tout est décrit dans docs/ANNUAIRE-AU-QUOTIDIEN.md.
+
 ANNUAIRE ET SUPERVISION DU PARC
 
 Dans Explorateur AD, collez le DN complet en mode exact ou recherchez par nom, GUID ou SID. Vérifiez le type et l’unité. Dans Colonnes, donnez un nom à votre vue pour pouvoir la rappeler. La dernière vue supprimée par type peut être rétablie.
@@ -250,7 +275,7 @@ Dans Espace local, choisissez la rubrique selon le travail à faire.
 • Sondes réutilise le parc chargé ou une copie locale. Dans Parc → Supervision, ajoutez ces indicateurs au tableau puis préparez votre présentation. Pour renouveler une mesure expirée, ouvrez sa rubrique dans Espace local.
 • Entretien permet de sauvegarder et de restaurer les données privées de ce profil Windows. Elles restent hors du ZIP portable et du fichier maître.
 
-CONFIGURATION PORTABLE 3.5-30
+CONFIGURATION PORTABLE 3.5-31
 
 1. Conservez WAPTEXT.portable à côté de WAPTEXT.exe. Ce marqueur active la sauvegarde automatique dès le premier réglage validé, même sans import.
 2. Dans Configuration → Configuration portable, utilisez « Sites et communes » pour le CSV ou le JSON de lieux et « Codes et préproduction » pour le fichier JSON ou TXT, dans l’ordre de votre choix. La configuration brute et son enveloppe d’export reconnue de schéma 1 sont acceptées.
@@ -355,7 +380,7 @@ LISTE DES PAQUETS
 
 Dans les actions à distance, les requêtes de déploiement et le suivi de versions, ouvrez la liste des paquets. Cherchez par nom, description, architecture ou version disponible, triez les colonnes et choisissez une ligne avec la souris ou le clavier. La pagination ne limite pas la recherche. La saisie manuelle reste disponible. Les actions par nom utilisent le nom seul. Le suivi permet de choisir une version. Un clic dans la liste ne déclenche ni requête de déploiement ni installation.
 
-ANNUAIRE EN 3.5-30
+ANNUAIRE EN 3.5-31
 
 • Dans la fiche d’un utilisateur, ouvrez Relire un champ technique, choisissez
   un champ LDAP puis Relire la valeur. Rien n’est modifié. La réponse précise
@@ -385,7 +410,7 @@ ANNUAIRE EN 3.5-30
 • Pour les sauvegardes et relevés par unité, consultez docs/COPIES-AD.md.
   Pour les restrictions restantes, consultez docs/COUVERTURE-ANNUAIRE.md.
 
-AUTRES OUTILS DE LA VERSION 3.5-30
+AUTRES OUTILS DE LA VERSION 3.5-31
 
 • Apparence. À côté du compte actif, choisissez Clair, Sombre ou Système. WAPTEXT enregistre ce choix dans le fichier portable ou le profil Windows selon le mode utilisé. Le mode Système suit les changements de thème du bureau.
 • Tableau de bord → Graphiques → Personnaliser. Cochez les indicateurs utiles, appliquez la sélection et choisissez Anneau, Barres ou Colonnes sur chaque carte. La configuration et le volet choisi sont mémorisés indépendamment des favoris de rapports. Aucune donnée de parc n’est enregistrée par cette préférence.
@@ -467,7 +492,7 @@ PARC WAPT & AD
 1. Dans Postes, cliquez sur le compte de la colonne Utilisateur ou ouvrez Vue du poste → Utilisateurs. Vérifiez les sources et la date du relevé. « Lire le relevé WMI » interroge le serveur WAPT pour ce seul poste. Si le relevé ne contient aucun compte de console, les observations WAPT restent visibles.
 2. « Voir les observations » rapproche un compte des postes du parc. « Rechercher dans l’annuaire » prépare la recherche. Vérifiez le périmètre et lancez-la. Un compte historique ou deux sources discordantes n’autorisent aucun transfert automatique.
 3. Dans Explorateur AD, ouvrez une fiche puis « Lire la fiche et les groupes ». Pour comparer, dépliez « Comparer les groupes directs » et choisissez une référence A. Ouvrez ensuite une seconde fiche du même type. Vérifiez les éventuels avertissements de lecture partielle.
-4. Dans Intervenir, « Préparer ce poste » ouvre la fiche de préparation ou retrouve sa ligne dans le lot. Pour une liste, collez un nom par ligne dans Annuaire → Renommage → Par lot. « Vérifier la liste » isole absents, doublons, ambiguïtés et conflits. Corrigez la liste ou ajoutez les lignes prêtes de toutes les pages. Aucun changement dans AD à ce stade.
+4. Dans Intervenir, « Préparer ce poste » ouvre la fiche de préparation ou retrouve sa ligne dans le lot. Pour une liste, collez un nom par ligne dans Annuaire → Renommage → Par lot. « Vérifier le lot » ouvre un aperçu qui isole absents, doublons, ambiguïtés et conflits. Corrigez la liste ou ajoutez les lignes prêtes de toutes les pages. Aucun changement dans AD à ce stade.
 5. Si un nom est confirmé et que le rangement demandé reste en attente, « Vérifier uniquement l’OU » ouvre la vérification sur le nouveau nom. Contrôlez la destination. Le déplacement exige une nouvelle lecture et sa propre confirmation.
 
 EXPLORATEUR AD
@@ -502,7 +527,7 @@ ASSISTANCE WINDOWS ET ANNUAIRE
 • À distance, les contrôles dépendent du DNS, du pare-feu, de WMI/DCOM, d’ICMP, de SMB et des droits du compte selon l’outil. Vérifiez les tâches en cours avant d’agir sur waptservice. Un redémarrage forcé peut faire perdre les travaux en cours. « Prévenir puis redémarrer » affiche un message et laisse un délai, annulable.
 • En mode automatique, choisissez le type P, S ou V, un site de deux lettres et un service de trois caractères alphanumériques. Le premier numéro disponible est recherché de 001 à 999. Le nom manuel reste possible. L’option de déplacement lors d’un changement de site dépend de la sélection automatique. Après vérification, relisez le nom et l’unité avant confirmation.
 • Un renommage accepté peut rester en attente de réplication ou de redémarrage. Si le déplacement n’est pas confirmé, relisez l’objet AD avant de reprendre uniquement l’étape manquante. WAPTEXT n’effectue aucune jonction de domaine ni opération Entra dans ce parcours. Le redémarrage se lance séparément.
-• « Windows LAPS » concerne un seul poste à la fois et exige les droits délégués dans Active Directory. L’ancien Microsoft LAPS n’est pas pris en charge. « Consulter LAPS » affiche le compte et l’expiration disponibles. Le mot de passe n’est ni affiché ni journalisé. Sur un poste de confiance, « Copier le mot de passe » est utilisable une fois dans les 60 secondes. WAPTEXT tente de vider le presse-papier après 30 secondes si son contenu n’a pas changé. Évitez les gestionnaires et la synchronisation du presse-papier.
+• « Windows LAPS » concerne un seul poste à la fois et exige les droits délégués dans Active Directory. L’ancien Microsoft LAPS apparaît dans une carte à part, avec sa seule date d’expiration. « Consulter LAPS » affiche le compte et l’expiration disponibles. Le mot de passe n’est ni affiché ni journalisé. Sur un poste de confiance, « Copier le mot de passe » est utilisable une fois dans les 60 secondes. WAPTEXT tente de vider le presse-papier après 30 secondes si son contenu n’a pas changé. Évitez les gestionnaires et la synchronisation du presse-papier.
 
 ACTIONS À DISTANCE SUR DES AGENTS INSCRITS
 

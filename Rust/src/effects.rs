@@ -11,7 +11,7 @@ use std::time::Duration;
 type Result<T> = std::result::Result<T, String>;
 
 /// Écritures d’annuaire soumises à une confirmation native.
-pub(crate) const ACCOUNT: [&str; 19] = [
+pub(crate) const ACCOUNT: [&str; 21] = [
     "accountEnable",
     "accountUnlock",
     "groupAdd",
@@ -27,7 +27,9 @@ pub(crate) const ACCOUNT: [&str; 19] = [
     "ouCreate",
     "ouDelete",
     "leafDelete",
+    "recycleRestore",
     "groupCreate",
+    "accountCreate",
     "groupDelete",
     "passwordChange",
     "passwordReset",
@@ -297,6 +299,28 @@ pub(crate) fn account(request: &Value) -> Result<Notice> {
             ),
             _ => return Err(UNKNOWN.into()),
         },
+        "recycleRestore" => {
+            let brought = match string(&object["kind"]) {
+                "ou" => "Elle revient vide.",
+                "group" => "Ses membres et ses appartenances d’avant reviennent avec lui.",
+                "user" | "computer" => "Ses groupes et donc ses accès d’avant reviennent avec lui.",
+                _ => return Err(UNKNOWN.into()),
+            };
+            notice(
+                ["L’objet affiché quitte la corbeille et reprend son identité d’origine.", brought],
+                [
+                    "Aucun autre objet supprimé n’est restauré.",
+                    "Un objet créé depuis avec le même nom n’est ni modifié ni remplacé.",
+                ],
+            )
+        }
+        "accountCreate" => notice(
+            [
+                "Un compte désactivé est créé dans l’unité affichée.",
+                "Les valeurs du modèle affichées dans l’aperçu sont copiées.",
+            ],
+            ["Aucun mot de passe n’est défini.", "Aucun groupe n’est ajouté."],
+        ),
         "groupCreate" => notice(
             ["Un groupe vide est créé dans l’unité affichée."],
             ["Aucun membre n’est ajouté.", "Aucun accès n’est donné."],

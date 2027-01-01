@@ -3,7 +3,7 @@
  "poste":["Network","Ping","Fleet","Service","Cache","Journaux","Diagnostic","LiveHardware","DirectoryCard","DirectoryAccount","KeptFleet","Services","Sessions","Trust","Admins","Policies","Crashes","LastStart","SeriesStates","SeriesSessions","QuickCheck","Protection","Profiles","PingBatch"],
  "annuaire":{
   "actions":["RefreshAdMetrics"],
-  "confirmations":["accountEnable","accountUnlock","groupAdd","groupRemove","userMove","groupMove","accountHarden","accountEnforceExpiry","directoryEdit","accountDisable","accountExpiry","accountForceChange","ouCreate","ouDelete","leafDelete","groupCreate","groupDelete","passwordChange","passwordReset"],
-  "fichiers":["adTimingsExport","saveList","adLinkExport","adRetireExport","adSaveSelection","adSaveSeries","adReport","deskLinksSave","deskLinksOpen","deskBundleSave","deskBundleImport","deskBundleFollow","deskCensusOpen","deskCensusExportSave","deskWidgetExport","deskProbeExport","revealExport"]
+  "confirmations":["accountEnable","accountUnlock","groupAdd","groupRemove","userMove","groupMove","accountHarden","accountEnforceExpiry","directoryEdit","accountDisable","accountExpiry","accountForceChange","ouCreate","ouDelete","leafDelete","recycleRestore","groupCreate","accountCreate","groupDelete","passwordChange","passwordReset"],
+  "fichiers":["adTimingsExport","saveList","adLinkExport","arrivalReport","departureReport","alignReport","adListReport","adRetireExport","adSaveSelection","adSaveSeries","adReport","deskLinksSave","deskLinksOpen","deskBundleSave","deskBundleImport","deskBundleFollow","deskCensusOpen","deskCensusExportSave","deskWidgetExport","deskProbeExport","revealExport"]
  }
 }

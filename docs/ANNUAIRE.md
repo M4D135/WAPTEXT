@@ -1,5 +1,7 @@
 # Explorateur AD
 
+Cette page détaille chaque écran. Pour accueillir une personne, préparer un départ, défaire une modification ou lire une clé BitLocker, commencez par [L’annuaire au quotidien](ANNUAIRE-AU-QUOTIDIEN.md).
+
 L’écran **Annuaire → Explorateur AD** consulte les unités d’organisation, les conteneurs et leurs objets avec le compte d’annuaire actif. La première ouverture reste locale par défaut. Pour retrouver votre branche à la prochaine ouverture, sélectionnez-la et choisissez **Ouvrir cette unité par défaut**. La console relit alors le chemin et vérifie l’identité avant de sélectionner la branche. Contrôlez l’unité affichée si le chemin a changé. **Mémoriser cette unité** rétablit la reprise manuelle.
 
 [Comptes et séries](COMPTES-AD.md) · [Groupes et délégations](APPARTENANCES-AD.md) · [Copies et campagnes](COPIES-AD.md) · [Limites par parcours](COUVERTURE-ANNUAIRE.md)

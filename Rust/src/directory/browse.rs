@@ -107,6 +107,17 @@ pub(super) enum Direction {
     Primary,
 }
 
+/// Lien lu à l’envers, depuis la fiche qui en est la cible.
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub(super) enum Related {
+    /// Comptes dont le responsable est cette personne.
+    Team,
+    /// Objets confiés à ce groupe et unités dont les droits le nomment.
+    Uses,
+}
+/// Unités dont la liste de contrôle est relue pour un groupe.
+pub(crate) const UNITS: usize = 40;
+
 // Inverse de la projection guid(). Les trois premiers champs de l’objectGUID
 // sont en petit-boutiste dans AD. Valider chaque octet avant toute indexation.
 pub(super) fn object_guid(value: &str) -> Result<[u8; 16]> {
@@ -160,10 +171,16 @@ pub(super) struct Request {
     pub(super) explain: Option<(String, String)>,
     /// Un des deux comptes d’une comparaison.
     pub(super) compare: bool,
+    pub(super) related: Option<Related>,
+    /// Branche où un lien se lit à l’envers. `base` reste le chemin de la fiche.
+    pub(super) branch: String,
+    pub(super) units: Vec<(String, String)>,
     ldap: Option<String>,
     exact_dn: Option<String>,
     query: String,
     prefix: bool,
+    /// Comptes d’une branche avec ce qui sert à les revoir.
+    pub(super) review: bool,
     /// Recherche d’un compte ou d’un groupe d’après un nom, un identifiant ou un numéro.
     pub(super) lookup: bool,
 }
@@ -197,6 +214,8 @@ impl Request {
             "detail" => &["dn", "kind", "id"],
             "nestedGroups" => &["dn", "kind", "id", "key", "explain", "compare"],
             "lookup" => &["kind", "query", "near"],
+            "related" => &["dn", "kind", "id", "key", "base", "units"],
+            "review" => &["base"],
             _ => return Err(BAD.into()),
         };
         if o.keys().any(|k| {
@@ -204,7 +223,7 @@ impl Request {
         }) {
             return Err(BAD.into());
         }
-        let detail = matches!(op, "detail" | "nestedGroups");
+        let detail = matches!(op, "detail" | "nestedGroups" | "related");
         let lookup = op == "lookup";
         let ldap = if lookup {
             Some(lookup::filter(string("query")?, boolean("near")?)?)
@@ -233,8 +252,11 @@ impl Request {
         } else {
             (None, None)
         };
+        let review = op == "review";
         let kind = if op == "tree" {
             Kind::Branch
+        } else if review {
+            Kind::User
         } else {
             Kind::parse(string("kind")?, detail || lookup || identity.is_some())?
         };
@@ -250,6 +272,39 @@ impl Request {
             })
         } else {
             None
+        };
+        let related = if op == "related" {
+            Some(match (string("key")?, kind) {
+                ("team", Kind::User) => Related::Team,
+                ("uses", Kind::Group) => Related::Uses,
+                _ => return Err(BAD.into()),
+            })
+        } else {
+            None
+        };
+        let branch = match string("base")? {
+            dn if related.is_none() || dn.is_empty() => root(),
+            dn if in_scope(dn, false) => dn,
+            _ => return Err(RANGE.into()),
+        };
+        let units = match o.get("units") {
+            None => Vec::new(),
+            Some(list) if related == Some(Related::Uses) => list
+                .as_array()
+                .filter(|rows| rows.len() <= UNITS)
+                .ok_or(BAD)?
+                .iter()
+                .map(|unit| {
+                    let (dn, id) = (unit["dn"].as_str(), unit["id"].as_str());
+                    let (dn, id) = dn.zip(id).ok_or(BAD)?;
+                    object_guid(id)?;
+                    if unit.as_object().map(|v| v.len()) != Some(2) || !in_scope(dn, false) {
+                        return Err(BAD.into());
+                    }
+                    Ok((dn.to_owned(), id.to_ascii_lowercase()))
+                })
+                .collect::<Result<_>>()?,
+            Some(_) => return Err(BAD.into()),
         };
         let explain = match o.get("explain") {
             Some(target) => {
@@ -281,7 +336,7 @@ impl Request {
         let raw = if lookup { "" } else { string("query")? };
         let query = raw.trim();
         let prefix = boolean("prefix")?;
-        let recursive = identity.is_some() || lookup || boolean("recursive")?;
+        let recursive = identity.is_some() || lookup || review || boolean("recursive")?;
         let exact_dn = identifiers::exact_dn(raw, base, prefix, recursive)?;
         if exact_dn.is_none()
             && !raw.is_empty()
@@ -305,11 +360,15 @@ impl Request {
             nested,
             explain,
             compare,
+            related,
+            branch: branch.to_owned(),
+            units,
             ldap,
             exact_dn: exact_dn.map(str::to_owned),
             query: query.to_owned(),
             prefix,
             lookup,
+            review,
         })
     }
 
@@ -348,6 +407,8 @@ pub(super) use result::*;
 pub(super) mod nested;
 #[cfg(any(test, windows))]
 pub(super) mod primary;
+#[cfg(any(test, windows))]
+pub(super) mod related;
 #[cfg(any(test, windows))]
 mod result;
 

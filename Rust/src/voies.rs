@@ -90,7 +90,9 @@ pub(crate) const CONFIRMATIONS: &[&str] = &[
     "ouCreate",
     "ouDelete",
     "leafDelete",
+    "recycleRestore",
     "groupCreate",
+    "accountCreate",
     "groupDelete",
     "passwordChange",
     "passwordReset",
@@ -100,6 +102,10 @@ pub(crate) const FICHIERS: &[&str] = &[
     "adTimingsExport",
     "saveList",
     "adLinkExport",
+    "arrivalReport",
+    "departureReport",
+    "alignReport",
+    "adListReport",
     "adRetireExport",
     "adSaveSelection",
     "adSaveSeries",
@@ -181,7 +187,7 @@ mod tests {
         }
         assert!(POSTE.iter().all(|a| voie(&json!({"action":a})) == Voie::Poste));
         for action in [
-            "Init", "Decision", "ApiLogout", "Admin", "UseAccount", "SaveAccount", "Laps",
+            "Init", "Decision", "ApiLogout", "Admin", "UseAccount", "SaveAccount", "Laps", "BitLocker", "BitLockerKey", "CopyBitLocker",
             "CopyLaps", "FindOU", "Move", "Rename", "Restart", "StartService", "RestartService",
             "SaveStyle", "LastView", "OpenLogs", "OpenCache", "Share", "Console", "ExportFleet", "Autre",
             "RemoteDesktop", "PurgeCache",

@@ -61,7 +61,7 @@ pub(super) fn changed(raw: &str) -> Option<(String, time::OffsetDateTime)> {
 }
 
 /// FILETIME en date UTC. Zéro et « jamais » ne sont pas des échéances.
-fn expiry(raw: &str) -> Option<String> {
+pub(super) fn expiry(raw: &str) -> Option<String> {
     let ticks = raw.parse::<i64>().ok().filter(|n| *n > 0)?;
     let t = time::OffsetDateTime::from_unix_timestamp(ticks / 10_000_000 - 11_644_473_600).ok()?;
     let (h, m, s) = t.to_hms();
@@ -76,6 +76,8 @@ pub(super) struct Details {
     pub(super) modified: String,
     /// Échéance du mot de passe LAPS. Vide : aucun, ou droits insuffisants. Rien ne permet de trancher.
     pub(super) laps: String,
+    /// Même échéance, écrite par l’ancien LAPS. Son mot de passe n’est jamais demandé.
+    pub(super) legacy: String,
     pub(super) groups: Groups,
 }
 impl Details {
@@ -103,7 +105,7 @@ impl Details {
         Ok(json!({
             "Name":self.name, "DN":self.machine.dn, "DNS":self.machine.dns,
             "OS":self.os.trim(), "Enabled":enabled, "Changed":date.unwrap_or_default(),
-            "LapsExpires":expiry(&self.laps), "Groups":self.groups.rows, "GroupsPartial":self.groups.partial, "Partial":partial
+            "LapsExpires":expiry(&self.laps), "LegacyLapsExpires":expiry(&self.legacy), "Groups":self.groups.rows, "GroupsPartial":self.groups.partial, "Partial":partial
         }))
     }
 }
@@ -128,6 +130,7 @@ mod tests {
             flags: "4096".into(),
             modified: "20261228130051.0Z".into(),
             laps: "134272188510000000".into(),
+            legacy: String::new(),
             groups,
         }
     }
@@ -140,14 +143,16 @@ mod tests {
             result,
             json!({
               "Name":PC,"DN":source.dn,"DNS":source.dns,"OS":"Windows 11",
-              "Enabled":true,"Changed":"2026-12-28T13:00:51Z","LapsExpires":"2026-06-29T15:00:51Z",
+              "Enabled":true,"Changed":"2026-12-28T13:00:51Z","LapsExpires":"2026-06-29T15:00:51Z","LegacyLapsExpires":null,
               "Groups":[format!("CN=Parc\\, Nord,OU=Groupes,{ROOT}")],
               "GroupsPartial":false,"Partial":false
             })
         );
         let mut item = details();
         item.flags = "4098".into();
-        assert_eq!(item.present(PC, &source).unwrap()["Enabled"], false);
+        item.legacy = "134272188510000000".into();
+        let result = item.present(PC, &source).unwrap();
+        assert_eq!((&result["Enabled"], &result["LegacyLapsExpires"]), (&json!(false), &json!("2026-06-29T15:00:51Z")));
     }
     #[test]
     fn card_refuses_replaced_object_wrong_dns_or_outside_ou() {

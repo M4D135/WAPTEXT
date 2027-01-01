@@ -207,6 +207,9 @@ function bridge(views){
   await blocked('adPerformance',['adTimingsClear','adTimingsExport']);
   await blocked('adHealth',['adHealth','adHealthCompare']);
   await blocked('adPolicy',['adPolicy','adPolicyCompare']);
+  await blocked('adRecycle',['adRecycle','adRecycleRead','prepareRecycleRestore','recycleRestore']);
+  await blocked('recycleRestore',['prepareRecycleRestore','recycleRestore']);
+  await blocked('adUnitPolicy',['adUnitPolicy','adUnitCompare']);
   await blocked('accountHarden',['prepareAccountHarden','accountHarden']);
   await blocked('accountEnforceExpiry',['prepareAccountEnforceExpiry','accountEnforceExpiry']);
   await blocked('groupMove',['prepareGroupMove','groupMove']);
@@ -482,7 +485,7 @@ function bridge(views){
    assert(html.includes('CN='+who+','));
    return html.replace(/(<table class="ad-names" aria-label="Groupes directs">.*?<tbody>)(.*?)(<\/tbody>)/s,(_,a,b,c)=>{
     const row=b.match(/<tr.*?<\/tr>/s)[0].replace(/ data-object="[^"]*"/,'');
-    return a+Array.from({length:n},(_,i)=>row.replace(/<td class="mono">[^<]*/,'<td class="mono">CN=Groupe '+i)).join('')+c
+    return a+Array.from({length:n},(_,i)=>row.replace(/<summary>[^<]*<small>[^<]*/,'<summary>Groupe '+i+' <small>Essais').replace(/(<code class="ad-path">)[^<]*/,'$1CN=Groupe '+i)).join('')+c
    })
   };
   await cards.addInitScript(({first,second})=>{
@@ -496,11 +499,11 @@ function bridge(views){
   await cards.route('**/*',r=>r.request().url()===url?r.fulfill({contentType:'text/html; charset=utf-8',body:html}):r.abort());
   await cards.goto(url);
   const groups=cards.locator('#Annuaire .tw').filter({has:cards.locator('table[aria-label="Groupes directs"]')}),said=groups.locator('.tw-tools [role=status]');
-  await groups.waitFor();assert.equal(await groups.locator('.tw-funnel').count(),1);
+  await cards.click('#adTab-liens');await groups.waitFor();assert.equal(await groups.locator('.tw-funnel').count(),1);
   await groups.locator('.tw-funnel').click();await cards.fill('#wxTableFilter input[type=search]','Groupe 13');await cards.keyboard.press('Enter');
   assert.equal(await said.textContent(),'1 sur 14 lignes');
   await groups.getByRole('button',{name:/^Copier/}).click();await cards.waitForFunction(()=>sent.some(r=>r.action==='Copy')&&!wxBusy());
-  assert.equal(await cards.evaluate(()=>sent.find(r=>r.action==='Copy').text),'Chemin\r\nCN=Groupe 13');
+  assert.equal(await cards.evaluate(()=>sent.find(r=>r.action==='Copy').text),'Nom, unité et chemin\r\nGroupe 13 Essais CN=Groupe 13');
   await groups.locator('[data-op=findGroup]:visible').first().click();
   await cards.waitForFunction(()=>document.querySelector('#Annuaire .ad-card')?.textContent.includes('CN=Bob')&&!wxBusy());
   assert.equal(await said.textContent(),'12 lignes');await cards.close();

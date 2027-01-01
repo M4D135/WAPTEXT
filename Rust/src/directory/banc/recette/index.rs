@@ -18,7 +18,7 @@ fn classer(c: &mut Console) {
     c.voir(json!({"op":"deskCensusSave"}));
     c.voir(json!({"op":"deskCensusSaveApply"}));
 }
-fn recenser(c: &mut Console, unite: &str) {
+pub(super) fn recenser(c: &mut Console, unite: &str) {
     commencer(c, unite);
     for _ in 0..20 {
         if !complet(c) {
@@ -88,9 +88,9 @@ fn un_ecart_designe_son_unite_puis_une_structure_changee_interdit_la_fusion() {
     c.voir(json!({"op":"deskCensusNext"}));
     c.voir(json!({"op":"deskCensusSyncApply"}));
     c.voir(json!({"op":"deskAudit"}));
-    let ecarts = c.bloc("Rechercher un écart", 900);
+    let ecarts = c.bloc("Rechercher un écart", 3000);
     assert!(ecarts.contains("0 nouveaux · 0 absents · 1 modifiés"), "{ecarts}");
-    assert!(ecarts.contains("Modifié · P990001AA123001"));
+    assert!(c.lignes("ad-copies").iter().any(|l| l.starts_with("P990001AA123001 Modifié ")), "{ecarts}");
     // La structure de la branche change ensuite.
     annuaire::avec(|a| {
         let sites = a.trouver(&sous("OU=SITES,OU=WINDOWS 11,OU=Postes")).unwrap();

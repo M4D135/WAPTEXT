@@ -24,6 +24,10 @@ pub(super) struct View {
     no_filters: bool,
 }
 impl View {
+    /// L’espace local est coupé dans les réglages : aucun écran ne doit le lire.
+    pub(super) fn copies_off(&self) -> bool {
+        self.no_copies
+    }
     fn hold(&mut self, data: Value) -> Value {
         self.key = NEXT.fetch_add(1, Ordering::Relaxed);
         self.data = data;

@@ -1,10 +1,13 @@
 //! Qui a modifié un compte, un poste ou un groupe, d’après le journal Sécurité
-//! d’un seul contrôleur. Ce module fournit le filtre et traduit les champs lus.
-//! Il ne lit rien et ne rend aucun texte brut du journal.
-use super::{json, Result, Value};
+//! d’un contrôleur à la fois. Un contrôleur ne garde que les gestes faits chez lui.
+//! Aucun texte brut du journal n’est rendu et rien n’est conservé.
+use super::{active, browse, json, lockouts, permitted, Data, Directory, Result, Value};
 
 const UNREADABLE: &str = "Événement de modification incomplet ou inattendu. Lecture interrompue.";
+const NEED_CARD: &str = "Relisez la fiche avant de consulter le journal Sécurité.";
 pub(super) const DAYS: [u64; 4] = [1, 3, 7, 30];
+/// Événements lus au plus sur un contrôleur, avant tri des doublons.
+pub(super) const LIMIT: usize = 200;
 
 /// Champs demandés à Windows, dans l’ordre de `Raw`.
 pub(super) const FIELDS: [&str; 9] = [
@@ -12,7 +15,7 @@ pub(super) const FIELDS: [&str; 9] = [
     "MemberName", "MemberSid", "OldTargetUserName", "NewTargetUserName",
 ];
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Raw {
     pub(super) id: u64,
     /// Date de l’événement, en secondes.
@@ -147,6 +150,108 @@ pub(super) fn report(mut rows: Vec<Value>, limited: bool, oldest: Option<i64>, s
     json!({"rows":rows,"limited":limited,"covered":oldest.map(|o| o <= since),"oldest":oldest})
 }
 
+/// Forme écrite d’un identifiant de sécurité, du domaine ou non.
+pub(super) fn sid(bytes: &[u8]) -> Option<String> {
+    let count = usize::from(*bytes.get(1)?);
+    if bytes[0] != 1 || !(1..=15).contains(&count) || bytes.len() != 8 + 4 * count {
+        return None;
+    }
+    let authority = bytes[2..8].iter().fold(0u64, |n, b| n << 8 | u64::from(*b));
+    let parts = bytes[8..].chunks_exact(4).map(|p| u32::from_le_bytes([p[0], p[1], p[2], p[3]]));
+    Some(parts.fold(format!("S-1-{authority}"), |text, n| format!("{text}-{n}")))
+}
+
+struct Request<'a> {
+    object: browse::Request,
+    account: &'a str,
+    days: u64,
+    controller: Option<&'a str>,
+}
+/// La page ne fournit ni SID ni filtre. Un contrôleur nommé doit figurer dans la
+/// liste que Windows vient de rendre.
+fn prepare(v: &Value) -> Result<Request<'_>> {
+    let keys = ["action", "id", "dn", "kind", "account", "days", "controller"];
+    let known = v.as_object().is_some_and(|o| o.keys().all(|k| keys.contains(&k.as_str())));
+    if !known || v["action"] != "DirectoryChanges" {
+        return Err(NEED_CARD.into());
+    }
+    let account = v["account"].as_str().filter(|s| !s.trim().is_empty() && s.len() <= 512 && !s.chars().any(char::is_control));
+    let controller = match v.get("controller") {
+        None => None,
+        Some(name) => Some(name.as_str().filter(|n| lockouts::controller(n, &active().domain)).ok_or(NEED_CARD)?),
+    };
+    Ok(Request {
+        object: browse::Request::parse(&json!({"action":"DirectoryBrowse","op":"detail","kind":v["kind"],"id":v["id"],"dn":v["dn"]}))?,
+        account: account.ok_or(NEED_CARD)?,
+        days: v["days"].as_u64().filter(|d| DAYS.contains(d)).ok_or(NEED_CARD)?,
+        controller,
+    })
+}
+
+#[cfg(any(windows, test))]
+fn read(request: &Request, check: &dyn Fn() -> Result<()>) -> Data {
+    let domain = &active().domain;
+    let target = super::ldap::lockout_target(&request.object, request.account, false, None, check)?;
+    let sid = lockouts::sid_text(&target.sid)?;
+    let pdc = lockouts::pdc(domain);
+    let (located, complete) = lockouts::locate(domain, check)?;
+    let (others, all) = lockouts::others(domain, &target.dc, pdc.as_deref(), located);
+    let mut list: Vec<String> = pdc.into_iter().collect();
+    if !list.iter().any(|name| name.eq_ignore_ascii_case(&target.dc)) {
+        list.push(target.dc);
+    }
+    list.extend(others);
+    let source = match request.controller {
+        None => list[0].clone(),
+        Some(name) => list.iter().find(|n| n.eq_ignore_ascii_case(name)).cloned().ok_or(
+            "Ce contrôleur n’est plus proposé par Windows. Reprenez la lecture depuis le premier.",
+        )?,
+    };
+    let since = crate::clock::utc().unix_timestamp() - request.days as i64 * 86_400;
+    let day = |at: i64| time::OffsetDateTime::from_unix_timestamp(at).map(lockouts::precise_utc).ok();
+    let journal = lockouts::journal::changes(&source, &sid, request.days, check).and_then(|(raws, limited, oldest)| {
+        let rows = raws.iter().filter_map(|raw| line(&sid, raw).transpose()).collect::<Result<Vec<_>>>()?;
+        let mut result = report(rows, limited, oldest, since);
+        for row in result["rows"].as_array_mut().into_iter().flatten() {
+            row["when"] = json!(row["at"].as_i64().and_then(day));
+        }
+        result["oldest"] = json!(oldest.and_then(day));
+        Ok(result)
+    });
+    // Un journal refusé garde la liste, pour lire un autre contrôleur.
+    let mut result = match journal {
+        Err(why) if why == browse::CANCELLED => return Err(why),
+        Err(why) => json!({"error":why}),
+        Ok(result) => result,
+    };
+    result["source"] = json!(source);
+    result["controllers"] = json!(list);
+    result["complete"] = json!(complete && all);
+    Ok(result)
+}
+
+impl Directory {
+    pub(crate) fn changes(&mut self, v: &Value, stop: &(dyn Fn() -> bool + Sync)) -> Data {
+        self.expire();
+        permitted(false)?;
+        let request = prepare(v)?;
+        if stop() {
+            return Err(browse::CANCELLED.into());
+        }
+        #[cfg(not(any(windows, test)))]
+        {
+            let _ = (request.object, request.account, request.days, request.controller);
+            Err(super::WINDOWS.into())
+        }
+        #[cfg(any(windows, test))]
+        {
+            let mut result = self.signed(stop, |check| read(&request, check))?;
+            result["id"] = v["id"].clone();
+            Ok(result)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -221,6 +326,34 @@ mod tests {
         assert!(line(SID, &Raw { at: 0, ..event(4724, &[me]) }).is_err());
         let long = "x".repeat(1025);
         assert!(line(SID, &event(4724, &[me, ("SubjectUserName", &long)])).is_err());
+    }
+
+    #[test]
+    fn identifiants_ecrits() {
+        let sid = |bytes: &[u8]| super::sid(bytes);
+        assert_eq!(sid(&[1, 1, 0, 0, 0, 0, 0, 5, 18, 0, 0, 0]).unwrap(), "S-1-5-18");
+        assert_eq!(sid(&[1, 2, 0, 0, 0, 0, 0, 5, 32, 0, 0, 0, 32, 2, 0, 0]).unwrap(), "S-1-5-32-544");
+        for bad in [&[][..], &[1], &[1, 0, 0, 0, 0, 0, 0, 5], &[2, 1, 0, 0, 0, 0, 0, 5, 18, 0, 0, 0], &[1, 2, 0, 0, 0, 0, 0, 5, 18, 0, 0, 0]] {
+            assert!(sid(bad).is_none(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn demande_bornee() {
+        let dn = format!("CN=Exemple,OU=Test,{}", active().scope);
+        let good = json!({"action":"DirectoryChanges","id":"01010101-0101-0101-0101-010101010101","dn":dn,"kind":"group","account":"GG Exemple","days":7});
+        assert!(prepare(&good).is_ok());
+        let named = |name: &str| {
+            let mut v = good.clone();
+            v["controller"] = json!(name);
+            prepare(&v).is_ok()
+        };
+        assert!(named(&format!("dc1.{}", active().domain)) && !named("dc1.ailleurs.test") && !named("dc1\\x"));
+        for (key, value) in [("days", json!(2)), ("days", json!("7")), ("kind", json!("ou")), ("sid", json!("S-1-5-18")), ("account", json!("")), ("dn", json!("CN=A,DC=ailleurs")), ("action", json!("DirectoryLockouts"))] {
+            let mut bad = good.clone();
+            bad[key] = value;
+            assert!(prepare(&bad).is_err(), "{key}");
+        }
     }
 
     #[test]

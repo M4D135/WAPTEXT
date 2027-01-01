@@ -7,7 +7,7 @@ use edits::Standing;
 const UNREAD: &str = "État du compte illisible. Relisez la fiche.";
 const DISABLED: &str = "Compte désactivé. Réactivez-le d’abord.";
 const SPECIAL: &str = "Compte spécial ou état incohérent, hors de ce circuit.";
-const PENDING: &str = "Un aperçu est en attente. Confirmez-le ou annulez-le.";
+pub(in crate::domenia) const PENDING: &str = "Un aperçu est en attente. Confirmez-le ou annulez-le.";
 const UNSIGNALLED: &str = "Écriture des options non signalée pour le compte connecté.";
 const UNCONFIRMED: &str = "Délégation d’écriture non confirmée par l’annuaire.";
 const OUTSIDE: &str = "Ce poste est hors de l’unité de gestion configurée.";
@@ -35,7 +35,7 @@ const BARRIERS: [(&str, &str); 5] = [
         "Groupe principal illisible. Demandez la délégation de lecture.",
     ),
 ];
-fn barrier(row: &Value) -> Option<&'static str> {
+pub(in crate::domenia) fn barrier(row: &Value) -> Option<&'static str> {
     let code = row["barrier"].as_str()?;
     let known = BARRIERS.iter().find(|(key, _)| *key == code);
     Some(known.map_or(SPECIAL, |(_, text)| *text))

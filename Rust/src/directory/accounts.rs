@@ -645,6 +645,7 @@ mod tests {
             target: "PC-TEST".into(),
             since: Instant::now(),
             password: Zeroizing::new("fictif".to_string()),
+            receipt: Value::Null,
         });
         d.present(Plan {
             target: "PC-TEST".into(),

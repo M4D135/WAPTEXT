@@ -108,7 +108,7 @@
   const adGroups=new Set(['kind','state']);
   const sync=()=>{
    const isAd=metric.value.startsWith('ad_copy_');
-   const usesDays=metric.value==='wapt_stale_contact'||metric.value==='wapt_stale_inventory';
+   const usesDays=metric.value==='wapt_stale_contact'||metric.value==='wapt_stale_inventory'||metric.value==='ad_copy_inactive';
    for(const opt of scope.options)opt.disabled=isAd&&opt.value!=='all';
    if(isAd&&scope.value!=='all')scope.value='all';
    const needSite=!isAd&&scope.value==='site';
@@ -184,7 +184,7 @@
      if(!window.wxFeatures.can('directoryEdit')||!editor.isConnected)return;
      const select=editor.elements.namedItem('field');
      select.value=item.dataset.attr;select.dispatchEvent(new Event('change'));
-     editor.closest('details').open=true;item.parentElement.open=true;
+     window.wxVolets?.reveal(editor);editor.closest('details').open=true;item.parentElement.open=true;
      const value=editor.elements.namedItem('value');
      value.focus()
     });
@@ -223,7 +223,7 @@
    if(!window.wxFeatures.can('directoryEdit')||!window.wxFeatures.can('technicalEdit')||!editor.isConnected)return;
    const field=editor.elements.namedItem('field');
    field.value=result.querySelector('code').textContent;field.dispatchEvent(new Event('change'));
-   editor.closest('details').open=true;
+   window.wxVolets?.reveal(editor);editor.closest('details').open=true;
    editor.elements.namedItem('value').focus()
   });
   use.classList.add('ad-technical-edit','ad-directoryEdit');result.append(use)
@@ -313,6 +313,13 @@
  #Annuaire .ad-cadences .ad-family>strong{padding:0 6px;font-weight:650}
  #Annuaire .ad-cadences :is(input,label){min-width:0;width:100%}
  #Annuaire .ad-section-campaign :is(td,small,p){overflow-wrap:anywhere;white-space:normal}
+ #Annuaire .ad-incident dd .link{padding-inline:0}
+ #Annuaire .ad-changes>div{margin-top:10px}
+ #Annuaire .ad-incident dd{font-weight:500;overflow-wrap:anywhere}
+ #Annuaire .ad-incident-alert{border-inline-start:3px solid var(--wx-accent);padding-inline-start:9px}
+ #Annuaire .ad-incident-steps{list-style:none;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:12px 24px}
+ #Annuaire .ad-hygiene-views button{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:flex-start;gap:2px 8px;text-align:start;white-space:normal}
+ #Annuaire .ad-hygiene-views small{flex-basis:100%}
  #Annuaire .ad-section-campaign progress{width:100%;accent-color:var(--wx-accent)}
  `));
  window.wxAdDesk={render}

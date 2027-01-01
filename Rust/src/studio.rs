@@ -294,8 +294,9 @@ mod tests {
             ("Interventions", json!({"op":"setup"})),
             (
                 "Interventions",
-                json!({"op":"plan","source":"selection","mode":"rename","kind":"P","site":"AA","service":"808","start":"001","renumber":"1"}),
+                json!({"op":"preview","source":"selection","mode":"rename","kind":"P","site":"AA","service":"808","start":"001","renumber":"1"}),
             ),
+            ("Interventions", json!({"op":"appendPreview"})),
         ] {
             let mut req = request(page);
             req["selected"] = json!([0, 1, 2]);
@@ -307,6 +308,9 @@ mod tests {
             if form["op"] == "layer" {
                 key.push('-');
                 key.push_str(crate::string(&form["key"]));
+            }
+            if form["source"] == "selection" {
+                key.push_str("-selection");
             }
             outputs[key] = rendered;
         }

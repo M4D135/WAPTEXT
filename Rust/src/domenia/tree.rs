@@ -81,6 +81,7 @@ impl State {
         b.expanded = !children.is_empty();
         b.children = Some(children);
         b.warning = warning;
+        b.read = stamp();
         Ok(())
     }
 
@@ -186,6 +187,7 @@ impl State {
                 if self.branch != id {
                     self.close();
                     self.position = None;
+                    self.trail = related::Trail::default();
                     self.branch = id;
                 }
                 self.reveal(id);
@@ -198,6 +200,22 @@ impl State {
 }
 
 use crate::studio::escape as e;
+
+/// Ce que la console sait du contenu d’une unité, avec la date de lecture.
+pub(super) fn reading_state(b: &Branch) -> String {
+    let Some(children) = b.children.as_ref().filter(|_| b.live) else {
+        return "Sous-unités non lues".into();
+    };
+    format!(
+        "Sous-unités lues le {} · {}",
+        crate::formats::text(&b.read),
+        match (b.warning.is_empty(), children.len()) {
+            (false, _) => "liste partielle".into(),
+            (_, 0) => "aucune visible".to_owned(),
+            (_, n) => format!("{n}, liste complète"),
+        }
+    )
+}
 
 impl State {
     /// Unité portée par une ligne de l’arbre, un favori ou le fil d’Ariane.
@@ -383,6 +401,7 @@ impl State {
             }
             out.push_str("</div>");
         }
+        let _ = write!(out, r#"<p class="ad-fresh">{}</p>"#, reading_state(current));
         out.push_str("<small>La flèche ouvre un niveau. Le nom choisit le périmètre de recherche.</small></section>");
     }
 }

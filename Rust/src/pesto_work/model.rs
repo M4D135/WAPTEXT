@@ -9,6 +9,11 @@ pub(super) const SHARED_UUID: &str = "UUID partagé par plusieurs fiches";
 pub(super) const DUPLICATE: &str = "Poste répété dans la liste. Gardez une seule ligne.";
 pub(super) const EXISTING: &str =
     "Poste déjà présent dans le lot. Corrigez sa fiche si nécessaire.";
+pub(super) const OCCUPIED: &str = "Nom occupé dans WAPT. Vérifiez aussi les alias DNS du parc.";
+pub(super) const REPEATED: &str =
+    "Même nom demandé sur plusieurs lignes. Choisissez une cible distincte par poste.";
+pub(super) const TAKEN: &str =
+    "Nom déjà proposé sur une autre fiche du lot. Corrigez l’une des deux cibles.";
 
 #[derive(Clone, Copy)]
 pub(super) struct Rules {
@@ -25,6 +30,13 @@ impl Default for Rules {
     }
 }
 impl Rules {
+    pub(super) fn wanted(self) -> &'static str {
+        if self.lab0 {
+            "Indiquez le nouveau nom complet avec un numéro entre 001 et 999."
+        } else {
+            "Saisissez un nom Windows valide de 1 à 15 caractères."
+        }
+    }
     pub(super) fn valid_proposal(self, raw: &str) -> bool {
         if self.domain.is_empty() {
             return false;
@@ -176,6 +188,8 @@ pub(super) struct Machine {
     pub(super) name: String,
     pub(super) uuid: String,
     pub(super) blocked: Option<&'static str>,
+    /// Nom court et nom DNS. Un seul des deux suffit à occuper un nom.
+    aliases: Vec<String>,
 }
 
 pub(super) struct Inventory {
@@ -207,9 +221,13 @@ impl Inventory {
             let raw_dns = field(h, "fqdn");
             // Conserver les deux alias, y compris si un FQDN est mal formé.
             // Une identité douteuse rend le nom indisponible à la proposition.
+            let mut aliases = Vec::with_capacity(2);
             for raw in [raw_name, raw_dns] {
                 if let Some(alias) = raw.split('.').next().and_then(|s| rules.parse(s, false)) {
-                    register(&mut names, &alias, index)
+                    register(&mut names, &alias, index);
+                    if !aliases.contains(&alias) {
+                        aliases.push(alias)
+                    }
                 }
             }
             let name = rules
@@ -239,6 +257,7 @@ impl Inventory {
                 name,
                 uuid,
                 blocked,
+                aliases,
             });
         }
         for m in &mut machines {
@@ -256,6 +275,15 @@ impl Inventory {
             names,
             by_uuid,
         }
+    }
+    /// Fiches qui portent ce nom, en nom court ou en nom DNS.
+    pub(super) fn holders(&self, name: &str) -> impl Iterator<Item = usize> + '_ {
+        let name = name.to_owned();
+        self.machines
+            .iter()
+            .enumerate()
+            .filter(move |(_, m)| m.aliases.contains(&name))
+            .map(|(i, _)| i)
     }
     pub(super) fn pools(&self, queue: &[Row]) -> BTreeMap<String, Pool> {
         let mut pool = BTreeMap::<String, Pool>::new();
@@ -494,10 +522,14 @@ impl Row {
     }
 }
 
-struct Source {
-    old: String,
-    fixed: Option<String>,
-    invalid: bool,
+/// Une ligne demandée. Elle garde son numéro et le nom choisi à la main.
+#[derive(Clone)]
+pub(super) struct Source {
+    pub(super) line: usize,
+    pub(super) old: String,
+    pub(super) uuid: String,
+    pub(super) fixed: Option<String>,
+    pub(super) invalid: bool,
 }
 fn source_list(
     v: &Value,
@@ -507,12 +539,14 @@ fn source_list(
     let mut out = vec![];
     match field(v, "source") {
         "" | "selection" => {
-            for &i in selected {
+            for (n, &i) in selected.iter().enumerate() {
                 let m = inventory
                     .machines
                     .get(i)
                     .ok_or("Sélection périmée. Revenez dans Postes.")?;
                 out.push(Source {
+                    line: n + 1,
+                    uuid: m.uuid.clone(),
                     old: m.name.clone(),
                     fixed: None,
                     invalid: false,
@@ -521,7 +555,6 @@ fn source_list(
         }
         "paste" => {
             let src = v["names"].as_str().unwrap_or_default();
-            let preview = field(v, "op") == "preview";
             if src.len() > 524288 {
                 return Err("Liste trop longue. Reprenez la sélection dans Postes.".into());
             }
@@ -536,12 +569,6 @@ fn source_list(
                 let old = inventory
                     .rules
                     .parse(values.next().unwrap_or_default(), false);
-                if old.is_none() && !preview {
-                    return Err(format!(
-                        "Nom incorrect à la ligne {}. Attendu un nom court ou DNS du domaine.",
-                        i + 1
-                    ));
-                }
                 let fixed = values
                     .next()
                     .map(str::trim)
@@ -552,10 +579,9 @@ fn source_list(
                     || fixed
                         .as_ref()
                         .is_some_and(|n| !inventory.rules.valid_proposal(n));
-                if invalid && !preview {
-                    return Err(format!("Ligne {} incorrecte. Donnez un nom seul ou une proposition conforme en seconde colonne.",i+1));
-                }
                 out.push(Source {
+                    line: i + 1,
+                    uuid: String::new(),
                     old: old.unwrap_or_default(),
                     fixed: if invalid { None } else { fixed },
                     invalid,
@@ -570,12 +596,12 @@ fn source_list(
     Ok(out)
 }
 
-pub(super) fn prepare(
+/// Réglages et lignes demandées, avant tout contrôle des conflits.
+pub(super) fn request(
     v: &Value,
     inventory: &Inventory,
     selected: &[usize],
-    prior: &[Row],
-) -> Result<(Settings, Vec<Row>), String> {
+) -> Result<(Settings, Vec<Source>), String> {
     let cfg = if inventory.rules.lab0 {
         Settings::parse(v)?
     } else {
@@ -590,34 +616,31 @@ pub(super) fn prepare(
         Settings::default()
     };
     let source = source_list(v, inventory, selected)?;
-    let exclusions = cfg.exclusions()?;
-    let exclude: Arc<str> = Arc::from(cfg.exclude.as_str());
     if cfg.mode == "move" && source.iter().any(|r| r.fixed.is_some()) {
         return Err("Le rangement seul attend une colonne de noms sans nouveau nom.".into());
     }
-    let preview = field(v, "op") == "preview";
-    let existing = if preview || field(v, "append") == "1" {
-        prior
-    } else {
-        &[]
-    };
+    Ok((cfg, source))
+}
+
+/// Une fiche par ligne, prête ou en conflit, au regard du parc et du lot déjà préparé.
+pub(super) fn prepare(
+    cfg: &Settings,
+    source: &[Source],
+    inventory: &Inventory,
+    existing: &[Row],
+) -> Result<Vec<Row>, String> {
+    let exclusions = cfg.exclusions()?;
+    let exclude: Arc<str> = Arc::from(cfg.exclude.as_str());
     if existing.len() + source.len() > 100_000 {
         return Err("La file dépasse 100 000 lignes. Préparez des lots distincts.".into());
     }
-    // L’aperçu tient compte du lot sans le recopier ni le remplacer.
-    let mut result = if preview {
-        Vec::new()
-    } else {
-        existing.to_owned()
-    };
+    let mut result = Vec::with_capacity(source.len());
     let mut taken = HashSet::new();
     let mut old_names = HashSet::new();
     let mut old_ids = HashSet::new();
     for row in existing {
-        if preview || !matches!(row.intent, Intent::Issue(_)) {
-            old_names.insert(row.original.clone());
-            old_ids.insert(row.uuid.clone());
-        }
+        old_names.insert(row.original.clone());
+        old_ids.insert(row.uuid.clone());
         if let Intent::Rename(n) = &row.intent {
             taken.insert(n.clone());
         }
@@ -625,7 +648,7 @@ pub(super) fn prepare(
     // Ne jamais consommer le nom demandé explicitement par une ligne ultérieure.
     let mut counts = HashMap::<&str, usize>::new();
     let mut manual = HashMap::<&str, usize>::new();
-    for row in &source {
+    for row in source {
         *counts.entry(&row.old).or_default() += 1;
         if let Some(n) = &row.fixed {
             *manual.entry(n).or_default() += 1
@@ -653,7 +676,7 @@ pub(super) fn prepare(
         }
         if let Some(n) = proposed {
             if manual.get(n.as_str()) != Some(&1) {
-                return Intent::Issue("Même nom demandé sur plusieurs lignes. Choisissez une cible distincte par poste.");
+                return Intent::Issue(REPEATED);
             }
             if inventory.rules.lab0
                 && !matches!(split(n),Some((_,value)) if !exclusions.contains(&value))
@@ -664,14 +687,10 @@ pub(super) fn prepare(
                 return Intent::Same;
             }
             if inventory.names.contains_key(n) {
-                return Intent::Issue(
-                    "Nom occupé dans WAPT. Vérifiez aussi les alias DNS du parc.",
-                );
+                return Intent::Issue(OCCUPIED);
             }
             if !taken.insert(n.clone()) {
-                return Intent::Issue(
-                    "Nom déjà proposé sur une autre fiche du lot. Corrigez l’une des deux cibles.",
-                );
+                return Intent::Issue(TAKEN);
             }
             return Intent::Rename(n.clone());
         }
@@ -704,7 +723,7 @@ pub(super) fn prepare(
             "Série épuisée dans la plage demandée. Vérifiez le premier numéro et les exclusions.",
         )
     };
-    for row in &source {
+    for row in source {
         if row.invalid {
             result.push(Row::issue(
                 &row.old,
@@ -745,5 +764,5 @@ pub(super) fn prepare(
             exclude: exclude.clone(),
         })
     }
-    Ok((cfg, result))
+    Ok(result)
 }

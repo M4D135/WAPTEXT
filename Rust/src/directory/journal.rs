@@ -80,13 +80,20 @@ fn edit(owner: &str, access: Access, f: impl FnOnce(&mut Vec<Value>, i64) -> Dat
             }
         }
         while book.len() > LIMIT || book_to_bytes(book) > MAX_BYTES {
-            let Some(i) = book.iter().position(|r| {
+            let ready = |r: &Value| {
                 (matches!(access, Access::Receipt) || r["owner"] == owner)
                     && r["type"] == "action"
                     && (r["state"] == "verified"
                         || r["state"] == "refused"
                         || r["confirmedAt"].is_i64())
-            }) else {
+            };
+            // Une consultation LAPS part avant le reçu d’une modification. La plus récente reste.
+            let old = book.len().saturating_sub(1);
+            let Some(i) = book[..old]
+                .iter()
+                .position(|r| ready(r) && laps(r))
+                .or_else(|| book.iter().position(ready))
+            else {
                 return Err(FULL.into());
             };
             book.remove(i);
@@ -113,6 +120,22 @@ fn edit(owner: &str, access: Access, f: impl FnOnce(&mut Vec<Value>, i64) -> Dat
             Ok(out)
         })
     }
+}
+fn laps(record: &Value) -> bool {
+    matches!(field(record, "operation"), "lapsRead" | "lapsCopy")
+}
+/// Inscrit une consultation ou une copie, puis rend les derniers reçus de ce compte.
+pub(super) fn laps_receipt(owner: &str, record: Value) -> Data {
+    insert(owner, record)?;
+    edit(owner, Access::Read, |rows, _| {
+        Ok(rows
+            .iter()
+            .rev()
+            .filter(|r| laps(r))
+            .take(8)
+            .map(|r| json!({"time":r["time"],"operation":r["operation"],"name":r["name"],"managed":r["managed"],"expiry":r["expiry"]}))
+            .collect())
+    })
 }
 fn book_to_bytes<T: serde::Serialize>(rows: &[T]) -> usize {
     serde_json::to_vec(rows).map_or(usize::MAX, |v| v.len())
@@ -159,7 +182,7 @@ fn finish(owner: &str, token: &str, state: &str, reply: Option<&Value>) -> Data 
             .iter_mut()
             .find(|r| r["token"] == token && r["type"] == "action" && r["state"] == "pending")
             .ok_or(EXPIRED)?;
-        if matches!(field(entry, "operation"), "groupCreate" | "ouCreate") && state == "verified" {
+        if matches!(field(entry, "operation"), "accountCreate" | "groupCreate" | "ouCreate") && state == "verified" {
             let id = reply
                 .and_then(|v| v["id"].as_str())
                 .filter(|s| super::group_lifecycle::guid(s))
@@ -241,7 +264,7 @@ fn snapshot(owner: &str, req: &Value) -> Data {
         ))
     })
 }
-fn guid_value(bytes: [u8; 16]) -> String {
+pub(super) fn guid_value(bytes: [u8; 16]) -> String {
     #[cfg(any(windows, test))]
     {
         browse::guid(bytes)
@@ -330,7 +353,15 @@ impl Directory {
     }
     pub(crate) fn records(&mut self, req: &Value) -> Data {
         self.expire();
-        snapshot(&self.journal_owner()?, req)
+        let owner = self.journal_owner()?;
+        if req["op"] == "undo" {
+            let rows = snapshot(&owner, &json!({"op":"read"}))?;
+            let receipt = rows.as_array().and_then(|r| r.iter().find(|r| r["token"] == req["token"]));
+            return self.before(&owner, receipt.ok_or(EXPIRED)?);
+        }
+        let mut rows = snapshot(&owner, req)?;
+        self.annotate(&owner, &mut rows);
+        Ok(rows)
     }
     pub(crate) fn recorded_recovery(
         &mut self,
@@ -339,10 +370,15 @@ impl Directory {
     ) -> Data {
         let o = &req["object"];
         let mut item = json!({"type":"action","operation":req["operation"],"kind":o["kind"],
-            "name":o["name"],"id":o["id"],"dn":o["dn"],"state":"pending"});
+            "name":o["name"],"id":o["id"],"dn":o["dn"],"state":"pending","inverse":req});
         match field(req, "action") {
             "DirectoryEdit" => self.change_edit(req, item, stop),
             "DirectoryGroup" => self.change_group(req, stop),
+            "DirectoryArrival" => {
+                // Un compte créé ne s’annule pas : la demande n’a pas à rester dans le coffre.
+                item["inverse"].take();
+                self.create_account(req, item, stop)
+            }
             "DirectoryMembership" => {
                 super::membership::question(req)?;
                 item["group"] = req["group"].clone();
@@ -369,7 +405,11 @@ impl Directory {
         if let Some(token) = previous.as_deref() {
             remaining_move(plan, &partial_rename(&owner, token, target)?)?;
         }
-        let item = json!({"type":"action","operation":op,"name":target,"before":plan.target,
+        // Un renommage suivi d’un déplacement a deux effets : son inverse n’est pas proposé.
+        let inverse = (op == "Move" || ou.is_none()).then(|| json!({"operation":op,"object":{
+            "kind":"computer","id":guid_value(plan.machine.guid),"dn":plan.machine.dn,"name":plan.target},
+            "destination":ou.map(|o|json!({"dn":o.dn}))}));
+        let item = json!({"type":"action","inverse":inverse,"operation":op,"name":target,"before":plan.target,
             "id":guid_value(plan.machine.guid),"kind":"computer","dn":plan.machine.dn,
             "destination":ou.map(|o|o.dn.as_str()),"destinationId":ou.map(|o|guid_value(o.guid)),
             "resumedFrom":previous,"state":"pending"});
@@ -382,10 +422,11 @@ impl Directory {
         }
         Ok(result)
     }
-    pub(super) fn recorded(&mut self, item: Value, act: impl FnOnce(&mut Self) -> Data) -> Data {
+    pub(super) fn recorded(&mut self, mut item: Value, act: impl FnOnce(&mut Self) -> Data) -> Data {
         use crate::effects::{left, Effect};
         let op = field(&item, "operation").to_owned();
         let owner = self.journal_owner()?;
+        let before = self.undoable(&mut item);
         // Inscrire l'intention AVANT l'opération. Une interruption ne vaut
         // ni échec certain ni autorisation de rejouer une écriture.
         let token = match insert(&owner, item) {
@@ -418,6 +459,11 @@ impl Directory {
                     "{} Le reçu local reste à vérifier. Ne rejouez pas l’ordre.",
                     field(data, "message")
                 ));
+            }
+        } else if let (Some(request), "verified", Ok(data)) = (&before, state, reply.as_mut()) {
+            let note = Self::keep_before(&owner, &token, request, data);
+            if !note.is_empty() {
+                data["message"] = json!(format!("{}{note}", field(data, "message")));
             }
         }
         reply

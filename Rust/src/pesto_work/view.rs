@@ -3,6 +3,8 @@
 use super::*;
 
 const PAGE_SIZE: usize = 35;
+/// Fiches détaillées sous un conflit. Le bouton les ouvre toutes.
+const HOLDERS: usize = 5;
 const REVIEW: &[(&str, &str)] = &[
     ("review", "À vérifier"),
     ("blocked", "Bloqué"),
@@ -216,7 +218,7 @@ impl State {
                     escape(self.rules.domain)
                 );
             }
-            self.submit(html, "Rapprocher les fiches");
+            self.submit(html);
             return;
         }
         html.push_str(r#"</select></label>
@@ -251,12 +253,12 @@ impl State {
             escape(&cfg.exclude),
             if cfg.renumber { " checked" } else { "" }
         );
-        self.submit(html, "Préparer les fiches");
+        self.submit(html);
     }
 
-    fn submit(&self, html: &mut String, label: &str) {
+    fn submit(&self, html: &mut String) {
         html.push_str(r#"<div class="between pe-submit"><div class="actions">"#);
-        button(html, "plan", label, "gradient");
+        button(html, "preview", "Vérifier le lot", "gradient");
         if !self.plan.rows.is_empty() {
             html.push_str(r#"<label class="check"><input type="checkbox" name="append" value="1" checked>Ajouter au lot actuel · décocher pour le remplacer</label>"#)
         }
@@ -411,20 +413,26 @@ impl State {
     ) -> Sheet {
         let mut counts = [0usize; preview::CHOICES.len()];
         let mut rows = Vec::new();
-        for (&line, row) in preview.lines.iter().zip(&preview.rows) {
+        for (i, row) in preview.rows.iter().enumerate() {
             let (group, reason) = preview::Preview::classify(row);
             counts[group] += 1;
             let (key, label) = preview::CHOICES[group];
+            let label = if group == 0 { "Prêt" } else { label };
             if !self.filter.is_empty() && self.filter != key {
                 continue;
             }
-            let cells = vec![
-                line.to_string(),
-                row.original.clone(),
-                row.label(),
-                label.into(),
-                reason.into(),
-            ];
+            let name = row.label();
+            let mut cells = vec![preview.line(i).to_string(), row.original.clone(), name.clone()];
+            if self.rules.lab0 {
+                // Même lecture du nom que le renommage d’un seul poste.
+                let read = match row.intent {
+                    Intent::Same | Intent::Move(_) => &row.original,
+                    _ => &name,
+                };
+                let parts = crate::directory::structure(read);
+                cells.extend([0, 2, 3].map(|n| parts.as_ref().map_or("–".into(), |p| p[n].1.clone())));
+            }
+            cells.extend([label.into(), reason.into()]);
             if self.search.is_empty()
                 || cells
                     .iter()
@@ -433,25 +441,40 @@ impl State {
                 rows.push(Printed {
                     cells,
                     host: None,
-                    line: None,
+                    line: Some(i),
                     site: None,
-                    review: false,
+                    review: group == 0,
                     series: None,
                 });
             }
         }
+        let conflicts = preview.conflicts();
         let stale = preview.stale(inventory, hosts);
-        html.push_str(r#"<section class="stack pe-preview"><div class="between"><div class="ws-row"><h3>Aperçu de la liste collée</h3><span class="tag">Lot inchangé</span></div><div class="actions">"#);
-        if !stale && counts[0] > 0 {
-            button(
-                html,
-                "appendPreview",
-                &format!("Ajouter au lot · {}", counts[0]),
-                "gradient",
-            );
+        html.push_str(r#"<section class="stack pe-preview"><div class="between"><div class="ws-row"><h3>Aperçu du lot</h3><span class="tag">Lot inchangé</span></div><div class="actions">"#);
+        if !stale && conflicts == 0 && counts[0] > 0 {
+            let label = if preview.append {
+                "Ajouter au lot"
+            } else if self.plan.rows.is_empty() {
+                "Générer les fiches"
+            } else {
+                "Remplacer le lot"
+            };
+            button(html, "appendPreview", &format!("{label} · {}", counts[0]), "gradient");
         }
-        button(html, "setup", "Corriger la liste", "outline");
+        let gone = preview.removable().len();
+        if !stale && gone > 0 {
+            button(html, "dropConflicts", &format!("Retirer les lignes en conflit · {gone}"), "outline");
+        }
+        button(html, "setup", "Reprendre la liste", "outline");
         html.push_str(r#"</div></div><div class="ws-row pe-summary" role="status">"#);
+        let plural = |n: usize, one: &'static str, many: &'static str| if n > 1 { many } else { one };
+        let total = preview.rows.len();
+        let _ = write!(
+            html,
+            r#"<span class="tag"><b>{total}</b> {}</span><span class="tag"><b>{conflicts}</b> {}</span>"#,
+            plural(total, "poste", "postes"),
+            plural(conflicts, "conflit", "conflits")
+        );
         for (i, &(_, label)) in preview::CHOICES.iter().enumerate() {
             if counts[i] > 0 || i == 0 {
                 let _ = write!(html, r#"<span class="tag">{label} · {}</span>"#, counts[i]);
@@ -460,17 +483,78 @@ impl State {
         html.push_str("</div>");
         if stale {
             html.push_str(r#"<p class="ws-alert">Le relevé a changé depuis cet aperçu. Revenez à la liste pour la vérifier à nouveau.</p>"#);
+        } else if conflicts > 0 {
+            html.push_str(r#"<p class="ws-alert">Les fiches se génèrent quand il ne reste aucun conflit. Corrigez ou retirez les lignes signalées.</p>"#);
         } else if counts[0] > 0 {
-            html.push_str("<small>Toutes les fiches prêtes seront ajoutées, même hors filtre ou sur une autre page. La sélection du parc reste inchangée.</small>");
+            html.push_str("<small>Toutes les lignes prêtes sont reprises, même hors filtre ou sur une autre page. La sélection du parc reste inchangée.</small>");
         }
         html.push_str("</section>");
         Sheet {
             title: "Contrôle des lignes",
-            headings: &["Ligne", "Poste", "Proposition", "État", "Détail"],
+            headings: if self.rules.lab0 {
+                &["Ligne", "Poste", "Proposition", "Type", "Site", "Service", "État", "Détail"]
+            } else {
+                &["Ligne", "Poste", "Proposition", "État", "Détail"]
+            },
             choices: preview::CHOICES,
             info: "La recherche et les filtres servent à examiner l’aperçu.",
             rows,
         }
+    }
+
+    fn preview_buttons(
+        &self,
+        html: &mut String,
+        preview: &preview::Preview,
+        r: &Printed,
+        inventory: &Inventory,
+        hosts: &[Value],
+    ) {
+        let index = r.line.unwrap_or_default();
+        html.push_str(r#"<td><div class="ws-row pe-row-actions">"#);
+        if !self.rules.domain.is_empty() && preview.correctable(index, inventory) {
+            let row = &preview.rows[index];
+            let value = match &row.intent {
+                Intent::Rename(name) => name.as_str(),
+                _ => row.rejected.as_deref().unwrap_or_default(),
+            };
+            correction(html, value, &row.exclude, index, "Appliquer");
+        }
+        let _ = write!(
+            html,
+            r#"<button type="button" class="link" data-op="drop" data-key="{index}">Retirer</button></div></td>"#
+        );
+        if r.review {
+            return;
+        }
+        // Les fiches en cause, avec ce qui aide à choisir : dernier contact et unité.
+        let holders = preview.holders(index, inventory, &self.plan.rows);
+        if holders.is_empty() {
+            return;
+        }
+        let _ = write!(
+            html,
+            r#"</tr><tr class="pe-holders"><td></td><td colspan="{}"><ul>"#,
+            if self.rules.lab0 { 8 } else { 5 }
+        );
+        for &i in holders.iter().take(HOLDERS) {
+            let ou = field(&hosts[i], "ou");
+            let _ = write!(
+                html,
+                r#"<li><b>{}</b> · Dernier contact {} · <span class="mono">{}</span></li>"#,
+                escape(match field(&hosts[i], "name") {
+                    "" => field(&hosts[i], "fqdn"),
+                    name => name,
+                }),
+                crate::formats::wapt(field(&hosts[i], "contact")),
+                if ou.is_empty() { "–".into() } else { escape(ou) }
+            );
+        }
+        let _ = write!(
+            html,
+            r#"</ul><button type="button" class="soft" data-op="focus" data-key="{index}">Voir ces fiches dans Postes ({})</button></td>"#,
+            holders.len()
+        );
     }
 
     fn row_buttons(&self, html: &mut String, r: &Printed) {
@@ -544,16 +628,7 @@ impl State {
                     Intent::Rename(name) => name.as_str(),
                     _ => row.rejected.as_deref().unwrap_or_default(),
                 };
-                let _ = write!(
-                    html,
-                    r#"<details><summary>Corriger</summary><form class="stack"><label class="field"><span>Nom proposé</span><input name="target" maxlength="15" value="{}"></label>"#,
-                    escape(value)
-                );
-                exclusions(html, &row.exclude);
-                let _ = write!(
-                    html,
-                    r#"<button type="button" class="outline" data-op="correct" data-key="{index}">Appliquer au lot</button></form></details>"#
-                );
+                correction(html, value, &row.exclude, index, "Appliquer au lot");
             }
             let _ = write!(
                 html,
@@ -562,7 +637,14 @@ impl State {
         }
         html.push_str("</div></td>");
     }
-    pub(super) fn table(&mut self, html: &mut String, sheet: &Sheet, current: Option<usize>) {
+    pub(super) fn table(
+        &mut self,
+        html: &mut String,
+        sheet: &Sheet,
+        current: Option<usize>,
+        inventory: &Inventory,
+        hosts: &[Value],
+    ) {
         let count = sheet.rows.len();
         let pages = count.div_ceil(PAGE_SIZE).max(1);
         if let Some(index) = current {
@@ -643,9 +725,7 @@ impl State {
             for heading in sheet.headings {
                 let _ = write!(html, r#"<th scope="col">{heading}</th>"#);
             }
-            if self.preview.is_none() {
-                html.push_str(r#"<th scope="col">Actions</th>"#);
-            }
+            html.push_str(r#"<th scope="col">Actions</th>"#);
             html.push_str("</tr></thead><tbody>");
             for row in sheet
                 .rows
@@ -663,7 +743,9 @@ impl State {
                     let shown = if cell == "—" { "–" } else { cell };
                     let _ = write!(html, "<td>{}</td>", escape(shown));
                 }
-                if self.preview.is_none() {
+                if let Some(preview) = &self.preview {
+                    self.preview_buttons(html, preview, row, inventory, hosts);
+                } else {
                     self.row_buttons(html, row);
                 }
                 html.push_str("</tr>");
@@ -672,6 +754,19 @@ impl State {
         }
         html.push_str("</section>");
     }
+}
+
+fn correction(html: &mut String, value: &str, excluded: &str, index: usize, label: &str) {
+    let _ = write!(
+        html,
+        r#"<details><summary>Corriger</summary><form class="stack"><label class="field"><span>Nom proposé</span><input name="target" maxlength="15" value="{}"></label>"#,
+        escape(value)
+    );
+    exclusions(html, excluded);
+    let _ = write!(
+        html,
+        r#"<button type="button" class="outline" data-op="correct" data-key="{index}">{label}</button></form></details>"#
+    );
 }
 
 fn exclusions(html: &mut String, excluded: &str) {

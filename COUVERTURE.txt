@@ -1,4 +1,4 @@
-WAPTEXT 3.5-30 | Périmètre fonctionnel et limites
+WAPTEXT 3.5-31 | Périmètre fonctionnel et limites
 
 WAPTEXT réunit la consultation du parc WAPT, l’exploration de l’annuaire et
 la préparation des changements de nom ou d’unité. Plusieurs fonctions des
@@ -150,7 +150,7 @@ Console et suivi des opérations                                 | Partiel
   docs/SUIVI-REQUETES.md pour les limites et les preuves de recette.
 
 Configuration et distribution                                   | Disponible
-  WAPTEXT-3.5-30-Portable-x64.zip est l’unique archive de distribution.
+  WAPTEXT-3.5-31-Portable-x64.zip est l’unique archive de distribution.
   WAPTEXT.exe, waptext-cli.exe et WAPTEXT.portable sont à la racine avec
   les ressources et les licences. Banc contient les mesures et les fichiers
   Banc\Recettes\*.wx. Config contient l’atelier, sa notice et ses exemples.
@@ -435,6 +435,22 @@ Dépannage des comptes dans l’annuaire                          | Partiel
   concerne les autorisations du serveur WAPT. Ces deux écrans ne modifient
   pas les comptes de l’annuaire.
 
+Arrivée, départ et correction d’une erreur                       | Partiel
+  Un compte se crée désactivé, d’après un modèle facultatif, après contrôle
+  des homonymes. Un départ réunit compte, groupes, équipe et postes, puis se
+  confirme geste par geste, sans suppression. Une modification faite dans
+  WAPTEXT se défait si l’objet n’a pas changé depuis. Le journal de sécurité
+  dit qui a modifié un compte ou un groupe.
+  Voir docs/ANNUAIRE-AU-QUOTIDIEN.md.
+  Les délégations réelles restent à vérifier sur un domaine de recette.
+
+Hygiène, stratégies, BitLocker et Corbeille                      | Partiel
+  Les comptes inactifs, sans responsable, à privilèges ou de service se
+  lisent en un clic, avec les objets non vérifiables à part. Les liens de
+  stratégie d’une unité sont lus, pas leur application réelle. Une clé
+  BitLocker se copie une fois et n’est jamais gardée. Un objet supprimé se
+  restaure à la fois, si la Corbeille est activée dans la forêt.
+
 Interventions et supervision AD                                 | Partiel
   Brouillon multichamp, échéance, désactivation, changement obligatoire,
   déplacement et changement de nom commun, création d’unité et annulation
@@ -551,7 +567,7 @@ Annuaire en 3.5-23
   Les propriétés modifiables et les options de sécurité restent encadrées.
   Les droits délégués doivent être vérifiés sur un domaine de recette.
 
-Annuaire en 3.5-30
+Annuaire en 3.5-31
   Un champ technique se relit sans saisie et sans préparer d’écriture. Une
   valeur absente, une valeur non accessible et un champ absent du schéma sont
   trois réponses distinctes.

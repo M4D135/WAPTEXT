@@ -261,11 +261,13 @@ fn inspect(session: &Session, plan: &Plan<'_>, check: &dyn Fn() -> Result<()>) -
         "",
         |entry, sid| {
             let primary = entry.get("primaryGroupID")?;
-            let flags = ordinary_account(
-                plan.object.kind,
-                &entry.get("userAccountControl")?,
-                &primary,
-            )?;
+            let flags = entry.get("userAccountControl")?.parse::<u32>().map_err(|_| INVALID)?;
+            // L’état confirmé par le technicien doit encore être celui de l’annuaire.
+            if plan.disabled && flags & 2 == 0 {
+                return Err(INVALID.into());
+            }
+            let known = if plan.disabled { 2 } else { 0 };
+            ordinary_account(plan.object.kind, &(flags & !known).to_string(), &primary)?;
             check_token(entry, &sid, primary.parse().map_err(|_| INVALID)?)?;
             Ok((sid, flags))
         },

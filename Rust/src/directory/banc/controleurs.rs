@@ -1,7 +1,7 @@
 //! Localisateur, services, réplication et journal Sécurité des contrôleurs
 //! fictifs. Chaque lecture rend l’état préparé par l’essai et ne le modifie jamais.
 use super::annuaire;
-use crate::directory::{lockouts, Data, Result};
+use crate::directory::{changes, lockouts, Data, Result};
 use serde_json::{json, Value};
 
 pub(crate) fn pdc(domaine: &str) -> Option<String> {
@@ -84,4 +84,38 @@ pub(crate) fn read(
         })
         .collect::<Result<Vec<_>>>()?;
     Ok(json!({"source":dc,"rows":rows,"limited":coupe}))
+}
+/// Même tri, même période, même plage et même limite que la lecture Windows.
+pub(in crate::directory) fn changes(
+    dc: &str,
+    sid: &str,
+    jours: u64,
+    check: &dyn Fn() -> Result<()>,
+) -> Result<(Vec<changes::Raw>, bool, Option<i64>)> {
+    changes::filter(sid, jours)?;
+    check()?;
+    let c = annuaire::avec(|a| a.controleurs.iter().find(|c| c.nom == dc).cloned());
+    let c = c.filter(|c| c.joignable).ok_or("Journal Sécurité du contrôleur indisponible.")?;
+    c.journal.ok_or("Accès refusé au journal Sécurité du contrôleur.")?;
+    let mut lus = c.gestes;
+    let age = |date: time::OffsetDateTime| (crate::clock::utc() - date).whole_seconds();
+    lus.retain(|g| {
+        let vise = |cle| g.champs.iter().any(|(k, v)| *k == cle && v == sid);
+        (vise("TargetSid") || vise("MemberSid"))
+            && (matches!(g.id, 4720..=4739 | 4741..=4767 | 4781))
+            && (0..=jours as i64 * 86_400).contains(&age(g.date))
+            && c.debut.is_none_or(|debut| g.date >= debut)
+    });
+    lus.sort_by_key(|g| std::cmp::Reverse(g.date));
+    let coupe = lus.len() > changes::LIMIT;
+    let brut = |g: &annuaire::Trace| {
+        let mut raw = changes::Raw { id: g.id, at: g.date.unix_timestamp(), ..Default::default() };
+        for (cle, valeur) in &g.champs {
+            let i = changes::FIELDS.iter().position(|f| f == cle).expect("champ demandé");
+            raw.fields[i] = Some(valeur.clone());
+        }
+        raw
+    };
+    let lignes = lus.iter().take(changes::LIMIT).map(brut).collect();
+    Ok((lignes, coupe, c.debut.map(|d| d.unix_timestamp())))
 }

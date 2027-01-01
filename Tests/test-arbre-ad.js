@@ -222,7 +222,10 @@ function bridge(views){
    assert.equal(await shown.getAttribute('data-attr'),name);
    assert.equal(await editForm.locator('[name=value]').getAttribute('maxlength'),await shown.getAttribute('data-limit'))
   }
+  // Les attributs sont dans Détails, la correction dans Actions : « Corriger » change d’onglet.
+  const onglet=nom=>page.click('#adTab-'+nom);
   const tech=page.locator('#Annuaire .ad-technical');
+  await onglet('details');
   await tech.locator('summary').click();
   const attrSort=tech.locator('thead th').first();
   for(const order of ['ascending','descending']){
@@ -238,11 +241,12 @@ function bridge(views){
   await tech.getByRole('button',{name:'Corriger otherMobile'}).click();
   assert.equal(await editForm.locator('[name=field]').inputValue(),'otherMobile');
   assert(await editForm.locator('[name=value]').evaluate(n=>n.maxLength>256&&n===document.activeElement));
+  assert.equal(await page.locator('#adTab-actions').getAttribute('aria-selected'),'true');
   assert.equal(await page.locator('#Annuaire .ad-accountHarden dt').count(),9);
   assert.equal(await page.locator('#Annuaire .ad-accountHarden input[name=sensitive]').count(),1);
   assert.equal(await page.locator('#Annuaire .ad-accountHarden input[name=preauth]').count(),0);
-  await tech.locator('summary').click();
-  await editForm.locator('xpath=..').locator(':scope > summary').click();
+  await onglet('details');await tech.locator('summary').click();
+  await onglet('actions');await editForm.locator('xpath=..').locator(':scope > summary').click();await onglet('etat');
   assert.equal(await page.locator('#Annuaire [data-op=accountEnable]').count(),0);
   for(const approved of [false,true]){
    await unlock.click();await page.waitForSelector('#confirmDialog[open]');
@@ -262,7 +266,8 @@ function bridge(views){
   // À partir de la fiche suivante, chaque lecture doit rester volontaire.
   // Seul le double Rust conserve les deux relevés dans son vecteur en mémoire.
   const network=blocked;
-  const action=op=>page.locator('#Annuaire [data-op="'+op+'"]');
+  // La synthèse d’incident reprend certains boutons de la fiche.
+  const action=op=>page.locator('#Annuaire [data-op="'+op+'"]:not(.ad-incident *)');
   const read=op=>call({op},()=>action(op).click());
   const prefs=disabled=>page.evaluate(disabled=>dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled}})),disabled);
   // L’aide des droits est autonome, filtre et copie les seules lignes affichées.
@@ -362,6 +367,9 @@ function bridge(views){
   assert.equal(await action('lockouts').count(),0);
   const filters=page.locator('#Annuaire form:has([data-op=filter])');
   const control=name=>filters.locator('[name="'+name+'"]');
+  // Sans critère, les filtres sont repliés : les lignes viennent d’abord.
+  const repli=page.locator('#Annuaire .ad-refine');
+  assert.equal(await repli.evaluate(n=>n.open),false);await repli.locator(':scope>summary').click();
   await control('column').selectOption('account');
   await control('filter').fill('exemple');
   await filters.locator('summary').click();
@@ -387,14 +395,16 @@ function bridge(views){
   assert.equal(await action('nestedGroups').count(),1);
   const card=page.locator('#Annuaire section.card.tint');
   const history=card.locator('.ad-object-history');
+  await onglet('details');
   assert(await history.isVisible());
   await prefs(['objectHistory']);assert(await history.isHidden());
   await history.locator('[data-op=archiveRow]').evaluateAll(nodes=>nodes.forEach(n=>n.click()));
-  await prefs([]);assert(await history.isVisible());
+  await prefs([]);assert(await history.isVisible());await onglet('etat');
   assert.doesNotMatch(await card.textContent(),/PC-TEMOIN|Équipe indirecte/);
   await call({op:'lockouts',key:'1'},()=>action('lockouts').click());
   assert.match(await card.textContent(),/10:42:00 UTC.*PC-TEMOIN/s);
   assert.doesNotMatch(await card.textContent(),/Équipe indirecte/);
+  await onglet('liens');
   await call({op:'nestedGroups',key:'groups'},()=>action('nestedGroups').click());
   assert.match(await card.textContent(),/Groupes imbriqués · 1/);
   const chain=card.locator('details').filter({hasText:'Équipe indirecte'});
@@ -404,7 +414,7 @@ function bridge(views){
   assert.match(await chain.locator('ol li').last().textContent(),/Équipe indirecte/);
   assert.match(await card.textContent(),/PC-TEMOIN/);
   await read('saveSearch');
-  await read('saveCard');
+  await onglet('actions');await read('saveCard');
   await call({op:'records'},()=>card.locator('[data-op=records]').click());
   const records=page.locator('#Annuaire section.card').filter({hasText:'Relevés et interventions'});
   assert.equal(await records.locator('tbody tr').count(),3);
@@ -499,7 +509,7 @@ async function groupLifecycle(browser,views,html,url,errors){
  await page.check('#confirmReviewed');await page.click('#approve');await idle();
  assert.deepEqual(await sent(),{action:'Decision',token:'test-groupCreate',approved:true});
  await disabled('prepareGroupDelete','groupDelete');
- await button('prepareGroupDelete').click();await plan.waitFor();await idle();
+ await page.click('#adTab-actions');await button('prepareGroupDelete').click();await plan.waitFor();await idle();
  assert.deepEqual(await sent(),{op:'prepareGroupDelete'});
  await disabled('groupDelete','groupDelete');
  await page.evaluate(()=>{window.missingChallenge=true});

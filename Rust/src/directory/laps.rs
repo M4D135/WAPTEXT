@@ -5,6 +5,9 @@ pub(super) struct Record {
     pub account: String,
     pub expiry: String,
     pub password: Zeroizing<String>,
+    /// Objet ordinateur lu, pour le reçu local.
+    pub id: String,
+    pub dn: String,
 }
 fn display_time(text: &str) -> String {
     let Some(ticks) = text.parse::<i64>().ok().filter(|n| *n > 0) else {
@@ -59,6 +62,8 @@ fn from_json(s: &str, expiry: &str) -> Result<Record> {
         account: account.to_owned(),
         password,
         expiry: display_time(expiry),
+        id: String::new(),
+        dn: String::new(),
     })
 }
 
@@ -78,36 +83,65 @@ pub(super) fn read(
     }
 }
 impl Directory {
-    pub(super) fn laps_result(&mut self, target: String, record: Record) -> Value {
-        self.reset_laps();
+    pub(super) fn keep(&mut self, target: String, password: Zeroizing<String>, receipt: Value) {
         self.secret = Some(Temporary {
             target,
             since: Instant::now(),
-            password: record.password,
+            password,
+            receipt,
         });
-        json!({"account":record.account,"expiry":record.expiry})
     }
-    pub(super) fn copy_laps(&mut self, v: &Value) -> Data {
-        let name = target(field(v, "target"))?;
+    /// Une seule copie par lecture. Le secret est retiré avant même l’essai.
+    pub(super) fn copy_secret(&mut self, target: &str, refresh: &str) -> Data {
         let secret = self
             .secret
             .take()
-            .filter(|s| s.target == name && s.since.elapsed() < LAPS_LIFE)
-            .ok_or(LAPS_REFRESH)?;
-        #[cfg(windows)]
+            .filter(|s| s.target == target && s.since.elapsed() < LAPS_LIFE)
+            .ok_or(refresh)?;
+        // Les essais n’écrivent jamais dans le presse-papiers de la machine.
+        #[cfg(any(windows, test))]
         {
-            let sequence = crate::desktop::copy(secret.password.as_str())?;
             self.clipboard = Some(CopyGuard {
-                sequence,
+                #[cfg(all(windows, not(test)))]
+                sequence: crate::desktop::copy(secret.password.as_str())?,
+                #[cfg(all(windows, test))]
+                sequence: 0,
                 since: Instant::now(),
             });
-            Ok(json!({"message":"Copie temporaire pendant 30 secondes."}))
+            Ok(secret.receipt)
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, test)))]
         {
-            drop(secret.password);
+            drop((secret.password, secret.receipt));
             Err(WINDOWS.into())
         }
+    }
+    /// Reçu local d’une consultation ou d’une copie, puis derniers reçus. Le mot de passe
+    /// n’arrive jamais ici. Un reçu manqué se dit, il ne retire pas ce qui a été lu.
+    fn laps_receipt(&self, operation: &str, receipt: &Value, reply: &mut Value) {
+        let mut item = receipt.clone();
+        item["operation"] = json!(operation);
+        let kept = self.journal_owner().and_then(|owner| journal::laps_receipt(&owner, item));
+        match kept {
+            Ok(rows) => reply["receipts"] = rows,
+            Err(_) => reply["warning"] = json!("Le reçu local n’a pas pu être écrit dans le profil Windows."),
+        }
+    }
+    pub(super) fn laps_result(&mut self, target: String, record: Record, legacy: Option<String>) -> Value {
+        self.reset_laps();
+        let receipt = json!({"type":"action","kind":"computer","state":"verified","name":target,
+            "id":record.id,"dn":record.dn,"managed":record.account,"expiry":record.expiry});
+        let mut reply = json!({"account":record.account,"expiry":record.expiry,"legacy":legacy,"left":LAPS_LIFE.as_secs()});
+        self.laps_receipt("lapsRead", &receipt, &mut reply);
+        self.keep(target, record.password, receipt);
+        reply
+    }
+    pub(super) fn copy_laps(&mut self, v: &Value) -> Data {
+        let name = target(field(v, "target"))?;
+        let receipt = self.copy_secret(&name, LAPS_REFRESH)?;
+        let mut reply = json!({"left":COPY_LIFE.as_secs(),"message":"Mot de passe copié. Le presse-papiers est vidé après 30 secondes s’il n’a pas changé."});
+        self.laps_receipt("lapsCopy", &receipt, &mut reply);
+        Ok(reply)
     }
 }
 
@@ -116,7 +150,7 @@ impl Directory {
 impl Directory {
     pub(crate) fn remember_secret(&mut self, target: &str) {
         let record = from_json(r#"{"n":"CompteA","p":"fictif","t":"123"}"#, "0").unwrap();
-        self.laps_result(target.into(), record);
+        self.laps_result(target.into(), record, None);
         self.clipboard = Some(CopyGuard {
             #[cfg(windows)]
             sequence: 0,
@@ -137,8 +171,9 @@ mod tests {
     #[test]
     fn sortie_laps_limitee_au_compte_et_a_la_date() {
         let mut dir = Directory::default();
-        let data = dir.laps_result("PC-A".into(), fixture());
-        assert_eq!(data, json!({"account":"CompteA","expiry":"Non indiquée"}));
+        let data = dir.laps_result("PC-A".into(), fixture(), None);
+        assert_eq!((&data["account"], &data["expiry"], &data["left"]), (&json!("CompteA"), &json!("Non indiquée"), &json!(60)));
+        assert!(data["legacy"].is_null() && !data.to_string().contains("fictif"));
         assert!(dir
             .run(&json!({"action":"CopyLaps","target":"PC-B"}))
             .is_err());
@@ -155,13 +190,32 @@ mod tests {
     #[test]
     fn laps_expire_et_effacement_explicite() {
         let mut dir = Directory::default();
-        dir.laps_result("PC-A".into(), fixture());
+        dir.laps_result("PC-A".into(), fixture(), None);
         dir.secret.as_mut().unwrap().since = Instant::now() - LAPS_LIFE;
         dir.expire();
         assert!(dir.secret.is_none());
-        dir.laps_result("PC-A".into(), fixture());
+        dir.laps_result("PC-A".into(), fixture(), None);
         dir.run(&json!({"action":"ResetLaps"})).unwrap();
         assert!(dir.secret.is_none());
+    }
+    #[test]
+    fn chaque_consultation_et_chaque_copie_laissent_un_recu_sans_mot_de_passe() {
+        let mut dir = Directory::default();
+        let ask = |dir: &mut Directory| dir.run(&json!({"action":"CopyLaps","target":"PC-A"}));
+        dir.laps_result("PC-A".into(), fixture(), None);
+        let copied = ask(&mut dir).unwrap();
+        assert_eq!(copied["left"], 30);
+        assert!(copied["warning"].is_null());
+        // Une seule copie : la seconde demande une nouvelle lecture et n’inscrit rien.
+        assert!(ask(&mut dir).is_err());
+        let rows = dir.records(&json!({"op":"read"})).unwrap();
+        let rows = rows.as_array().unwrap();
+        let kinds: Vec<_> = rows.iter().map(|r| field(r, "operation")).collect();
+        assert_eq!(kinds, ["lapsCopy", "lapsRead"]);
+        for r in rows {
+            assert_eq!((field(r, "name"), field(r, "managed"), field(r, "expiry")), ("PC-A", "CompteA", "Non indiquée"));
+            assert!(r["time"].is_i64() && !r.to_string().contains("fictif"));
+        }
     }
     #[test]
     fn enveloppes_incompletes_et_taille_incoherente_refusees() {

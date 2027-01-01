@@ -85,7 +85,11 @@ pub(in crate::directory) fn lockout_target(
     pdc: Option<&str>,
     check: &dyn Fn() -> Result<()>,
 ) -> Result<CheckedUser> {
-    if request.kind != browse::Kind::User || request.id.is_none() || (pdc.is_some() && !logon) {
+    // Seuls les verrouillages et les connexions se limitent aux utilisateurs.
+    if (logon && request.kind != browse::Kind::User)
+        || request.id.is_none()
+        || (pdc.is_some() && !logon)
+    {
         return Err(INVALID.into());
     }
     let (session, root) = root_dse(pdc, false, check)?;
@@ -136,10 +140,10 @@ pub(in crate::directory) fn lockout_target(
     )?;
     let detail = rows.finish()?;
     if detail["rows"][0]["account"] != account {
-        return Err("Le compte a changé. Relisez la fiche utilisateur.".into());
+        return Err("Le compte a changé. Relisez la fiche.".into());
     }
     let sid = sid.ok_or(
-        "Identifiant de sécurité illisible. Vérifiez les droits sur la fiche utilisateur.",
+        "Identifiant de sécurité illisible. Vérifiez les droits sur la fiche.",
     )?;
     Ok(CheckedUser {
         dc,

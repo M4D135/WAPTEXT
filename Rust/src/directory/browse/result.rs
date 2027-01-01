@@ -46,6 +46,8 @@ pub(in super::super) struct Object {
     pub(in super::super) delegation: Option<Delegation>,
     /// Motif pour lequel l’aperçu refuserait toujours ce compte.
     pub(in super::super) barrier: Option<&'static str>,
+    /// Constats de revue, complétés après la recherche.
+    pub(in super::super) review: Option<Value>,
 }
 
 // Écarter toute la projection si une partie de la réponse est illisible.
@@ -319,6 +321,9 @@ impl<'a> Rows<'a> {
         if actual == Kind::User && (q.id.is_some() || q.lookup) {
             contact(&mut row, &o);
         }
+        if let Some(review) = o.review {
+            row["review"] = review;
+        }
         if q.lookup {
             row["title"] = json!(safe(&o.title));
             row["department"] = json!(safe(&o.department));
@@ -442,6 +447,8 @@ impl<'a> Rows<'a> {
             "detail"
         } else if q.kind == Kind::Branch {
             "tree"
+        } else if q.review {
+            "review"
         } else {
             "list"
         };

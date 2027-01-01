@@ -65,7 +65,10 @@ fn read(session: &Session, object: &Value, check: &dyn Fn() -> Result<()>) -> Re
         if primary != "513" {
             return Err(PROTECTED.into());
         }
-        let flags = ordinary_account(Kind::User, &entry.get("userAccountControl")?, &primary)?;
+        let flags = entry.get("userAccountControl")?.parse::<u32>().map_err(|_| INVALID)?;
+        // Un compte désactivé n’est admis que si la demande confirmée le disait.
+        let known = object["flags"].as_u64().unwrap_or_default() as u32 & 2;
+        ordinary_account(Kind::User, &(flags & !known).to_string(), &primary)?;
         if object["flags"].as_u64() != Some(u64::from(flags)) {
             return Err(STALE.into());
         }

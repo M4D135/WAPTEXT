@@ -320,6 +320,7 @@ unsafe fn chercher(
     filter: impl Chaine,
     attributes: *const *const u16,
     descripteur: u8,
+    supprimes: bool,
 ) -> (Vec<annuaire::Ligne>, u32) {
     let Some(operateur) = (*ld).operateur.clone() else {
         return (vec![], 1);
@@ -337,11 +338,21 @@ unsafe fn chercher(
         filtre: &filter.texte().unwrap_or_default(),
         clefs: &clefs(attributes),
         descripteur,
+        supprimes,
     };
     match annuaire::avec(|a| a.chercher(&demande)) {
         Ok(rows) => (rows, 0),
         Err(code) => (vec![], code),
     }
+}
+/// Vrai si l’unique contrôle joint, critique, demande les objets supprimés.
+unsafe fn montre_supprimes(list: *const *const LDAPControlW) -> bool {
+    if list.is_null() {
+        return false;
+    }
+    let control = &**list;
+    assert!((*list.add(1)).is_null() && control.ldctl_iscritical);
+    lire(control.ldctl_oid.0).as_deref() == Some("1.2.840.113556.1.4.417") && control.ldctl_value.bv_len == 0
 }
 unsafe fn message(rows: Vec<annuaire::Ligne>) -> *mut LDAPMessage {
     let mut enfants: Vec<Box<LDAPMessage>> = rows
@@ -381,8 +392,10 @@ pub(crate) unsafe fn ldap_search_init_pageW(
     limit: u32,
     sort: *mut *mut LDAPSortKeyW,
 ) -> PLDAPSearch {
-    assert!(only == 0 && server.is_null() && client.is_null() && limit == 0 && sort.is_null());
-    let (lignes, code) = chercher(ld, base, scope, filter, attributes, 0);
+    assert!(only == 0 && client.is_null() && limit == 0 && sort.is_null());
+    let supprimes = montre_supprimes(server.cast_const().cast());
+    assert!(supprimes || server.is_null());
+    let (lignes, code) = chercher(ld, base, scope, filter, attributes, 0, supprimes);
     let page = Box::into_raw(Box::new(Recherche {
         lignes,
         code,
@@ -437,7 +450,8 @@ pub(crate) unsafe fn ldap_search_ext_sW(
 ) -> u32 {
     assert!(only == 0 && client.is_none() && (*timeout).tv_sec > 0);
     let mut descripteur = 0;
-    if let Some(list) = server {
+    let supprimes = server.is_some_and(|list| montre_supprimes(list));
+    if let Some(list) = server.filter(|_| !supprimes) {
         let control = &**list;
         assert!((*list.add(1)).is_null() && control.ldctl_iscritical);
         assert_eq!(
@@ -452,7 +466,7 @@ pub(crate) unsafe fn ldap_search_ext_sW(
         descripteur = ber[4];
         assert_eq!(descripteur & 8, 0, "la SACL n’est jamais demandée");
     }
-    let (mut rows, mut code) = chercher(ld, base, scope, filter, attributes, descripteur);
+    let (mut rows, mut code) = chercher(ld, base, scope, filter, attributes, descripteur, supprimes);
     if limit > 0 && rows.len() > limit as usize {
         rows.truncate(limit as usize);
         code = 4;
@@ -652,6 +666,18 @@ pub(crate) unsafe fn ldap_modify_sW(
     let operateur = (*ld).operateur.clone().expect("session liée");
     let mods = modifications(changes, false);
     annuaire::avec(|a| a.modifier(&operateur, &dn.texte().unwrap_or_default(), &mods))
+}
+pub(crate) unsafe fn ldap_modify_ext_sW(
+    ld: *mut LDAP,
+    dn: impl Chaine,
+    changes: *mut *mut LDAPModW,
+    server: *mut *mut LDAPControlW,
+    client: *mut *mut LDAPControlW,
+) -> u32 {
+    assert!(client.is_null() && montre_supprimes(server.cast_const().cast()));
+    let operateur = (*ld).operateur.clone().expect("session liée");
+    let mods = modifications(changes, false);
+    annuaire::avec(|a| a.restaurer(&operateur, &dn.texte().unwrap_or_default(), &mods))
 }
 pub(crate) unsafe fn ldap_delete_sW(ld: *mut LDAP, dn: impl Chaine) -> u32 {
     let operateur = (*ld).operateur.clone().expect("session liée");

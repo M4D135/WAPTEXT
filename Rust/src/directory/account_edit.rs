@@ -40,8 +40,8 @@ pub(crate) const ACTIONS: [(&str, &str); 10] = [
     ("prepareOuCreate", "ouCreate"),
 ];
 pub(crate) fn operation(op: &str) -> Option<&'static str> {
-    if op == "leafDelete" {
-        return Some("leafDelete");
+    if let Some(own) = ["leafDelete", "recycleRestore"].into_iter().find(|own| *own == op) {
+        return Some(own);
     }
 
     ACTIONS
@@ -806,6 +806,9 @@ pub(crate) fn preview(mut req: Value, read: &mut dyn FnMut(&Value) -> Data) -> D
     if req["operation"] == "leafDelete" {
         return super::leaf::preview(req, read);
     }
+    if req["operation"] == "recycleRestore" {
+        return super::recycle::preview(req, read);
+    }
     if req["operation"] == "ouDelete" {
         return super::ou_undo::preview(req, read);
     }
@@ -820,6 +823,9 @@ pub(crate) fn preview(mut req: Value, read: &mut dyn FnMut(&Value) -> Data) -> D
 pub(crate) fn question(req: &Value) -> Result<String> {
     if req["operation"] == "leafDelete" {
         return super::leaf::question(req);
+    }
+    if req["operation"] == "recycleRestore" {
+        return super::recycle::question(req);
     }
     if req["operation"] == "ouDelete" {
         return super::ou_undo::question(req);
@@ -879,6 +885,9 @@ impl Directory {
         if req["operation"] == "leafDelete" {
             return self.leaf_operation(req, true, stop);
         }
+        if req["operation"] == "recycleRestore" {
+            return self.recycle_operation(req, true, stop);
+        }
         if req["operation"] == "ouDelete" {
             return self.inspect_undo(req, stop);
         }
@@ -898,6 +907,13 @@ impl Directory {
         }
         if req["operation"] == "ouDelete" {
             return self.undo_ou(req, item, stop);
+        }
+        if req["operation"] == "recycleRestore" {
+            let (object, place) = (&req["object"], &req["destination"]);
+            item["dn"] = json!(super::recycle::path(field(object, "kind"), field(object, "name"), field(place, "dn")));
+            item["destination"] = place["dn"].clone();
+            item["destinationId"] = place["id"].clone();
+            return self.recorded(item, |dir| dir.recycle_operation(req, false, stop));
         }
         let plan = Plan::parse(req, false)?;
         if plan.object.is_none() {
@@ -990,6 +1006,40 @@ pub(crate) fn matches_detail(req: &Value, row: &Value) -> bool {
         attr if technical(attr).is_some() => row.get(attr).is_none_or(|v| v == &value),
         _ => row[field(req, "field")] == value,
     }
+}
+
+/// Valeur brute laissée par une écriture vérifiée. Rien pour un déplacement. L’échéance se
+/// calcule sans regarder l’heure : un compte expiré depuis porte toujours cette valeur.
+pub(crate) fn left(req: &Value) -> Option<String> {
+    if req["operation"] == "accountExpiry" {
+        return if req["clear"] == true {
+            Some("0".into())
+        } else {
+            expiry(field(req, "value"), OffsetDateTime::UNIX_EPOCH).ok()
+        };
+    }
+    let p = Plan::parse(req, false).ok()?;
+    p.destination.is_none().then(|| p.after().ok())?
+}
+/// La fiche relue porte-t-elle encore ce que cette écriture a laissé ?
+pub(crate) fn still(req: &Value, row: &Value) -> bool {
+    if req["operation"] != "accountExpiry" {
+        return matches_detail(req, row);
+    }
+    let Some(until) = left(req) else { return false };
+    ["kind", "id", "account", "dn", "name"].iter().all(|k| req["object"][*k] == row[*k])
+        && match filetime(&until) {
+            None => row["accountExpiry"] == "never",
+            Some(t) => row["accountUntil"] == display_utc(t),
+        }
+}
+/// Dernier jour d’accès d’une échéance brute, tel que le formulaire le saisit. Rien si elle
+/// porte une heure : la rétablir ici la déplacerait.
+pub(crate) fn last_day(raw: &str) -> Option<String> {
+    let until = filetime(raw)?;
+    let day = until.date().previous_day()?;
+    (until == until.date().midnight().assume_utc())
+        .then(|| format!("{:04}-{:02}-{:02}", day.year(), u8::from(day.month()), day.day()))
 }
 
 #[cfg(test)]

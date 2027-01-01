@@ -42,6 +42,29 @@ pub(super) const PRESETS: &[Preset] = &[
             ("Contrôle", "Vérifier la cohérence finale et archiver le compte rendu"),
         ],
     },
+    Preset {
+        name: "Départ d’une personne",
+        goal: "Réunir le compte, ses groupes, son équipe et ses postes, désactiver le compte, puis retirer ses groupes un par un.",
+        steps: &[
+            ("Diagnostic", "Préparer le départ depuis la fiche et lire ce qui manque"),
+            ("Diagnostic", "Prévoir la relève des postes et des comptes de l’équipe"),
+            ("Intervention", "Désactiver le compte et relire sa fiche"),
+            ("Intervention", "Retirer chaque groupe direct avec sa confirmation"),
+            ("Contrôle", "Relire le diagnostic et exporter le compte rendu"),
+        ],
+    },
+    Preset {
+        name: "Arrivée d’une personne",
+        goal: "Créer un compte désactivé, définir son mot de passe, ajouter ses groupes un par un, puis le réactiver le jour venu.",
+        steps: &[
+            ("Diagnostic", "Vérifier les homonymes, l’identifiant et l’unité du compte"),
+            ("Diagnostic", "Choisir le compte modèle et relire chaque valeur reprise"),
+            ("Intervention", "Créer le compte désactivé et relire sa fiche"),
+            ("Intervention", "Saisir le mot de passe dans la fenêtre Windows"),
+            ("Intervention", "Ajouter chaque groupe du modèle avec sa confirmation"),
+            ("Contrôle", "Exporter le compte rendu et réactiver le compte à l’arrivée"),
+        ],
+    },
 ];
 
 pub(super) struct ConstatDiff {

@@ -52,7 +52,7 @@
 
   // La date seule. Un champ vide ne prouve pas l’absence de LAPS : le compte n’a peut-être pas le droit de la voir.
   const until=time(ad?.LapsExpires);
-  add('laps','Mot de passe LAPS',until===null?'':(until>now?'Expire le ':'Expiré depuis le ')+day(until),'ok',{hint:until!==null?'Date seule. Le mot de passe ne se lit pas ici.':ad?'Aucune date LAPS visible avec ce compte':'Annuaire non lu',view:'Laps'});
+  add('laps','Mot de passe LAPS',until===null?'':(until>now?'Expire le ':'Expiré depuis le ')+day(until),'ok',{hint:until!==null?'Date seule. Le mot de passe ne se lit pas ici.':ad?.LegacyLapsExpires?'Ancien LAPS seulement, expiration le '+day(time(ad.LegacyLapsExpires))+'. Ancien format, lecture seule.':ad?'Aucune date LAPS visible avec ce compte':'Annuaire non lu',view:'Laps'});
 
   // Le dernier jour compte, comme dans le registre. « undefined » : registre non lu.
   const end=time(warranty?.end),runs=end!==null&&end+DAY>now;

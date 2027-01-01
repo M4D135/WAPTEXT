@@ -2,7 +2,7 @@
 //! actives et ne peuvent pas armer une commande d’écriture dans l’annuaire.
 use super::*;
 use crate::{formats, studio::escape as e};
-mod audit;
+pub(super) mod audit;
 mod backup;
 mod bundle;
 mod campaign;
@@ -149,8 +149,7 @@ fn feature(op: &str) -> Option<&'static str> {
     Some(match op {
         "desk" => "adDesk",
         "deskSave" | "deskFilter" | "deskItem" | "deskRestore"
-        | "deskRestoreApply" | "deskIndex" | "deskLive" | "deskAudit" | "deskAuditCompare"
-        | "deskAuditPage" => "adIndex",
+        | "deskRestoreApply" | "deskIndex" | "deskLive" | "deskAudit" | "deskAuditCompare" => "adIndex",
         "deskShareExport"
         | "deskShareImport"
         | "deskShareImportApply"
@@ -534,7 +533,6 @@ impl State {
                     "Copie classée. Le filtre affiche les comptes avec au moins une alerte.".into();
             }
             "deskAuditCompare" => self.desk.audit.select(&doc, input)?,
-            "deskAuditPage" => self.desk.audit.page(input)?,
             "deskCandidates" => self.desk.candidates.select(&doc, input)?,
             "deskCensusExportSave" => return census::reconcile::save(&doc, prior),
             "deskCensusOpen"

@@ -165,6 +165,20 @@ pub(super) const PROBE_METRICS: &[ProbeMetric] = &[
         uses_days: false,
         hint: "Dernière copie AD rapprochée de l’inventaire WAPT chargé",
     },
+    ProbeMetric {
+        id: "ad_copy_inactive",
+        label: "Comptes inactifs (copie AD)",
+        source: "ad_copy",
+        uses_days: true,
+        hint: "Dernière copie hors connexion AD · comptes activés sans connexion depuis le seuil, dates inconnues exclues",
+    },
+    ProbeMetric {
+        id: "ad_copy_never",
+        label: "Mots de passe sans expiration (copie AD)",
+        source: "ad_copy",
+        uses_days: false,
+        hint: "Dernière copie hors connexion AD · utilisateurs dont le mot de passe n’expire pas",
+    },
 ];
 
 pub(super) const PROBE_SCOPES: &[(&str, &str)] = &[
@@ -231,7 +245,29 @@ pub(super) const PROBE_PRESETS: &[ProbePreset] = &[
         ttl_minutes: 120,
         threshold: Some(1),
     },
+    hygiene("Comptes inactifs depuis 90 jours", "ad_copy_inactive", 90),
+    hygiene("Échéances proches ou dépassées", "ad_copy_expiring", 30),
+    hygiene("Mots de passe sans expiration", "ad_copy_never", 30),
+    hygiene("Comptes verrouillés", "ad_copy_locked", 30),
+    hygiene("Comptes désactivés", "ad_copy_disabled", 30),
 ];
+const fn hygiene(title: &'static str, metric: &'static str, days: u64) -> ProbePreset {
+    ProbePreset {
+        title,
+        section: "Hygiène de l’annuaire",
+        metric,
+        scope: "all",
+        group_by: "kind",
+        chart: "number",
+        days,
+        ttl_minutes: 1440,
+        threshold: Some(1),
+    }
+}
+/// Modèle de sonde qui compte les mêmes comptes qu’une vue d’hygiène.
+pub(in crate::domenia) fn preset(metric: &str) -> Option<usize> {
+    PROBE_PRESETS.iter().position(|p| p.metric == metric)
+}
 
 fn single_line(input: &Value, key: &str, max: usize, required: bool) -> Result<String, String> {
     let s = field(input, key);
@@ -1288,7 +1324,7 @@ fn evaluate_probe(probe: &Value, doc: &Value, index: &Index) -> Result<(Value, V
                 "Chargez le parc WAPT dans Postes pour rapprocher la copie AD locale.".into(),
             );
         }
-        evaluate_ad_copy_probe(snap, metric.id, group_by, index)
+        evaluate_ad_copy_probe(snap, metric.id, group_by, index, days as u64)
     };
 
     let ts = now();
@@ -1418,9 +1454,11 @@ fn evaluate_ad_copy_probe(
     metric_id: &str,
     group_by: &str,
     index: &Index,
+    days: u64,
 ) -> (u64, u64, bool, Vec<Value>) {
+    use crate::domenia::hygiene::{verdict, Verdict};
     let rows = list(snap, "rows");
-    let partial = snap["partial"] == true;
+    let mut partial = snap["partial"] == true;
     let mut hits = 0u64;
     let mut buckets = BTreeMap::<String, u64>::new();
 
@@ -1434,6 +1472,12 @@ fn evaluate_ad_copy_probe(
                     && (matches!(field(row, "accountExpiry"), "expired" | "soon")
                         || row["pwdExpired"] == true
                         || matches!(field(row, "pwdExpiry"), "expired" | "soon"))
+            }
+            "ad_copy_inactive" | "ad_copy_never" => {
+                let view = if metric_id == "ad_copy_never" { "never" } else { "inactive" };
+                let verdict = verdict(view, row, days);
+                partial |= matches!(verdict, Verdict::Unknown);
+                matches!(verdict, Verdict::Yes(_))
             }
             "ad_copy_unlinked" => {
                 if k != "computer" {

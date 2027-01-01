@@ -51,6 +51,7 @@
  function press(op,label){
   const b=panel().querySelector('button[data-op="'+op+'"]');
   if(!b||b.disabled){notice('Fiche relue. '+label+' n’est pas possible ici : la fiche en donne la raison.','warn');return null}
+  window.wxVolets?.reveal(b);
   for(let d=b.closest('details');d;d=d.parentElement.closest('details'))d.open=true;
   b.scrollIntoView({block:'center'});return b
  }

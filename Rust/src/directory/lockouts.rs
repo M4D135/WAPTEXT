@@ -1,13 +1,13 @@
 //! Consultation explicite des verrouillages récents d’un seul utilisateur.
 //! Le pont ne fournit ni serveur, ni SID, ni filtre de journal.
-use super::{active, browse, json, permitted, Data, Directory, Duration, Instant, Result, Value};
+use super::{active, browse, changes, json, permitted, Data, Directory, Duration, Instant, Result, Value};
 pub(super) mod health;
 #[cfg(test)]
-use super::banc::controleurs::{self as journal, locate, pdc};
+pub(super) use super::banc::controleurs::{self as journal, locate, pdc};
 
 const INVALID: &str = "Relisez la fiche utilisateur avant de consulter les verrouillages.";
 const UNREADABLE: &str = "Événement de verrouillage incomplet ou inattendu. Lecture interrompue.";
-const TIMEOUT: &str = "Délai de consultation du contrôleur dépassé. Résultat indéterminé.";
+pub(super) const TIMEOUT: &str = "Délai de consultation du contrôleur dépassé. Résultat indéterminé.";
 const LIMIT: usize = 20;
 /// Échecs Kerberos comptés dans ce délai avant un verrouillage, en secondes.
 const BEFORE: i64 = 300;
@@ -97,7 +97,7 @@ fn event_filter(sid: &[u8], days: u64, failures: bool) -> Result<String> {
 // Windows choisit un seul émulateur PDC dans le domaine actif. Ni le
 // formulaire ni la configuration portable ne peuvent fournir son adresse.
 #[cfg(all(windows, not(test)))]
-fn pdc(domain: &str) -> Option<String> {
+pub(super) fn pdc(domain: &str) -> Option<String> {
     use windows::core::{HSTRING, PCWSTR};
     use windows::Win32::NetworkManagement::NetManagement::NetApiBufferFree;
     use windows::Win32::Networking::ActiveDirectory::*;
@@ -135,7 +135,7 @@ fn pdc(domain: &str) -> Option<String> {
     }
 }
 
-fn precise_utc(t: time::OffsetDateTime) -> String {
+pub(super) fn precise_utc(t: time::OffsetDateTime) -> String {
     format!(
         "{:02}/{:02}/{} · {:02}:{:02}:{:02} UTC",
         t.day(),
@@ -150,7 +150,7 @@ fn precise_utc(t: time::OffsetDateTime) -> String {
 // La liste provient du localisateur de contrôleurs Windows. Le pont ne
 // fournit jamais de serveur. Une liste tronquée ne prouve aucune absence.
 #[cfg(all(windows, not(test)))]
-fn locate(domain: &str, check: &dyn Fn() -> Result<()>) -> Result<(Vec<String>, bool)> {
+pub(super) fn locate(domain: &str, check: &dyn Fn() -> Result<()>) -> Result<(Vec<String>, bool)> {
     use windows::core::{HSTRING, PCWSTR, PWSTR};
     use windows::Win32::Foundation::{ERROR_NO_MORE_ITEMS, HANDLE};
     use windows::Win32::NetworkManagement::NetManagement::NetApiBufferFree;
@@ -204,7 +204,7 @@ fn locate(domain: &str, check: &dyn Fn() -> Result<()>) -> Result<(Vec<String>, 
         Ok((targets, false))
     }
 }
-fn others(domain: &str, first: &str, pdc: Option<&str>, list: Vec<String>) -> (Vec<String>, bool) {
+pub(super) fn others(domain: &str, first: &str, pdc: Option<&str>, list: Vec<String>) -> (Vec<String>, bool) {
     let mut targets = Vec::new();
     let mut complete = true;
     for name in list {
@@ -310,11 +310,18 @@ fn annotate_failures(result: &mut Value, bad_time: &str, count: Option<u32>) {
     }
 }
 
+fn date(ticks: u64) -> Result<time::OffsetDateTime> {
+    super::recovery::filetime(&ticks.to_string()).ok_or_else(|| UNREADABLE.into())
+}
+#[cfg(all(windows, not(test)))]
+fn moment(ticks: u64) -> Result<i64> {
+    date(ticks).map(|t| t.unix_timestamp())
+}
 pub(super) fn event(expected: &str, received: &str, ticks: u64, caller: &str) -> Data {
     if received != expected {
         return Err(UNREADABLE.into());
     }
-    let t = super::recovery::filetime(&ticks.to_string()).ok_or(UNREADABLE)?;
+    let t = date(ticks)?;
     let when = precise_utc(t);
     let caller = if hostname(caller) { caller } else { "" };
     Ok(json!({"when":when,"caller":caller,"at":t.unix_timestamp()}))
@@ -341,6 +348,31 @@ fn history(dc: &str, sid: &[u8], days: u64, check: &dyn Fn() -> Result<()>) -> D
 }
 
 impl Directory {
+    /// Lecture d’un contrôleur sous le compte d’annuaire, arrêtée au bout de 30 s.
+    #[cfg(any(windows, test))]
+    pub(super) fn signed<T: Send>(
+        &self,
+        stop: &(dyn Fn() -> bool + Sync),
+        read: impl FnOnce(&dyn Fn() -> Result<()>) -> Result<T> + Send,
+    ) -> Result<T> {
+        self.with_account(super::Scope::Directory, |credential| {
+            if credential.is_some_and(|c| !c.domain_account()) {
+                return Err(super::CREDENTIAL.into());
+            }
+            super::system::with_user(credential, || {
+                let started = Instant::now();
+                read(&|| {
+                    if stop() {
+                        Err(browse::CANCELLED.into())
+                    } else if started.elapsed() >= Duration::from_secs(30) {
+                        Err(TIMEOUT.into())
+                    } else {
+                        Ok(())
+                    }
+                })
+            })
+        })
+    }
     pub(crate) fn lockouts(&mut self, v: &Value, stop: &(dyn Fn() -> bool + Sync)) -> Data {
         self.expire();
         permitted(false)?;
@@ -354,108 +386,93 @@ impl Directory {
             Err(super::WINDOWS.into())
         }
         #[cfg(any(windows, test))]
-        self.with_account(super::Scope::Directory, |credential| {
-            if credential.is_some_and(|c| !c.domain_account()) {
-                return Err(super::CREDENTIAL.into());
+        self.signed(stop, |check| {
+            let logons = lookup == Lookup::Logons;
+            let user = super::ldap::lockout_target(&request, account, logons, None, check)?;
+            check()?;
+            if !controller(&user.dc, &active().domain) {
+                return Err(
+                    "Contrôleur non identifié dans le domaine actif. Journal non consulté."
+                        .into(),
+                );
             }
-            super::system::with_user(credential, || {
-                let started = Instant::now();
-                let check = || -> Result<()> {
-                    if stop() {
-                        Err(browse::CANCELLED.into())
-                    } else if started.elapsed() >= Duration::from_secs(30) {
-                        Err(TIMEOUT.into())
-                    } else {
-                        Ok(())
+            let pdc = pdc(&active().domain);
+            check()?;
+            let mut result = match lookup {
+                Lookup::Events(days) => {
+                    let source = pdc.as_deref().unwrap_or(&user.dc);
+                    let mut result =
+                        history(source, &user.sid, days, check).map_err(|why| {
+                            let role = if pdc.is_some() {
+                                "Émulateur PDC"
+                            } else {
+                                "PDC non identifié, contrôleur de session"
+                            };
+                            format!("{role} · {source}. {why}")
+                        })?;
+                    result["pdc"] = json!(pdc.is_some());
+                    result["days"] = json!(days);
+                    if source.eq_ignore_ascii_case(&user.dc) {
+                        annotate_failures(&mut result, &user.bad_time, user.bad_count);
+                    } else if let Ok(other) = super::ldap::lockout_target(
+                        &request,
+                        account,
+                        true,
+                        Some(source),
+                        check,
+                    ) {
+                        if other.sid == user.sid {
+                            annotate_failures(&mut result, &other.bad_time, other.bad_count);
+                        }
                     }
-                };
-                let logons = lookup == Lookup::Logons;
-                let user = super::ldap::lockout_target(&request, account, logons, None, &check)?;
-                check()?;
-                if !controller(&user.dc, &active().domain) {
-                    return Err(
-                        "Contrôleur non identifié dans le domaine actif. Journal non consulté."
-                            .into(),
-                    );
-                }
-                let pdc = pdc(&active().domain);
-                check()?;
-                let mut result = match lookup {
-                    Lookup::Events(days) => {
-                        let source = pdc.as_deref().unwrap_or(&user.dc);
-                        let mut result =
-                            history(source, &user.sid, days, &check).map_err(|why| {
-                                let role = if pdc.is_some() {
-                                    "Émulateur PDC"
-                                } else {
-                                    "PDC non identifié, contrôleur de session"
-                                };
-                                format!("{role} · {source}. {why}")
-                            })?;
-                        result["pdc"] = json!(pdc.is_some());
-                        result["days"] = json!(days);
-                        if source.eq_ignore_ascii_case(&user.dc) {
-                            annotate_failures(&mut result, &user.bad_time, user.bad_count);
-                        } else if let Ok(other) = super::ldap::lockout_target(
-                            &request,
-                            account,
-                            true,
-                            Some(source),
-                            &check,
-                        ) {
-                            if other.sid == user.sid {
-                                annotate_failures(&mut result, &other.bad_time, other.bad_count);
+                    if let Some(rows) = result["rows"].as_array_mut() {
+                        for v in rows {
+                            if let Some(obj) = v.as_object_mut() {
+                                obj.remove("at");
                             }
                         }
-                        if let Some(rows) = result["rows"].as_array_mut() {
-                            for v in rows {
-                                if let Some(obj) = v.as_object_mut() {
-                                    obj.remove("at");
-                                }
-                            }
-                        }
-                        result
                     }
-                    Lookup::Logons => {
-                        let (located, complete) = locate(&active().domain, &check)?;
-                        let (targets, all) =
-                            others(&active().domain, &user.dc, pdc.as_deref(), located);
-                        logon_report(
-                            &user.dc,
-                            &user.last_logon,
-                            pdc.as_deref(),
-                            |dc| {
-                                super::ldap::lockout_target(
-                                    &request,
-                                    account,
-                                    true,
-                                    Some(dc),
-                                    &check,
-                                )
-                                .ok()
-                                .filter(|found| found.sid == user.sid)
-                                .map(|found| found.last_logon)
-                            },
-                            targets,
-                            complete && all,
-                        )
-                    }
-                };
-                match check() {
-                    Err(reason) if reason == TIMEOUT => result["timedOut"] = json!(true),
-                    other => other?,
+                    result
                 }
-                result["id"] = v["id"].clone();
-                Ok(result)
-            })
+                Lookup::Logons => {
+                    let (located, complete) = locate(&active().domain, check)?;
+                    let (targets, all) =
+                        others(&active().domain, &user.dc, pdc.as_deref(), located);
+                    logon_report(
+                        &user.dc,
+                        &user.last_logon,
+                        pdc.as_deref(),
+                        |dc| {
+                            super::ldap::lockout_target(
+                                &request,
+                                account,
+                                true,
+                                Some(dc),
+                                check,
+                            )
+                            .ok()
+                            .filter(|found| found.sid == user.sid)
+                            .map(|found| found.last_logon)
+                        },
+                        targets,
+                        complete && all,
+                    )
+                }
+            };
+            match check() {
+                Err(reason) if reason == TIMEOUT => result["timedOut"] = json!(true),
+                other => other?,
+            }
+            result["id"] = v["id"].clone();
+            Ok(result)
         })
     }
 }
 
 #[cfg(all(windows, not(test)))]
-mod journal {
+pub(super) mod journal {
     use super::*;
-    use windows::core::{w, Error, HRESULT, HSTRING, PWSTR};
+    use windows::core::{w, Error, HRESULT, HSTRING, PCWSTR, PWSTR};
     use windows::Win32::Security::{GetLengthSid, IsValidSid};
     use windows::Win32::System::EventLog::*;
 
@@ -490,48 +507,182 @@ mod journal {
         // la fin du traitement de cet événement.
         unsafe {
             let p = value.Anonymous.StringVal;
-            if p.is_null() || p.len() > 512 {
+            if p.is_null() || p.len() > 1024 {
                 return Err(UNREADABLE.into());
             }
             p.to_string().map_err(|_| UNREADABLE.into())
         }
     }
 
-    fn project(context: &Handle, record: &Handle, expected: &str) -> Data {
-        // Trois propriétés ciblées uniquement. Jamais de texte intégral,
-        // d’identité du sujet, de description localisée ou de XML de l’audit.
-        let mut data = [EVT_VARIANT::default(); 256];
+    /// Propriétés ciblées d’un événement. Jamais de texte intégral, de description
+    /// localisée ou de XML de l’audit. La première est toujours la date.
+    fn render<T>(
+        context: &Handle,
+        record: &Handle,
+        wanted: usize,
+        read: impl FnOnce(&[EVT_VARIANT]) -> Result<T>,
+    ) -> Result<T> {
+        let mut data = vec![EVT_VARIANT::default(); 2048];
         let (mut bytes, mut count) = (0, 0);
         unsafe {
             EvtRender(
                 Some(context.0),
                 record.0,
                 EvtRenderEventValues.0,
-                std::mem::size_of_val(&data) as u32,
+                std::mem::size_of_val(data.as_slice()) as u32,
                 Some(data.as_mut_ptr().cast()),
                 &mut bytes,
                 &mut count,
             )
             .map_err(failure)?;
-            if count != 3 || data[0].Type != EvtVarTypeFileTime.0 as u32 {
+            if count as usize != wanted || data[0].Type != EvtVarTypeFileTime.0 as u32 {
                 return Err(UNREADABLE.into());
             }
-            let sid = if data[1].Type == EvtVarTypeSid.0 as u32 {
-                let p = data[1].Anonymous.SidVal;
-                if p.0.is_null() || !IsValidSid(p).as_bool() || GetLengthSid(p) != 28 {
+        }
+        read(&data[..wanted])
+    }
+    fn ticks(value: &EVT_VARIANT) -> u64 {
+        unsafe { value.Anonymous.FileTimeVal }
+    }
+    /// Texte ou identifiant de sécurité écrit. `None` pour un champ absent.
+    fn written(value: &EVT_VARIANT) -> Result<Option<String>> {
+        if value.Type == EvtVarTypeNull.0 as u32 {
+            return Ok(None);
+        }
+        if value.Type != EvtVarTypeSid.0 as u32 {
+            return text(value).map(Some);
+        }
+        unsafe {
+            let p = value.Anonymous.SidVal;
+            if p.0.is_null() || !IsValidSid(p).as_bool() {
+                return Err(UNREADABLE.into());
+            }
+            let bytes = std::slice::from_raw_parts(p.0.cast::<u8>(), GetLengthSid(p) as usize);
+            changes::sid(bytes).map(Some).ok_or_else(|| UNREADABLE.into())
+        }
+    }
+
+    // Le contexte Windows délégué est déjà actif. Aucun identifiant
+    // explicite ni repli vers une autre méthode d’authentification.
+    fn connect(dc: &str) -> Result<Handle> {
+        let mut server: Vec<u16> = dc.encode_utf16().chain([0]).collect();
+        let login = EVT_RPC_LOGIN {
+            Server: PWSTR(server.as_mut_ptr()),
+            Flags: EvtRpcLoginAuthKerberos.0,
+            ..Default::default()
+        };
+        unsafe {
+            EvtOpenSession(EvtRpcLogin, (&login as *const EVT_RPC_LOGIN).cast(), None, None)
+        }
+        .map(Handle)
+        .map_err(failure)
+    }
+    /// Parcourt le journal Sécurité. `each` rend faux pour s’arrêter.
+    fn visit(
+        session: &Handle,
+        query: &str,
+        order: EVT_QUERY_FLAGS,
+        paths: &[PCWSTR],
+        check: &dyn Fn() -> Result<()>,
+        each: &mut dyn FnMut(&[EVT_VARIANT]) -> Result<bool>,
+    ) -> Result<()> {
+        check()?;
+        unsafe {
+            let context = Handle(
+                EvtCreateRenderContext(Some(paths), EvtRenderContextValues.0).map_err(failure)?,
+            );
+            let events = Handle(
+                EvtQuery(
+                    Some(session.0),
+                    w!("Security"),
+                    &HSTRING::from(query),
+                    EvtQueryChannelPath.0 | order.0,
+                )
+                .map_err(failure)?,
+            );
+            loop {
+                check()?;
+                let mut record = [0isize];
+                let mut count = 0;
+                match EvtNext(events.0, &mut record, 5000, 0, &mut count) {
+                    Err(e) if e.code() == HRESULT::from_win32(259) => return Ok(()),
+                    Err(e) => return Err(failure(e)),
+                    Ok(()) => (),
+                }
+                let handle = Handle(EVT_HANDLE(record[0]));
+                if count != 1 || handle.0.is_invalid() {
                     return Err(UNREADABLE.into());
                 }
-                sid_text(std::slice::from_raw_parts(p.0.cast::<u8>(), 28))?
-            } else {
-                text(&data[1])?
-            };
-            let caller = if data[2].Type == EvtVarTypeNull.0 as u32 {
-                String::new()
-            } else {
-                text(&data[2])?
-            };
-            event(expected, &sid, data[0].Anonymous.FileTimeVal, &caller)
+                if !render(&context, &handle, paths.len(), &mut *each)? {
+                    return Ok(());
+                }
+            }
         }
+    }
+
+    /// Événements de modification, du plus récent au plus ancien, puis la date
+    /// du premier événement encore gardé par ce contrôleur.
+    pub(in crate::directory) fn changes(
+        dc: &str,
+        sid: &str,
+        days: u64,
+        check: &dyn Fn() -> Result<()>,
+    ) -> Result<(Vec<changes::Raw>, bool, Option<i64>)> {
+        let session = connect(dc)?;
+        let names = ["System/TimeCreated/@SystemTime", "System/EventID"]
+            .map(str::to_owned)
+            .into_iter()
+            .chain(changes::FIELDS.map(|f| format!("EventData/Data[@Name='{f}']")))
+            .map(|path| HSTRING::from(format!("Event/{path}")))
+            .collect::<Vec<_>>();
+        let paths = names.iter().map(|n| PCWSTR(n.as_ptr())).collect::<Vec<_>>();
+        let (mut rows, mut limited) = (vec![], false);
+        let read = visit(
+            &session,
+            &changes::filter(sid, days)?,
+            EvtQueryReverseDirection,
+            &paths,
+            check,
+            &mut |data| {
+                if rows.len() == changes::LIMIT {
+                    limited = true;
+                    return Ok(false);
+                }
+                if data[1].Type != EvtVarTypeUInt16.0 as u32 {
+                    return Err(UNREADABLE.into());
+                }
+                let mut raw = changes::Raw {
+                    id: unsafe { data[1].Anonymous.UInt16Val }.into(),
+                    at: moment(ticks(&data[0]))?,
+                    ..Default::default()
+                };
+                for (slot, value) in raw.fields.iter_mut().zip(&data[2..]) {
+                    *slot = written(value)?;
+                }
+                rows.push(raw);
+                Ok(true)
+            },
+        );
+        match read {
+            // Les gestes les plus récents sont déjà lus.
+            Err(why) if why == TIMEOUT && !rows.is_empty() => return Ok((rows, true, None)),
+            other => other?,
+        }
+        let mut oldest = None;
+        let first = visit(&session, "*", EvtQueryForwardDirection, &paths[..1], check, &mut |data| {
+            oldest = Some(moment(ticks(&data[0]))?);
+            Ok(false)
+        });
+        match first {
+            Err(why) if why == browse::CANCELLED => Err(why),
+            _ => Ok((rows, limited, oldest)),
+        }
+    }
+
+    fn project(data: &[EVT_VARIANT], expected: &str) -> Data {
+        let sid = written(&data[1])?.ok_or(UNREADABLE)?;
+        let caller = written(&data[2])?.unwrap_or_default();
+        event(expected, &sid, ticks(&data[0]), &caller)
     }
 
     pub(super) fn read(
@@ -541,22 +692,13 @@ mod journal {
         failed: bool,
         check: &dyn Fn() -> Result<()>,
     ) -> Data {
-        check()?;
         let limit = limit(failed);
-        let query = HSTRING::from(if failed {
+        let query = if failed {
             event_filter(sid, days, true)?
         } else {
             filter(sid, days)?
-        });
-        let expected = sid_text(sid)?;
-        let mut server: Vec<u16> = dc.encode_utf16().chain([0]).collect();
-        // Le contexte Windows délégué est déjà actif. Aucun identifiant
-        // explicite ni repli vers une autre méthode d’authentification.
-        let login = EVT_RPC_LOGIN {
-            Server: PWSTR(server.as_mut_ptr()),
-            Flags: EvtRpcLoginAuthKerberos.0,
-            ..Default::default()
         };
+        let expected = sid_text(sid)?;
         let paths = [
             w!("Event/System/TimeCreated/@SystemTime"),
             w!("Event/EventData/Data[@Name='TargetSid']"),
@@ -564,51 +706,16 @@ mod journal {
             // est enregistré sous TargetDomainName.
             w!("Event/EventData/Data[@Name='TargetDomainName']"),
         ];
-        let mut rows = Vec::new();
-        let mut limited = false;
-        unsafe {
-            let context = Handle(
-                EvtCreateRenderContext(Some(&paths), EvtRenderContextValues.0).map_err(failure)?,
-            );
-            let session = Handle(
-                EvtOpenSession(
-                    EvtRpcLogin,
-                    (&login as *const EVT_RPC_LOGIN).cast(),
-                    None,
-                    None,
-                )
-                .map_err(failure)?,
-            );
-            check()?;
-            let events = Handle(
-                EvtQuery(
-                    Some(session.0),
-                    w!("Security"),
-                    &query,
-                    EvtQueryChannelPath.0 | EvtQueryReverseDirection.0,
-                )
-                .map_err(failure)?,
-            );
-            loop {
-                check()?;
-                let mut record = [0isize];
-                let mut count = 0;
-                match EvtNext(events.0, &mut record, 5000, 0, &mut count) {
-                    Err(e) if e.code() == HRESULT::from_win32(259) => break,
-                    Err(e) => return Err(failure(e)),
-                    Ok(()) => (),
-                }
-                let handle = Handle(EVT_HANDLE(record[0]));
-                if count != 1 || handle.0.is_invalid() {
-                    return Err(UNREADABLE.into());
-                }
-                if rows.len() == limit {
-                    limited = true;
-                    break;
-                }
-                rows.push(project(&context, &handle, &expected)?);
+        let (mut rows, mut limited) = (Vec::new(), false);
+        check()?;
+        visit(&connect(dc)?, &query, EvtQueryReverseDirection, &paths, check, &mut |data| {
+            if rows.len() == limit {
+                limited = true;
+                return Ok(false);
             }
-        }
+            rows.push(project(data, &expected)?);
+            Ok(true)
+        })?;
         Ok(json!({"source":dc,"rows":rows,"limited":limited}))
     }
 }

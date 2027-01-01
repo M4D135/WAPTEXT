@@ -97,47 +97,49 @@ pub(super) fn panel(out: &mut String, health: &Value) {
         );
     }
     out.push_str(r#"</div><small>Sélection valable deux minutes. Jusqu’à dix contrôleurs. La lecture peut nécessiter des droits supplémentaires.</small><label><input name="confirmed" value="1" type="checkbox" required> J’autorise la lecture des services et des partenaires de réplication des contrôleurs choisis avec le compte Annuaire.</label><button type="submit" class="outline" data-op="adHealthLive">Contrôler la sélection</button></form>"#);
-    for r in health["rows"].as_array().into_iter().flatten() {
-        let Some(services) = r["services"].as_array() else {
-            continue;
-        };
-        let _ = write!(out, r#"<h4>{}</h4><dl class="ws-grid">"#, e(field(r, "source")));
-        for s in services {
-            let _ = write!(
-                out,
-                "<div><dt>{}</dt><dd>{}</dd></div>",
-                e(field(s, "name")),
-                e(field(s, "status"))
-            );
-        }
-        out.push_str("</dl>");
-        let Some(rows) = r["neighbors"].as_array() else {
-            out.push_str(
-                "<p>Réplication inconnue. Vérifiez les droits et l’accès au contrôleur.</p>",
-            );
-            continue;
-        };
-        if rows.is_empty() {
-            out.push_str("<p>Aucun partenaire entrant déclaré pour la partition du domaine.</p>");
-            continue;
-        }
-        out.push_str(r#"<div class="ws-scroll"><table><thead><tr><th>Partenaire du domaine</th><th>Dernier succès</th><th>Dernier essai</th><th>Échecs consécutifs</th><th>Code Windows</th></tr></thead><tbody>"#);
-        for n in rows {
-            let text = |key: &str| e(n[key].as_str().unwrap_or("Inconnu"));
-            let _ = write!(
-                out,
-                "<tr><th>{}</th><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
-                text("partner"),
-                text("success"),
-                text("attempt"),
-                e(&n["failures"].to_string()),
-                e(&n["code"].to_string())
-            );
-        }
-        out.push_str("</tbody></table></div>");
-    }
     out.push_str("</details>");
 }
+/// Services et partenaires d’un contrôleur, lus après accord.
+pub(super) fn detail(out: &mut String, r: &Value) {
+    let Some(services) = r["services"].as_array() else {
+        return;
+    };
+    let _ = write!(out, r#"<h4>{}</h4><dl class="ws-grid">"#, e(field(r, "source")));
+    for s in services {
+        let _ = write!(
+            out,
+            "<div><dt>{}</dt><dd>{}</dd></div>",
+            e(field(s, "name")),
+            e(field(s, "status"))
+        );
+    }
+    out.push_str("</dl>");
+    let Some(rows) = r["neighbors"].as_array() else {
+        out.push_str(
+            "<p>Réplication inconnue. Vérifiez les droits et l’accès au contrôleur.</p>",
+        );
+        return;
+    };
+    if rows.is_empty() {
+        out.push_str("<p>Aucun partenaire entrant déclaré pour la partition du domaine.</p>");
+        return;
+    }
+    out.push_str(r#"<div class="ws-scroll"><table><thead><tr><th>Partenaire du domaine</th><th>Dernier succès</th><th>Dernier essai</th><th>Échecs consécutifs</th><th>Code Windows</th></tr></thead><tbody>"#);
+    for n in rows {
+        let text = |key: &str| e(n[key].as_str().unwrap_or("Inconnu"));
+        let _ = write!(
+            out,
+            "<tr><th>{}</th><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+            text("partner"),
+            text("success"),
+            text("attempt"),
+            e(&n["failures"].to_string()),
+            e(&n["code"].to_string())
+        );
+    }
+    out.push_str("</tbody></table></div>");
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -166,7 +168,7 @@ mod tests {
  Ok(json!({"pdcKnown":false,"rows":[{"ms":2,"available":true,"source":"b.example.test","services":[{"name":"Kdc","status":"En cours"}],"neighbors":[{"partner":"<n>","code":0,"failures":0}]}]}))
  },before).unwrap();
         let mut html = String::new();
-        panel(&mut html, &result);
+        detail(&mut html, &result["rows"][0]);
         assert!(html.contains("Kdc") && html.contains("&lt;n&gt;"));
         v["dc0"] = json!("a.example.test");
         assert!(pick().run(&v, &mut |_| panic!()).is_err())

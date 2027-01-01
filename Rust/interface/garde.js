@@ -3,7 +3,7 @@
  // Lecture seule et écran masqué. Rust refuse les écritures et annule lui-même
  // les demandes en attente. La page montre l’état et évite les clics inutiles.
  // Les essais comparent cette liste à celle de src/garde.rs, dans les deux sens.
- const refused=/*refus*/{"actions":["Move","Rename","Restart","StartService","RestartService","ChangeService","SessionMessage","CloseSession","PlanRestart","CancelRestart","RefreshPolicies","SeriesRestart","Share","OpenCache","OpenLogs","CreateHours","BuildWapt","SignWapt","UploadWapt","ApplyMenu","RestoreMenu","SaveAccount","DeleteAccount","RemoteDesktop","PurgeCache"],"Admin":["SetupTLS","WadsSave","CampaignPrepare","Deploy","DeployConfirm","PermissionsPreview","PermissionsApply","ImagingPrepare","ImagingConfirm","SendsPurge","SendsPurgeConfirm","wake","wuaScan","removeHost","cancelTask","CampaignDecide","CampaignRetry"],"Studio":{"Annuaire":["accountEnable","accountUnlock","groupAdd","groupRemove","userMove","groupMove","accountHarden","accountEnforceExpiry","directoryEdit","accountDisable","accountExpiry","accountForceChange","ouCreate","ouDelete","leafDelete","groupCreate","groupDelete","passwordChange","passwordReset","prepareUserMove","prepareGroupMove","prepareAccountHarden","prepareAccountEnforceExpiry","prepareDirectoryEdit","prepareAccountDisable","prepareAccountExpiry","prepareAccountForceChange","prepareOuCreate","prepareOuDelete","prepareGroupCreate","prepareGroupDelete","groupLookup","manageRelation","adPrepareDraft","adDraftNext","adRetireDisable","adRetireUndo","adRetireLeaf","adPlanEnable","adPlanUnlock","adPlanExpiry","adPlanDisable","adPlanForceChange","adReviewNext","adResumeSeries","adCheckpointStart","adCheckpointRecall","adLinkQueue","adLinkReview"],"Pack":["applyPortable"],"Entreprise":["confirm"],"Lieux":["applyPlaces"],"Operations":["journalKeep","journalErase","journalApply"]}}/*refus*/;
+ const refused=/*refus*/{"actions":["Move","Rename","Restart","StartService","RestartService","ChangeService","SessionMessage","CloseSession","PlanRestart","CancelRestart","RefreshPolicies","SeriesRestart","Share","OpenCache","OpenLogs","CreateHours","BuildWapt","SignWapt","UploadWapt","ApplyMenu","RestoreMenu","SaveAccount","DeleteAccount","RemoteDesktop","PurgeCache"],"Admin":["SetupTLS","WadsSave","CampaignPrepare","Deploy","DeployConfirm","PermissionsPreview","PermissionsApply","ImagingPrepare","ImagingConfirm","SendsPurge","SendsPurgeConfirm","wake","wuaScan","removeHost","cancelTask","CampaignDecide","CampaignRetry"],"Studio":{"Annuaire":["accountEnable","accountUnlock","groupAdd","groupRemove","userMove","groupMove","accountHarden","accountEnforceExpiry","directoryEdit","accountDisable","accountExpiry","accountForceChange","ouCreate","ouDelete","leafDelete","groupCreate","groupDelete","passwordChange","passwordReset","prepareUserMove","prepareGroupMove","prepareAccountHarden","prepareAccountEnforceExpiry","prepareDirectoryEdit","prepareAccountDisable","prepareAccountExpiry","prepareAccountForceChange","prepareOuCreate","prepareOuDelete","prepareGroupCreate","prepareGroupDelete","groupLookup","manageRelation","undoRecord","adPrepareDraft","adDraftNext","adRetireDisable","adRetireUndo","adRetireLeaf","adPlanEnable","adPlanUnlock","adPlanExpiry","adPlanDisable","adPlanForceChange","adReviewNext","adResumeSeries","adCheckpointStart","adCheckpointRecall","adLinkQueue","adLinkReview","recycleRestore","prepareRecycleRestore","accountCreate","prepareAccountCreate","arrivalField","arrivalGroups","departureDisable","departureGroups","alignPrepare"],"Pack":["applyPortable"],"Entreprise":["confirm"],"Lieux":["applyPlaces"],"Operations":["journalKeep","journalErase","journalApply"]}}/*refus*/;
  const REFUSAL='Lecture seule activée. Rien n’a été envoyé.';
  const WHY='Lecture seule activée. Désactivez-la en haut de l’écran pour préparer ou envoyer une modification.';
  // Le même texte que Rust, qui refuse ces demandes tant que le parc n’est pas relu.
@@ -27,7 +27,7 @@
  }
  // Commandes dont le seul effet est une écriture, ou qui n’ont pas d’autre suite.
  // Les premières partent du relevé WAPT.
- const fleet=['#restart','#move','#rename','#repairRestart','[data-job="StartService"]','[data-job="RestartService"]',
+ const fleet=['#restart','#move','#peMove','#rename','#repairRestart','[data-job="StartService"]','[data-job="RestartService"]',
   '#deploy-prepare','#deploy-send','#cart-prepare','#wads-save','#imaging-schedule','#imaging-cancel','#imaging-submit','#perm-preview','#perm-apply'];
  const controls=[
   // Tout bouton dont le seul effet est un envoi porte cet attribut.
@@ -127,7 +127,7 @@
   running=false;state.textContent='L’opération est terminée. Son résultat vous attend.'
  });
  const unread=()=>{for(const n of all('#Annuaire .ad-read-result'))n.remove()};
- function wipe(){unread();resetLaps();resetName();resetOU()}
+ function wipe(){unread();resetLaps();lapsReceipts([]);resetName();resetOU()}
  function forget(){
   // Le refus part avant le masquage. Rust rend la main comme pour un clic sur Annuler.
   if(decision)resolveDecision(false);

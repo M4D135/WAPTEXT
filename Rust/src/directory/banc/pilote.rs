@@ -39,6 +39,13 @@ fn changer(a: &mut Annuaire, v: &Value) {
             let parent = a.trouver(dn).expect("parent");
             a.creer(parent, "OU", texte(v, "nom"), "organizationalUnit");
         }
+        "ajouter" => {
+            domaine::ajouter_dans(a, dn, texte(v, "nom"), texte(v, "classe"), texte(v, "compte"));
+        }
+        "peupler" => {
+            let parent = a.trouver(dn).expect("unité");
+            a.peupler(parent, v["nombre"].as_u64().expect("nombre") as u32);
+        }
         "joignable" => {
             let nom = texte(v, "controleur");
             let c = a.controleurs.iter_mut().find(|c| c.nom == nom);
@@ -66,6 +73,18 @@ fn constater(v: &Value) -> Value {
 }
 fn ordre(v: &Value, moteur: &mut Moteur<'static>) -> Value {
     match texte(v, "op") {
+        "strategies" => {
+            super::domaine::strategies();
+            return Value::Null;
+        }
+        "corbeille" => {
+            super::domaine::corbeille();
+            return Value::Null;
+        }
+        "secrets" => {
+            super::domaine::secrets();
+            return Value::Null;
+        }
         "wapt" => return wapt::pilote::ordre(v),
         // Un serveur lent : les lectures demandées ensuite restent en vol.
         "retenir" => {
@@ -99,6 +118,14 @@ fn ordre(v: &Value, moteur: &mut Moteur<'static>) -> Value {
             let rows = v["evenements"].as_array().expect("événements").iter();
             let rows = rows.map(|e| (e[0].as_i64().expect("minutes"), e[1].as_str()));
             domaine::verrouiller(texte(v, "dn"), &rows.collect::<Vec<_>>());
+        }
+        // Gestes gardés par un contrôleur : événement, puis ancienneté en minutes.
+        "auditer" => {
+            let sid = domaine::identifiant(texte(v, "dn"));
+            for geste in v["gestes"].as_array().expect("gestes") {
+                let (id, minutes) = (geste[0].as_u64().expect("événement"), geste[1].as_i64().expect("minutes"));
+                domaine::auditer(v["controleur"].as_u64().unwrap_or(0) as usize, id, minutes, &[("TargetSid", &sid)]);
+            }
         }
         // Le relevé que la page affiche, avec le même numéro.
         "parc" => {

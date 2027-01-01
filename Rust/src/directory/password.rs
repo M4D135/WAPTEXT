@@ -35,17 +35,29 @@ pub(crate) fn eligible(o: &Value) -> bool {
             })
 }
 
+/// Un compte désactivé, tout juste créé, reçoit son mot de passe avant sa réactivation.
+/// L’état désactivé fait partie de la demande et l’annuaire doit encore le confirmer à l’envoi.
+pub(crate) fn arriving(o: &Value) -> bool {
+    let mut active = o.clone();
+    o["flags"].as_u64().is_some_and(|flags| {
+        active["flags"] = json!(flags & !2);
+        flags & 2 != 0 && eligible(&active)
+    })
+}
+
 pub(crate) fn question(req: &Value) -> Result<String> {
     let o = &req["object"];
+    let disabled = req["operation"] == "passwordReset" && arriving(o);
     if req["action"] != "DirectoryPassword"
         || req.as_object().map(|m| m.len()) != Some(3)
         || o.as_object().map(|m| m.len()) != Some(7)
-        || !eligible(o)
+        || !(disabled || eligible(o))
     {
         return Err(INVALID.into());
     }
     let (verb, note) = match req["operation"].as_str() {
         Some("passwordChange") => ("Changer", "Le mot de passe actuel est requis. Une erreur de saisie peut contribuer au verrouillage du compte."),
+        Some("passwordReset") if disabled => ("Définir", "Cette opération exige une délégation de réinitialisation. Le compte est désactivé et le restera. Le changement à la prochaine ouverture de session est proposé par défaut."),
         Some("passwordReset") => ("Réinitialiser", "Cette opération exige une délégation de réinitialisation. Elle peut rendre des données chiffrées inaccessibles. Le changement à la prochaine ouverture de session est proposé par défaut."),
         _ => return Err(INVALID.into())
     };
@@ -53,7 +65,8 @@ pub(crate) fn question(req: &Value) -> Result<String> {
     browse::Request::parse(
         &json!({"action":"DirectoryBrowse","op":"detail","kind":"user","id":o["id"],"dn":o["dn"]}),
     )?;
-    Ok(format!("{verb} le mot de passe AD de « {} » ({}) ?\n{}\n\n{note}\nLa saisie se fera dans une fenêtre Windows. Après validation, l’ancien mot de passe ne sera plus utilisable.",field(o,"name"),field(o,"account"),field(o,"dn")))
+    let old = if disabled { "" } else { " Après validation, l’ancien mot de passe ne sera plus utilisable." };
+    Ok(format!("{verb} le mot de passe AD de « {} » ({}) ?\n{}\n\n{note}\nLa saisie se fera dans une fenêtre Windows.{old}",field(o,"name"),field(o,"account"),field(o,"dn")))
 }
 
 impl Directory {
@@ -113,6 +126,20 @@ impl Directory {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn un_compte_desactive_recoit_un_mot_de_passe_mais_n_en_change_pas() {
+        let o = |flags: u32| json!({"id":"12345678-1234-1234-1234-123456789abc","name":"Exemple","account":"exemple","dn":format!("CN=Exemple,{}",active().scope),"kind":"user","flags":flags,"pwdStamp":"0"});
+        let ask = |op: &str, flags: u32| question(&json!({"action":"DirectoryPassword","operation":op,"object":o(flags)}));
+        assert!(ask("passwordReset", 514).unwrap().contains("Le compte est désactivé et le restera"));
+        assert!(!ask("passwordReset", 514).unwrap().contains("l’ancien mot de passe"));
+        assert!(!ask("passwordReset", 512).unwrap().contains("restera"));
+        assert!(ask("passwordChange", 514).is_err());
+        // Carte à puce obligatoire, contrôleur de domaine : le refus ordinaire demeure.
+        for flags in [514 | 0x40000, 514 | 0x2000] {
+            assert!(ask("passwordReset", flags).is_err(), "{flags}");
+        }
+        assert!(!arriving(&o(512)) && !eligible(&o(514)));
+    }
     #[test]
     fn only_a_current_individual_user_with_a_password_stamp_can_open_the_prompt() {
         let o = json!({"id":"12345678-1234-1234-1234-123456789abc","name":"Exemple","account":"exemple","dn":format!("CN=Exemple,{}",active().scope),"kind":"user","flags":512,"pwdStamp":"0"});

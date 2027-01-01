@@ -74,13 +74,19 @@ pub(super) fn read(unit: &Value) -> Unit {
     if !unit.is_object() || parents.is_none() {
         gaps.push("L’unité ou ses parentes n’ont pas été lues.".into());
     }
-    for (level, value) in std::iter::once(unit).chain(parents.into_iter().flatten()).enumerate() {
+    for (level, value) in std::iter::once(unit)
+        .chain(parents.into_iter().flatten())
+        .enumerate()
+    {
         let origin = match value["name"].as_str().map(str::trim) {
             Some(name) if !name.is_empty() => name.to_string(),
             _ if level == 0 => "cette unité".into(),
             _ => format!("l’unité parente {level}"),
         };
-        let Some(entries) = value["entries"].as_array().filter(|_| value["unavailable"] != true) else {
+        let Some(entries) = value["entries"]
+            .as_array()
+            .filter(|_| value["unavailable"] != true)
+        else {
             gaps.push(format!("Liens illisibles : {origin}."));
             continue;
         };
@@ -127,7 +133,11 @@ pub(super) fn read(unit: &Value) -> Unit {
     // Imposés d’abord, le plus haut placé en tête. Puis les autres, le plus proche en tête.
     lines.sort_by_key(|l| {
         let height = l.level as isize;
-        (!l.state.applies(), !(l.state.applies() && l.enforced), if l.enforced { -height } else { height })
+        (
+            !l.state.applies(),
+            !(l.state.applies() && l.enforced),
+            if l.enforced { -height } else { height },
+        )
     });
     let mut strongest: HashMap<String, String> = HashMap::new();
     let mut rank = 0;
@@ -172,7 +182,9 @@ pub(super) fn compare(a: &Value, b: &Value) -> Value {
     let mut changed = Vec::new();
     let mut same = 0;
     for l in &left {
-        let Some(r) = find(&right, &l.id) else { continue };
+        let Some(r) = find(&right, &l.id) else {
+            continue;
+        };
         if (l.state, l.enforced) == (r.state, r.enforced) {
             same += 1;
         } else {
@@ -208,7 +220,11 @@ mod tests {
         first
     }
     fn shown(u: &Value) -> Vec<(String, String, Option<usize>)> {
-        read(u).lines.iter().map(|l| (l.id.clone(), l.text(), l.rank)).collect()
+        read(u)
+            .lines
+            .iter()
+            .map(|l| (l.id.clone(), l.text(), l.rank))
+            .collect()
     }
     fn row(id: &str, text: &str, rank: usize) -> (String, String, Option<usize>) {
         (id.into(), text.into(), (rank > 0).then_some(rank))
@@ -236,10 +252,23 @@ mod tests {
         );
         assert!(read(&u).gaps.is_empty());
         // Un lien direct imposé passe devant les liens ordinaires, derrière ceux des parentes.
-        let u = unit(vec![level("Est", vec![link("a", 2), link("b", 0)]), level("Sites", vec![link("e", 2)])]);
-        assert_eq!(shown(&u), [row("e", "Imposé par Sites", 1), row("a", "Lien direct, imposé", 2), row("b", "Lien direct", 3)]);
+        let u = unit(vec![
+            level("Est", vec![link("a", 2), link("b", 0)]),
+            level("Sites", vec![link("e", 2)]),
+        ]);
+        assert_eq!(
+            shown(&u),
+            [
+                row("e", "Imposé par Sites", 1),
+                row("a", "Lien direct, imposé", 2),
+                row("b", "Lien direct", 3)
+            ]
+        );
         // Imposé mais désactivé : il ne s’applique pas.
-        assert_eq!(shown(&unit(vec![level("Est", vec![link("a", 3)])])), [row("a", "Lien désactivé", 0)]);
+        assert_eq!(
+            shown(&unit(vec![level("Est", vec![link("a", 3)])])),
+            [row("a", "Lien désactivé", 0)]
+        );
         assert_eq!(shown(&unit(vec![level("Est", vec![])])), []);
     }
 
@@ -248,18 +277,39 @@ mod tests {
         let mut parent = level("Sites", vec![link("d", 0), link("e", 2)]);
         parent["passes"] = json!(false);
         let u = unit(vec![level("Est", vec![]), parent.clone()]);
-        assert_eq!(shown(&u), [row("e", "Imposé par Sites", 1), row("d", "Arrêté par un blocage d’héritage", 0)]);
+        assert_eq!(
+            shown(&u),
+            [
+                row("e", "Imposé par Sites", 1),
+                row("d", "Arrêté par un blocage d’héritage", 0)
+            ]
+        );
         // Héritage inconnu : ni bloqué, ni appliqué. Le lien imposé passe quand même, sans rang affirmé.
         parent["passes"] = Value::Null;
-        let u = unit(vec![level("Est", vec![link("a", 0)]), json!({"unavailable":true,"passes":true}), parent]);
+        let u = unit(vec![
+            level("Est", vec![link("a", 0)]),
+            json!({"unavailable":true,"passes":true}),
+            parent,
+        ]);
         let r = read(&u);
-        assert_eq!(shown(&u), [row("e", "Imposé par Sites", 0), row("a", "Lien direct", 0), row("d", "Inconnu", 0)]);
+        assert_eq!(
+            shown(&u),
+            [
+                row("e", "Imposé par Sites", 0),
+                row("a", "Lien direct", 0),
+                row("d", "Inconnu", 0)
+            ]
+        );
         assert_eq!(r.gaps, ["Liens illisibles : l’unité parente 1."]);
         // Chaque lacune retire les rangs et se dit.
         for (key, value, gap) in [
             ("partial", json!(true), "Liste de liens incomplète : Est."),
             ("inherit", Value::Null, "Blocage d’héritage inconnu : Est."),
-            ("limited", json!(true), "Des unités plus hautes n’ont pas été lues."),
+            (
+                "limited",
+                json!(true),
+                "Des unités plus hautes n’ont pas été lues.",
+            ),
         ] {
             let mut u = unit(vec![level("Est", vec![link("a", 0)])]);
             u[key] = value;
@@ -268,40 +318,86 @@ mod tests {
         }
         let mut odd = link("a", 0);
         odd["enabled"] = Value::Null;
-        let r = read(&unit(vec![level("Est", vec![odd, json!({"label":"sans identifiant"})])]));
-        assert_eq!((r.lines[0].state, r.lines.len(), r.gaps.len()), (State::Unknown, 1, 1));
+        let r = read(&unit(vec![level(
+            "Est",
+            vec![odd, json!({"label":"sans identifiant"})],
+        )]));
+        assert_eq!(
+            (r.lines[0].state, r.lines.len(), r.gaps.len()),
+            (State::Unknown, 1, 1)
+        );
         assert!(!read(&Value::Null).gaps.is_empty());
     }
 
     #[test]
     fn une_strategie_liee_deux_fois() {
-        let u = unit(vec![level("Est", vec![link("a", 0)]), level("Sites", vec![link("A", 0), link("b", 0)])]);
+        let u = unit(vec![
+            level("Est", vec![link("a", 0)]),
+            level("Sites", vec![link("A", 0), link("b", 0)]),
+        ]);
         let r = read(&u);
-        assert_eq!(shown(&u), [row("a", "Lien direct", 1), row("b", "Hérité de Sites", 2), row("a", "Hérité de Sites", 0)]);
+        assert_eq!(
+            shown(&u),
+            [
+                row("a", "Lien direct", 1),
+                row("b", "Hérité de Sites", 2),
+                row("a", "Hérité de Sites", 0)
+            ]
+        );
         assert_eq!(r.lines[2].stronger.as_deref(), Some("Est"));
         // Bloquée en haut, directe en bas : la ligne bloquée n’est pas dite plus faible.
         let mut parent = level("Sites", vec![link("a", 0)]);
         parent["passes"] = json!(false);
-        assert_eq!(read(&unit(vec![level("Est", vec![link("a", 0)]), parent])).lines[1].stronger, None);
+        assert_eq!(
+            read(&unit(vec![level("Est", vec![link("a", 0)]), parent])).lines[1].stronger,
+            None
+        );
     }
 
     #[test]
     fn comparer_deux_unites() {
-        let a = unit(vec![level("Est", vec![link("a", 0), link("b", 0), link("c", 0), link("x", 0)])]);
-        let b = unit(vec![level("Ouest", vec![link("b", 0), link("a", 0), link("c", 2), link("y", 0)])]);
+        let a = unit(vec![level(
+            "Est",
+            vec![link("a", 0), link("b", 0), link("c", 0), link("x", 0)],
+        )]);
+        let b = unit(vec![level(
+            "Ouest",
+            vec![link("b", 0), link("a", 0), link("c", 2), link("y", 0)],
+        )]);
         let c = compare(&a, &b);
         assert_eq!((&c["same"], &c["order"]), (&json!(2), &json!(true)));
         assert_eq!(c["onlyA"][0]["id"], "x");
-        assert_eq!((&c["onlyA"][0]["absent"], &c["onlyB"][0]["id"]), (&json!(true), &json!("y")));
-        assert_eq!((&c["changed"][0]["id"], &c["changed"][0]["b"]["text"]), (&json!("c"), &json!("Lien direct, imposé")));
+        assert_eq!(
+            (&c["onlyA"][0]["absent"], &c["onlyB"][0]["id"]),
+            (&json!(true), &json!("y"))
+        );
+        assert_eq!(
+            (&c["changed"][0]["id"], &c["changed"][0]["b"]["text"]),
+            (&json!("c"), &json!("Lien direct, imposé"))
+        );
         // Un lien de plus en tête ne change pas l’ordre des autres.
-        let more = unit(vec![level("Est", vec![link("a", 0), link("b", 0), link("c", 0), link("x", 0), link("z", 0)])]);
-        assert_eq!((&compare(&a, &more)["order"], &compare(&a, &more)["same"]), (&json!(false), &json!(4)));
+        let more = unit(vec![level(
+            "Est",
+            vec![
+                link("a", 0),
+                link("b", 0),
+                link("c", 0),
+                link("x", 0),
+                link("z", 0),
+            ],
+        )]);
+        assert_eq!(
+            (&compare(&a, &more)["order"], &compare(&a, &more)["same"]),
+            (&json!(false), &json!(4))
+        );
         // Unité partielle : une absence n’est pas affirmée.
         let mut part = b.clone();
         part["partial"] = json!(true);
         let c = compare(&a, &part);
-        assert_eq!((&c["onlyA"][0]["absent"], &c["onlyB"][0]["absent"]), (&json!(false), &json!(true)));
+        assert_eq!(
+            (&c["onlyA"][0]["absent"], &c["onlyB"][0]["absent"]),
+            (&json!(false), &json!(true))
+        );
         assert_eq!(c["gapsB"].as_array().unwrap().len(), 1);
         assert_eq!(c["note"], NOTE);
     }

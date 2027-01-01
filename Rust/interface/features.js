@@ -8,7 +8,7 @@
   for(const name of operations.split(' ').filter(Boolean))commands.set(name,key)
  }
  const extra={
-  Ou:'#peFollow,#peVerifyOu',acl:'#accessWaptAudit',
+  Ou:'#peFollow,#peStep2,#peVerifyOu',acl:'#accessWaptAudit',
   Parc:'#viewServer',Postes:'#dash-postes',Traiter:'#fcNote,#ntDue,[data-command=note]',Garanties:'#fcWarranty,#ivWarranty,[data-command=warranty]',Supervision:'#sv-board',
   Remplacement:'#rpBar,[data-command=replace]',Accueil:'#dash-open-one,[data-command=host],#hostCard [role=tab]:not(#hostInventory)',Inventaire:'#hostInventory,[data-command=inventory]',
   Lots:'#machineBatches,#openLots,#cart-return,#cart-settings',deploiement:'#machineDeploy,#cart-check,#cart-prepare,#cart-more,#hrsDeploy,#sends-see',
@@ -149,6 +149,7 @@
   ['Poste Windows','policyRefresh','Demander le traitement des stratégies','#pn-strategies [data-write]','RefreshPolicies'],
   ['Poste Windows','quickCheck','Contrôle rapide du poste','','QuickCheck'],
   ['Poste Windows','protection','État de la protection','','Protection'],
+  ['Poste Windows','bitlocker','Lire et copier une clé BitLocker','','BitLocker BitLockerKey CopyBitLocker'],
   ['Poste Windows','oldProfiles','Vieux profils Windows','','Profiles'],
   ['Poste Windows','crashes','Plantages des applications',''],
   ['Poste Windows','remoteDesktop','Bureau à distance','','RemoteDesktop'],
@@ -176,7 +177,7 @@
   ['Annuaire','adSummary','Synthèse des comptes à traiter','#Annuaire .ad-summary',''],
   ['Annuaire','lastLogons','Dernière connexion par contrôleur','#Annuaire .ad-logons,#Annuaire [data-op=lastLogons]','Studio.lastLogons'],
   ['Annuaire','adDesk','Espace de travail local','#Annuaire .ad-desk,#Annuaire .ad-default,#Annuaire .ad-copy,#Annuaire [data-op=deskPin],#Annuaire [data-op=deskProcedureBefore],#Annuaire [data-op=deskProcedureAfter],#Annuaire [data-op=deskTemplate],#Annuaire [data-op=desk]','Studio.desk'],
-  ['Annuaire','adIndex','Copies hors connexion et écarts','#Annuaire .ad-section-index,#Annuaire .ad-section-audit,#Annuaire [data-op=deskIndex],#Annuaire [data-op=deskAudit],#Annuaire [data-op=deskSave],#Annuaire [data-op=deskRestore],#Annuaire [data-op=deskRestoreApply],#Annuaire [data-op=deskItem],#Annuaire [data-op=deskLive],#Annuaire [data-op=deskFilter],#Annuaire [data-op=deskAuditCompare],#Annuaire [data-op=deskAuditPage]','Studio.deskIndex Studio.deskAudit Studio.deskSave Studio.deskRestore Studio.deskRestoreApply Studio.deskItem Studio.deskLive Studio.deskFilter Studio.deskAuditCompare Studio.deskAuditPage'],
+  ['Annuaire','adIndex','Copies hors connexion et écarts','#Annuaire .ad-section-index,#Annuaire .ad-section-audit,#Annuaire [data-op=deskIndex],#Annuaire [data-op=deskAudit],#Annuaire [data-op=deskSave],#Annuaire [data-op=deskRestore],#Annuaire [data-op=deskRestoreApply],#Annuaire [data-op=deskItem],#Annuaire [data-op=deskLive],#Annuaire [data-op=deskFilter],#Annuaire [data-op=deskAuditCompare]','Studio.deskIndex Studio.deskAudit Studio.deskSave Studio.deskRestore Studio.deskRestoreApply Studio.deskItem Studio.deskLive Studio.deskFilter Studio.deskAuditCompare'],
   ['Annuaire','adCensus','Recensement des unités','#Annuaire .ad-census,#Annuaire [data-op^=deskCensus],#Annuaire [data-op=deskCensusSync],#Annuaire [data-op=deskCensusSyncApply]','Studio.deskCensusStart Studio.deskCensusResume Studio.deskCensusSkip Studio.deskCensusClear Studio.deskCensusClearApply Studio.deskCensusSave Studio.deskCensusSaveApply Studio.deskCensusSync Studio.deskCensusSyncApply Studio.deskCensusExport Studio.deskCensusExportSave Studio.deskCensusOpen Studio.deskCensusPlan Studio.deskCensusPlanApply Studio.deskCensusNext Studio.deskCensusStop Studio.deskCensusStopApply'],
   ['Annuaire','adMigration','Import hors connexion','#Annuaire .ad-section-migration,#Annuaire [data-op^=deskMigration]','Studio.deskMigration Studio.deskMigrationToggle Studio.deskMigrationPreview Studio.deskMigrationApply Studio.deskMigrationRestore Studio.deskMigrationRestoreApply'],
   ['Annuaire','adShare','Partage de filtres LDAP','#Annuaire .ad-share,#Annuaire [data-op^=deskShare],#Annuaire [data-op=deskBundleExport],#Annuaire [data-op=deskBundleImport],#Annuaire [data-op=deskBundleApply],#Annuaire [data-op^=deskBundle]','Studio.deskShareExport Studio.deskShareImport Studio.deskShareImportApply Studio.deskBundleExport Studio.deskBundleSave Studio.deskBundleImport Studio.deskBundleApply Studio.deskBundleFollow Studio.deskBundleFollowApply Studio.deskBundleCheck Studio.deskBundleStop'],
@@ -199,6 +200,8 @@
   ['Annuaire','accountForceChange','Exiger un nouveau mot de passe','#Annuaire .ad-accountForceChange,#Annuaire [data-op=prepareAccountForceChange],#Annuaire [data-op=accountForceChange]','Studio.prepareAccountForceChange Studio.accountForceChange'],
   ['Annuaire','ouCreate','Créer une unité d’organisation','#Annuaire .ad-ouCreate,#Annuaire [data-op=prepareOuCreate],#Annuaire [data-op=ouCreate]','Studio.prepareOuCreate Studio.ouCreate'],
   ['Annuaire','leafDelete','Supprimer un compte désactivé ou une unité vide','#Annuaire .ad-leafDelete,#Annuaire [data-op=leafDelete]','Studio.adRetireLeaf Studio.leafDelete'],
+  ['Annuaire','adRecycle','Lire la corbeille de l’annuaire','#Annuaire .ad-recycle,#Annuaire [data-op=adRecycle],#Annuaire [data-op=adRecycleRead]','Studio.adRecycle Studio.adRecycleRead'],
+  ['Annuaire','recycleRestore','Restaurer un objet supprimé','#Annuaire .ad-recycle-restore,#Annuaire [data-op=prepareRecycleRestore],#Annuaire .ad-recycleRestore','Studio.prepareRecycleRestore Studio.recycleRestore'],
   ['Annuaire','ouDelete','Annuler la création d’une unité vide','#Annuaire .ad-ouDelete,#Annuaire [data-op=prepareOuDelete],#Annuaire [data-op=ouDelete]','Studio.prepareOuDelete Studio.ouDelete'],
   ['Annuaire','adDelegation','Lire la délégation de cette fiche','#Annuaire .ad-acl,#Annuaire [data-op=adDelegation]','Studio.adDelegation'],
   ['Annuaire','adHealthLive','Contrôler les services et la réplication','#Annuaire .ad-health-live','Studio.adHealthLive'],
@@ -211,22 +214,34 @@
   ['Annuaire','accountEnforceExpiry','Rétablir l’expiration des mots de passe','#Annuaire .ad-accountEnforceExpiry,#Annuaire [data-op=prepareAccountEnforceExpiry],#Annuaire [data-op=accountEnforceExpiry]','Studio.prepareAccountEnforceExpiry Studio.accountEnforceExpiry'],
   ['Annuaire','userMove','Déplacer un utilisateur','#Annuaire .ad-userMove,#Annuaire [data-op=prepareUserMove],#Annuaire [data-op=userMove]','Studio.prepareUserMove Studio.userMove'],
   ['Annuaire','adPolicy','Stratégies des comptes et postes','#Annuaire .ad-policy,#Annuaire [data-op=adPolicy],#Annuaire [data-op=adPolicyCompare]','Studio.adPolicy Studio.adPolicyCompare'],
+  ['Annuaire','adUnitPolicy','Stratégies liées à une unité','#Annuaire .ad-unit-policy,#Annuaire [data-op=adUnitPolicy],#Annuaire [data-op=adUnitCompare]','Studio.adUnitPolicy Studio.adUnitCompare'],
   ['Annuaire','adReview','Visa manuel d’un reçu','#Annuaire .ad-receipt-review,#Annuaire [data-op=reviewRecord]','Studio.reviewRecord'],
   ['Annuaire','adDefault','Unité de travail préférée','#Annuaire .ad-default,#Annuaire [data-op=deskBase],#Annuaire [data-op=deskApplyBase],#Annuaire [data-op=deskBaseAuto],#Annuaire [data-op^=deskScope]','Studio.deskBase Studio.deskApplyBase Studio.deskBaseAuto Studio.deskScopeArchive Studio.deskScopeCopy Studio.deskScopeCensus Studio.deskScopeRead Studio.deskScopeApply'],
   ['Annuaire','groupCreate','Créer un groupe','#Annuaire .ad-group-create,[data-op=prepareGroupCreate],[data-op=groupCreate]','Studio.prepareGroupCreate Studio.groupCreate'],
+  ['Annuaire','groupAlign','Aligner les groupes d’un compte sur un autre','#Annuaire .ad-align,#Annuaire .ad-align-start,[data-op=alignOpen],[data-op=alignPair]','Studio.alignOpen Studio.alignPair Studio.alignRead Studio.alignPrepare Studio.alignReport Studio.alignModelKeep Studio.alignModelDrop'],
+  ['Annuaire','adPaste','Coller une liste et garder une sélection','#Annuaire .ad-paste,#Annuaire .ad-listed','Studio.adListRead Studio.adListReport Studio.adListBook Studio.adListSave Studio.adListRecall Studio.adListForget'],
+  ['Annuaire','accountDeparture','Suivre le départ d’une personne','#Annuaire .ad-departure,#Annuaire .ad-departure-start,[data-op=departureRead]','Studio.departureRead Studio.departureOpen Studio.departureReport Studio.departureDisable Studio.departureGroups'],
+  ['Annuaire','accountCreate','Créer un compte désactivé et suivre une arrivée','#Annuaire .ad-account-create,#Annuaire .ad-arrival,[data-op=prepareAccountCreate],[data-op=accountCreate]','Studio.prepareAccountCreate Studio.accountCreate Studio.arrivalField Studio.arrivalGroups Studio.arrivalOpen Studio.arrivalReport'],
   ['Annuaire','groupDelete','Supprimer un groupe vide','#Annuaire .ad-group-delete,[data-op=prepareGroupDelete],[data-op=groupDelete]','Studio.prepareGroupDelete Studio.groupDelete'],
   ['Annuaire','groupAdd','Ajouter un membre à un groupe','[data-op=groupAdd],#Annuaire .ad-groupAdd','Studio.groupAdd'],
   ['Annuaire','groupRemove','Retirer un membre d’un groupe','[data-op=groupRemove],[data-op=manageRelation],#Annuaire .ad-groupRemove','Studio.groupRemove Studio.manageRelation'],
   ['Annuaire','passwordChange','Changer le mot de passe d’un compte','[data-op=passwordChange]','Studio.passwordChange'],
   ['Annuaire','passwordReset','Réinitialiser le mot de passe d’un compte','[data-op=passwordReset],#Annuaire .ad-can-reset','Studio.passwordReset'],
   ['Annuaire','nestedGroups','Groupes et membres imbriqués','[data-op=nestedGroups],[data-op=compareNested],[data-op=explainGroup],#Annuaire .ad-explain','Studio.nestedGroups Studio.compareNested Studio.explainGroup'],
+  ['Annuaire','adTeam','Équipe d’un responsable','#Annuaire .ad-team,#Annuaire [data-op=adTeam]','Studio.adTeam'],
+  ['Annuaire','adGroupUse','À quoi sert ce groupe','#Annuaire .ad-group-use,#Annuaire [data-op=adGroupUse]','Studio.adGroupUse'],
   ['Annuaire','lockouts','Diagnostic des verrouillages','#Annuaire .ad-lockouts,[data-op=lockouts]','Studio.lockouts'],
+  ['Annuaire','adChanges','Qui a modifié un compte ou un groupe','#Annuaire .ad-changes,#Annuaire [data-op=adChanges]','Studio.adChanges'],
+  ['Annuaire','adIncident','Incident de sécurité sur un compte','#Annuaire .ad-incident',''],
+  ['Annuaire','adHygiene','Hygiène de l’annuaire','#Annuaire .ad-hygiene,#Annuaire [data-op=adHygiene]','Studio.adHygiene Studio.adHygieneUnit Studio.adHygieneProbe'],
+  ['Annuaire','adAccountReview','Comptes à privilèges et comptes de service','#Annuaire .ad-account-review','Studio.adAccountReview'],
   ['Annuaire','objectHistory','Historique individuel des fiches','#Annuaire .ad-object-history,#Annuaire .ad-timeline','Studio.adTimeline'],
   ['Annuaire','adPerformance','Mesures de la session annuaire','#Annuaire .ad-performance','Studio.adTimingsClear Studio.adTimingsExport'],
   ['Annuaire','records','Relevés et interventions de l’annuaire','[data-op=records],[data-op=saveCard],[data-op=saveSearch],#Annuaire [data-view=Ou][data-key]','Studio.records Studio.saveCard Studio.saveSearch Studio.reopenSearch Studio.checkRecord Studio.recordA Studio.recordB Studio.forgetRecord'],
+  ['Annuaire','adUndo','Défaire une modification d’annuaire','#Annuaire [data-op=undoRecord],#Annuaire .ad-undo-why','Studio.undoRecord'],
   ['Annuaire','enableAccount','Réactiver un compte','[data-op=accountEnable],[data-op=adPlanEnable],#Annuaire .ad-can-enable','Studio.accountEnable'],
   ['Annuaire','unlockAccount','Déverrouiller un utilisateur','[data-op=accountUnlock],[data-op=adPlanUnlock],#Annuaire .ad-can-unlock','Studio.accountUnlock'],
-  ['Annuaire','move','Déplacement dans l’annuaire','#move,#peFollow,#Annuaire [data-view=Ou][data-key]','Move'],
+  ['Annuaire','move','Déplacement dans l’annuaire','#move,#peFollow,#peStep2,#Annuaire .ad-Move,#Annuaire [data-view=Ou][data-key]','Move'],
   ['Annuaire','rename','Exécution du renommage','#rename','Rename'],
   ['Annuaire','copyLaps','Copie du mot de passe géré','#copyLaps','CopyLaps'],
   ['Serveur WAPT','aclWrite','Modification des autorisations','#perm-preview,#perm-apply,[id^=perm-right-]','Admin.PermissionsPreview Admin.PermissionsApply'],
@@ -336,11 +351,19 @@
   if(!can('adDesk'))hide.push('#Annuaire .ad-checkpoint');
   if(!can('adDesk')||!can('adIndex'))hide.push('#Annuaire .ad-timeline');
   if(!can('privileges'))hide.push(features.get('adDelegation').selectors);
+  if(!can('privileges')||!can('adDelegation'))hide.push(features.get('adGroupUse').selectors);
   if(!can('adReport')||!can('adTicket')||!can('adProbes'))hide.push('#Annuaire .ad-selection-summary');
   if(!can('adMaintenance')||!can('adColumns'))hide.push('#Annuaire .ad-bundle,#Annuaire [data-op^=deskBundle]');
   if(!can('ldapSearch'))hide.push(features.get('adLibrary').selectors,features.get('adSupervision').selectors);
   if(!can('adIndex'))hide.push(features.get('adMigration').selectors,features.get('adCensus').selectors);
   if(!can('Analyse'))hide.push('#machineBilans');
+  if(!can('accountCreate'))hide.push('#Annuaire .ad-from-accountCreate');
+  if(!can('groupAlign')||!can('nestedGroups'))hide.push('#Annuaire .ad-align,#Annuaire .ad-align-start,#Annuaire [data-op=alignPair],#Annuaire .ad-from-groupAlign');
+  if(!can('adSelection'))hide.push('#Annuaire .ad-paste,#Annuaire .ad-listed');
+  if(!can('adDesk'))hide.push('#Annuaire .ad-align-model,#Annuaire .ad-paste-book');
+  if(!can('groupAdd'))hide.push('#Annuaire .ad-align-add input');
+  if(!can('groupRemove'))hide.push('#Annuaire .ad-align-remove input');
+  if(!can('accountDeparture')||!can('nestedGroups')||!can('adTeam'))hide.push('#Annuaire .ad-departure,#Annuaire .ad-departure-start,#Annuaire .ad-from-accountDeparture');
   if(!can('groupAdd')&&!can('groupRemove'))hide.push('#Annuaire .ad-membership,#Annuaire [data-op=groupLookup]');
   css.textContent=(hide.length?hide.join(',')+'{display:none!important}':'')+
    (can('motion')?'':'*,*::before,*::after,dialog::backdrop{animation:none!important;transition:none!important}');
@@ -374,10 +397,17 @@
   if(action==='Studio'&&!can(params.module))return deny();
   const op=params.form?.op||params.op;
   if(action==='Studio'&&params.module==='Annuaire'){
-   if(['adPlanEnable','adPlanUnlock','adPlanDisable','adPlanExpiry','adPlanForceChange','adResumeSeries','adReviewNext','adSkip','adSaveSeries'].includes(op)&&!can('adSelection')||op==='reviewRecord'&&!can('records'))return deny();
+   if(['adPlanEnable','adPlanUnlock','adPlanDisable','adPlanExpiry','adPlanForceChange','adResumeSeries','adReviewNext','adSkip','adSaveSeries'].includes(op)&&!can('adSelection')||['reviewRecord','undoRecord'].includes(op)&&!can('records'))return deny();
+   if(op==='adAccountReview'&&!can('adHygiene'))return deny();
    if(op==='adTimeline'&&(!can('adDesk')||!can('adIndex')))return deny();
-   if(op==='adHealthLive'&&!can('adHealth'))return deny();
+   if(op==='adHealthLive'&&!can('adHealth')||op==='adGroupUse'&&(!can('adDelegation')||!can('privileges')))return deny();
    if(['leafDelete','adRetireLeaf'].includes(op)&&(!can('leafDelete')||!can('adRetire')))return deny();
+   if(['prepareRecycleRestore','recycleRestore'].includes(op)&&(!can('adRecycle')||!can('recycleRestore')))return deny();
+   if(op==='arrivalGroups'&&(!can('groupAdd')||!can('adMembershipBatch')))return deny();
+   if(/^align(?!Close)/.test(op)&&!can('nestedGroups')||(/^alignModel/.test(op)||op==='alignRead'&&params.form?.key==='model')&&!can('adDesk'))return deny();
+   if(op==='alignPrepare'&&(!can('adMembershipBatch')||Object.keys(params.form||{}).some(k=>k.startsWith('a')&&!can('groupAdd')||k.startsWith('r')&&!can('groupRemove'))))return deny();
+   if(/^adList(?!Close)/.test(op)&&(!can('adSelection')||/Book|Save|Recall|Forget/.test(op)&&!can('adDesk')))return deny();
+   if(/^departure(?!Close)/.test(op)&&(!can('nestedGroups')||!can('adTeam'))||op==='departureDisable'&&!can('accountDisable')||op==='departureGroups'&&(!can('groupRemove')||!can('adMembershipBatch')))return deny();
    if(op==='adRetireDisable'&&!can('accountDisable')||op==='adRetireUndo'&&!can('ouDelete'))return deny();
    if(op==='adPlanDisable'&&!can('accountDisable')||op==='adPlanExpiry'&&!can('accountExpiry')||op==='adPlanForceChange'&&!can('accountForceChange'))return deny();
    if(op==='adPlanEnable'&&!can('enableAccount')||op==='adPlanUnlock'&&!can('unlockAccount'))return deny();

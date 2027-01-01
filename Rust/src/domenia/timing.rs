@@ -25,11 +25,11 @@ fn label(op: &str) -> &'static str {
     match op {
         "open" => "Ouverture",
         "list" | "find" | "refresh" | "findManager" | "findMember" | "findGroup"
-        | "adGapsRead" | "adGapsHosts" => "Recherches",
+        | "adAccountReview" | "adGapsRead" | "adGapsHosts" => "Recherches",
         "ldapSearch" | "ldapPreview" => "Requêtes LDAP",
         "detail" | "adTimeline" => "Fiches et historique",
         "adHealth" | "adHealthCompare" | "adHealthLive" | "adDelegation" | "adFieldRead"
-        | "adPolicy" | "adPolicyCompare" | "lastLogons" | "lockouts" => "Diagnostics",
+        | "adPolicy" | "adPolicyCompare" | "adUnitPolicy" | "adUnitCompare" | "adRecycle" | "adRecycleRead" | "lastLogons" | "lockouts" | "adChanges" => "Diagnostics",
         "accountEnable"
         | "accountUnlock"
         | "accountDisable"
@@ -38,6 +38,7 @@ fn label(op: &str) -> &'static str {
         | "accountHarden"
         | "accountEnforceExpiry"
         | "directoryEdit"
+        | "accountCreate"
         | "groupCreate"
         | "groupDelete"
         | "groupAdd"
@@ -47,6 +48,7 @@ fn label(op: &str) -> &'static str {
         | "ouCreate"
         | "ouDelete"
         | "leafDelete"
+        | "recycleRestore"
         | "groupMove"
         | "userMove" => "Interventions",
         op if op.starts_with("tree") || op == "branch" => "Arborescence",
@@ -58,7 +60,7 @@ fn label(op: &str) -> &'static str {
         {
             "Séries"
         }
-        op if op.starts_with("prepare") || op.starts_with("adRetire") => "Préparations",
+        op if op.starts_with("prepare") || op.starts_with("adRetire") || op.starts_with("departure") => "Préparations",
         _ => "Autres commandes",
     }
 }
@@ -92,6 +94,7 @@ impl Sample {
                 | "DirectoryPolicy"
                 | "DirectoryHealth"
                 | "DirectoryLockouts"
+                | "DirectoryChanges"
                 | "DirectoryDelegation"
                 | "DirectoryField"
         ) {

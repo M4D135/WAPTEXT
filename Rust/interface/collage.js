@@ -1,13 +1,11 @@
 ;(()=>{
  'use strict';
- // Liste collée de comptes ou de postes : lecture ligne par ligne, puis rapprochement avec des objets déjà lus.
- // Un doublon, un homonyme ou un type inattendu se voit toujours. Rien n’est choisi à la place du technicien.
- const list=v=>Array.isArray(v)?v:[];
+ // Liste collée de comptes ou de postes : découpage ligne par ligne. Rust cherche ensuite chaque saisie dans
+ // l’annuaire et rend le résultat : trouvé, en double, à préciser, absent ou d’un autre type.
  // Marques invisibles des tableurs et des messageries, espaces insécables ramenées à une espace.
  const plain=/^[!-~]+(?: [!-~]+)*$/;
  const tidy=v=>typeof v!=='string'?'':plain.test(v)?v:v.replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g,'').replace(/[^\S\t\n]+/g,' ').trim();
  const fold=v=>{const s=tidy(v);return (plain.test(s)?s:s.normalize('NFD').replace(/\p{M}/gu,'')).toLowerCase()};
- const plural=(n,one,many=one+'s')=>n.toLocaleString('fr-FR')+' '+(n<2?one:many);
  const HEADERS=new Set(['nom','compte','comptes','login','identifiant','utilisateur','poste','postes','ordinateur','machine','nom du poste','nom de la machine','nom complet','computer','computername','computer_name','computer_fqdn','hostname','fqdn','dns','name','user','username','samaccountname','userprincipalname','guid','objectguid','sid','dn','distinguishedname','upn','mail','email','e-mail']);
  const PAIRS={'"':'"','\'':'\'','«':'»','“':'”','‘':'’'};
  function bare(v){
@@ -31,15 +29,14 @@
   return line.split(/(?<!\\);/).flatMap(part=>single&&!isDn(bare(part))?part.split(','):[part])
  }
  function read(text,{max=2000,column=null}={}){
-  const items=[],ignored=[],seen=new Map(),raw=(typeof text==='string'?text:'').split(/\r\n|\r|\n/),filled=raw.filter(l=>tidy(l)),single=filled.length===1,table=filled.some(l=>l.includes('\t'));
+  const items=[],ignored=[],raw=(typeof text==='string'?text:'').split(/\r\n|\r|\n/),filled=raw.filter(l=>tidy(l)),single=filled.length===1,table=filled.some(l=>l.includes('\t'));
   let pick=Number.isInteger(column)?column:null,first=true,over=0;
   const push=(line,value)=>{
    const v=bare(value),type=kind(v);
    if(!v)return;
    if(!type){ignored.push({line,text:v.slice(0,120),why:'Non reconnu'});return}
    const key=type==='guid'?v.replace(/[{}]/g,'').toLowerCase():fold(v);
-   if(seen.has(key)){ignored.push({line,text:v,why:'Déjà à la ligne '+seen.get(key)});return}
-   seen.set(key,line);if(items.length<max)items.push({line,kind:type,value:v,key});else over++
+   if(items.length<max)items.push({line,kind:type,value:v,key});else over++
   };
   raw.forEach((body,i)=>{
    if(!tidy(body))return;
@@ -55,62 +52,31 @@
   return {items,ignored,over}
  }
 
- const words=v=>fold(v).replace(/,/g,' ').split(/\s+/).filter(Boolean).sort().join(' ');
- const machine=v=>v.replace(/\$$/,'');
- function index(objects){
-  const map=new Map(),add=(key,o)=>{if(!key)return;const l=map.get(key);if(!l)map.set(key,[o]);else if(!l.includes(o))l.push(o)};
-  for(const o of list(objects)){
-   if(!o?.guid)continue;
-   add('g:'+fold(o.guid).replace(/[{}]/g,''),o);add(o.sid&&'s:'+fold(o.sid),o);add(o.dn&&'d:'+fold(o.dn).replace(/\s*([,=])\s*/g,'$1'),o);
-   for(const v of [o.upn,o.mail])add(v&&'m:'+fold(v),o);
-   for(const v of [o.login,o.dns,fold(o.dns).split('.')[0]])add(v&&'t:'+machine(fold(v)),o);
-   add(o.name&&'w:'+words(machine(tidy(o.name))),o)
-  }
-  return map
+ // Ce que Rust reçoit. Une saisie non reconnue garde sa ligne, sans type : elle se verra dans le résultat.
+ const lines=text=>{
+  const {items,ignored}=read(text);
+  return [...items.map(i=>[i.line,i.kind,i.value]),...ignored.filter(i=>i.why!=='En-tête').map(i=>[i.line,'',i.text])].sort((a,b)=>a[0]-b[0])
+ };
+ // Fichier d’une liste : UTF-8, sinon l’encodage habituel de Windows. Il remplit la zone, à relire avant de chercher.
+ async function load(file){
+  const check=size=>{if(size>60000)throw Error('Fichier trop long pour une liste. Limite de 60 000 octets.')};
+  check(file.size);
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  check(bytes.length);
+  let text;try{text=new TextDecoder('utf-8',{fatal:true}).decode(bytes)}catch{text=new TextDecoder('windows-1252').decode(bytes)}
+  if(text.includes('\0'))throw Error('Ce fichier n’est pas du texte. Enregistrez la liste en texte ou en CSV.');
+  return text
  }
- // `domain` : nom court du domaine lu. Un compte écrit avec un autre domaine n’est pas cherché ici.
- function candidates(item,map,domain){
-  const at=(...keys)=>[...new Set(keys.flatMap(k=>map.get(k)||[]))];
-  if(item.kind==='guid')return at('g:'+item.key);
-  if(item.kind==='sid')return at('s:'+item.key);
-  if(item.kind==='dn')return at('d:'+item.key.replace(/\s*([,=])\s*/g,'$1'));
-  if(item.kind==='mail')return at('m:'+item.key);
-  if(item.kind==='account'){const [own,login]=item.key.split('\\');return domain&&own!==fold(domain)?null:at('t:'+machine(login))}
-  const key=machine(item.key),direct=at('t:'+key);
-  return direct.length?direct:at('w:'+words(key))
+ function render(root){
+  const form=root.querySelector('.ad-paste-form');if(!form)return;
+  const pick=el('input');pick.type='file';pick.accept='.txt,.csv,.tsv';pick.hidden=true;
+  const open=el('button','outline','Charger un fichier');open.type='button';open.onclick=()=>pick.click();
+  pick.onchange=async()=>{
+   const file=pick.files[0];pick.value='';if(!file)return;
+   try{form.elements.namedItem('text').value=await load(file);form.elements.namedItem('text').focus();notice('Liste chargée. Relisez-la, puis lancez la recherche.')}
+   catch(e){notice(e.message,'error')}
+  };
+  form.querySelector('.actions').append(open,pick)
  }
- function match(items,objects,{expected='any',domain='',max=100}={}){
-  const map=index(objects),rows=[],taken=new Map(),counts={found:0,ambiguous:0,absent:0,type:0,duplicate:0};
-  for(const item of list(items)){
-   const all=candidates(item,map,domain),right=(all||[]).filter(o=>expected==='any'||o.type===expected);
-   let state='absent',found=right,of=null;
-   if(all===null)state='absent';
-   else if(right.length>1)state='ambiguous';
-   else if(right.length){of=taken.get(right[0].guid)??null;state=of?'duplicate':'found';if(!of)taken.set(right[0].guid,item.line)}
-   else if(all.length){state='type';found=all}
-   counts[state]++;rows.push({item,state,objects:found,of,foreign:all===null})
-  }
-  // Au-delà de la limite, la sélection s’arrête et le reste est annoncé.
-  const found=rows.filter(r=>r.state==='found').map(r=>r.objects[0].guid);
-  return {rows,counts,selection:found.slice(0,max),over:Math.max(0,found.length-max)}
- }
- const TYPES={user:'compte',computer:'ordinateur',group:'groupe'},name=o=>tidy(o.name)||tidy(o.login)||o.guid;
- function verdict(r){
-  if(r.foreign)return 'Autre domaine';
-  if(r.state==='found')return 'Trouvé';
-  if(r.state==='duplicate')return 'Même objet que la ligne '+r.of;
-  if(r.state==='ambiguous')return plural(r.objects.length,'réponse')+', à préciser';
-  return r.state==='type'?'Type inattendu : '+[...new Set(r.objects.map(o=>TYPES[o.type]||'autre objet'))].join(', '):'Absent'
- }
- const table=result=>({columns:['Ligne','Saisie','Résultat','Objet'],rows:result.rows.map(r=>[String(r.item.line),r.item.value,verdict(r),r.objects.map(name).join(' | ')])});
- function summary(result){
-  const c=result.counts,out=[plural(c.found,'trouvé')];
-  if(c.ambiguous)out.push(plural(c.ambiguous,'à préciser','à préciser'));
-  if(c.absent)out.push(plural(c.absent,'absent'));
-  if(c.type)out.push(plural(c.type,'d’un autre type','d’un autre type'));
-  if(c.duplicate)out.push(plural(c.duplicate,'en double','en double'));
-  if(result.over)out.push(plural(result.over,'non sélectionné')+' au-delà de '+result.selection.length);
-  return out.join(' · ')
- }
- window.wxCollage=Object.freeze({read,match,verdict,table,summary})
+ window.wxCollage=Object.freeze({read,lines,load,render})
 })();

@@ -120,7 +120,7 @@ fn phase(action: &str) -> &'static str {
         "UseAccount" | "DeleteAccount" | "TestAccount" | "SaveAccount" | "SessionAccount" => {
             "accounts"
         }
-        "Laps" | "CopyLaps" | "ResetLaps" | "FindOU" | "Move" | "FindName" | "Rename" | "Names"
+        "Laps" | "CopyLaps" | "ResetLaps" | "BitLocker" | "BitLockerKey" | "CopyBitLocker" | "FindOU" | "Move" | "FindName" | "Rename" | "Names"
         | "DirectoryCard" | "DirectoryAccount" => "directory",
         "Network" | "Ping" | "PingBatch" => "ping",
         "Restart" => "restart",
@@ -149,6 +149,7 @@ fn switches(v: &Value) -> &'static [&'static str] {
     match (string(&v["action"]), string(&v["op"])) {
         ("QuickCheck", _) => &["Toolbox", "quickCheck"],
         ("Protection", _) => &["Toolbox", "protection"],
+        ("BitLocker" | "BitLockerKey" | "CopyBitLocker", _) => &["Toolbox", "bitlocker"],
         ("Profiles", _) => &["Toolbox", "oldProfiles"],
         ("RemoteDesktop", _) => &["Toolbox", "remoteDesktop"],
         ("PingBatch", _) => &["Ping", "pingBatch"],
@@ -246,7 +247,7 @@ pub struct Controller<'a> {
     seated: Vec<(String, String)>,
     pending: Option<Pending>,
     started: bool,
-    disabled: Value,
+    pub(crate) disabled: Value,
     /// L’état de l’annuaire est chez une lecture en tâche de fond.
     prete: bool,
     // État de cette fenêtre. Il vaut même si son enregistrement a échoué.
@@ -459,7 +460,7 @@ impl<'a> Controller<'a> {
             self.seated.push((host.to_owned(), text));
         }
     }
-    fn review(&mut self, v: &mut Value) -> Result<Option<Value>, String> {
+    fn check_features(&mut self, v: &mut Value) -> Result<(), String> {
         let action = string(&v["action"]).to_owned();
         if ops::features(v).iter().any(|id| self.off(id)) {
             return Err("Fonction désactivée dans la configuration.".into());
@@ -537,12 +538,26 @@ impl<'a> Controller<'a> {
                     return Err("Fonction désactivée dans la configuration.".into());
                 }
             }
+            // La série conserve l’origine de chaque lien, même après un détour par la fiche.
+            let origin = match op {
+                "adLinkReview" | "groupAdd" | "groupRemove" => self.studio.directory.link_origin(),
+                "accountDisable" if self.studio.directory.departure_plan() => "accountDeparture",
+                "passwordReset" if self.studio.directory.arrival_reset() => "accountCreate",
+                _ => "",
+            };
             let unavailable = blocked("Annuaire")
+                || !origin.is_empty() && blocked(origin)
+                || matches!(origin, "accountDeparture" | "groupAlign") && blocked("nestedGroups")
+                || origin == "accountDeparture" && blocked("adTeam")
                 || op == "noteOpen" && blocked("Traiter")
                 || crate::domenia::desk::blocked(op, blocked)
                 || matches!(op, "compareNested" | "explainGroup" | "nestedGroups")
                     && blocked("nestedGroups")
                 || op == "reviewRecord" && (blocked("records") || blocked("adReview"))
+                || op == "undoRecord"
+                    && (blocked("records")
+                        || blocked("adUndo")
+                        || self.studio.directory.undo_feature(string(&v["form"]["key"])).is_some_and(blocked))
                 || (op.starts_with("adLink") && !matches!(op, "adLinkClose" | "adLinkSkip")
                     || self.studio.directory.reviewing_links()
                         && matches!(op, "groupAdd" | "groupRemove"))
@@ -561,6 +576,10 @@ impl<'a> Controller<'a> {
                 || op.starts_with("adGaps") && blocked("adGaps")
                 || op == "adDelegation" && (blocked("adDelegation") || blocked("privileges"))
                 || op == "adFieldRead" && blocked("adFieldRead")
+                || op == "adTeam" && blocked("adTeam")
+                // L’usage d’un groupe relit aussi des droits d’unités.
+                || op == "adGroupUse"
+                    && (blocked("adGroupUse") || blocked("adDelegation") || blocked("privileges"))
                 || blocked("technicalEdit")
                     && (op == "prepareDirectoryEdit"
                         && directory::account_edit::technical(string(&v["form"]["field"]))
@@ -572,8 +591,18 @@ impl<'a> Controller<'a> {
                     && blocked("adHealth")
                 || op == "adHealthLive" && blocked("adHealthLive")
                 || matches!(op, "adPolicy" | "adPolicyCompare") && blocked("adPolicy")
+                || matches!(op, "adRecycle" | "adRecycleRead") && blocked("adRecycle")
+                || matches!(op, "prepareRecycleRestore" | "recycleRestore")
+                    && (blocked("adRecycle") || blocked("recycleRestore"))
+                || matches!(op, "adUnitPolicy" | "adUnitCompare") && blocked("adUnitPolicy")
                 || op == "lastLogons" && blocked("lastLogons")
                 || op == "lockouts" && blocked("lockouts")
+                || op == "adChanges" && blocked("adChanges")
+                || op.starts_with("adHygiene") && blocked("adHygiene")
+                || op == "adAccountReview" && (blocked("adAccountReview") || blocked("adHygiene"))
+                || op == "adHygieneProbe" && (blocked("adProbes") || blocked("adDesk"))
+                || (op == "adHygieneUnit" || op == "adHygiene" && v["form"]["key"] == "de:copy")
+                    && (blocked("adDesk") || blocked("adIndex"))
                 || matches!(
                     op,
                     "adPick"
@@ -632,6 +661,23 @@ impl<'a> Controller<'a> {
                     {
                         true
                     }
+                    "prepareAccountCreate" | "accountCreate" | "arrivalField" | "arrivalOpen" | "arrivalReport" => blocked("accountCreate"),
+                    "departureRead" | "departureOpen" | "departureReport" | "departureDisable" | "departureGroups"
+                        // Le diagnostic lit aussi les groupes imbriqués et l’équipe.
+                        if ["accountDeparture", "nestedGroups", "adTeam"].into_iter().any(blocked) => true,
+                    _ if op.starts_with("align") && op != "alignClose" && (blocked("groupAlign") || blocked("nestedGroups")) => true,
+                    "alignModelKeep" | "alignModelDrop" => blocked("adDesk"),
+                    "alignRead" if v["form"]["key"] == "model" => blocked("adDesk"),
+                    "alignPrepare" => {
+                        // « a » ajoute, « r » retire : chaque sens a son réglage.
+                        let asks = |c: char| v["form"].as_object().is_some_and(|o| o.keys().any(|k| k != "op" && k.starts_with(c)));
+                        blocked("adMembershipBatch") || asks('a') && blocked("groupAdd") || asks('r') && blocked("groupRemove")
+                    }
+                    _ if op.starts_with("adList") && op != "adListClose" && (blocked("adPaste") || blocked("adSelection")) => true,
+                    "adListBook" | "adListSave" | "adListRecall" | "adListForget" => blocked("adDesk"),
+                    "departureDisable" => blocked("accountDisable"),
+                    "departureGroups" => blocked("groupRemove") || blocked("adMembershipBatch"),
+                    "arrivalGroups" => blocked("accountCreate") || blocked("groupAdd") || blocked("adMembershipBatch"),
                     "prepareGroupDelete" | "groupDelete" => blocked("groupDelete"),
                     "accountEnable" => blocked("enableAccount"),
                     "accountUnlock" => blocked("unlockAccount"),
@@ -645,6 +691,12 @@ impl<'a> Controller<'a> {
                 return Err("Fonction désactivée dans la configuration.".into());
             }
         }
+        Ok(())
+    }
+
+    fn review(&mut self, v: &mut Value) -> Result<Option<Value>, String> {
+        self.check_features(v)?;
+        let action = string(&v["action"]).to_owned();
         if action == "Studio"
             && v["module"] == "Annuaire"
             && crate::voies::CONFIRMATIONS.contains(&string(&v["form"]["op"]))
@@ -656,6 +708,10 @@ impl<'a> Controller<'a> {
                 "DirectoryEdit" => (
                     directory::account_edit::question(&request)?,
                     "Appliquer dans Active Directory",
+                ),
+                "DirectoryArrival" => (
+                    directory::arrival::question(&request)?,
+                    "Créer le compte désactivé",
                 ),
                 "DirectoryGroup" => (
                     directory::group_lifecycle::question(&request)?,
@@ -688,12 +744,14 @@ impl<'a> Controller<'a> {
                 "form":{"op":request["operation"]},"selected":v["selected"]});
             let mut result =
                 json!({"operation":"Studio","token":p.token,"question":question,"label":label});
-            if request["operation"] == "groupDelete" || request["action"] == "DirectoryEdit" {
+            if request["operation"] == "groupDelete"
+                || matches!(string(&request["action"]), "DirectoryEdit" | "DirectoryArrival")
+            {
                 let key = string(
                     &request["object"][if matches!(
                         string(&request["operation"]),
                         "ouCreate" | "ouDelete"
-                    ) || request["operation"] == "leafDelete"
+                    ) || matches!(string(&request["operation"]), "leafDelete" | "recycleRestore")
                     {
                         "name"
                     } else {
@@ -815,6 +873,7 @@ impl<'a> Controller<'a> {
     /// Aucun chemin de `process` ne peut l’oublier ni dépendre de lui.
     pub fn handle(&mut self, v: Value, gui: &dyn Ecran, active: &AtomicU8) -> String {
         self.studio.book.journal.off = self.off("operationJournal");
+        self.directory.undo_off = self.off("adUndo");
         let watch = self.studio.book.journal.watch(&v);
         let reply = self.process(v, gui, active);
         self.studio.book.journal.settle(watch, &reply, error_status);
@@ -865,6 +924,13 @@ impl<'a> Controller<'a> {
                 self.cancel_plans();
                 return reply;
             }
+            // Une confirmation AD ne fige pas les autorisations de l’aperçu.
+            if recovery.is_some() {
+                if let Err(reason) = self.check_features(&mut v) {
+                    self.cancel_plans();
+                    return effects::stamp(response(&action, Err(reason)), Some(effects::Effect::None));
+                }
+            }
         } else {
             let unsent = effects::writes(&v).then_some(effects::Effect::None);
             if self.pending.is_some() {
@@ -894,6 +960,9 @@ impl<'a> Controller<'a> {
                 self.simulation = Default::default();
             }
             let closed = previous != 0 && self.session.revision == 0;
+            if closed || action == "ApiLogout" {
+                self.directory.reset_laps();
+            }
             if reset || closed {
                 self.directory.clear_plans();
             }
@@ -1097,6 +1166,7 @@ impl<'a> Controller<'a> {
                                     | "DirectoryMembership"
                                     | "DirectoryEdit"
                                     | "DirectoryGroup"
+                                    | "DirectoryArrival"
                             ) {
                                 // Seule la décision native peut armer une écriture sur
                                 // la fiche exacte présentée au technicien.
@@ -1109,6 +1179,9 @@ impl<'a> Controller<'a> {
                             }
                             if req["action"] == "DirectoryEditInspect" {
                                 return self.directory.inspect_edit(req, stop);
+                            }
+                            if req["action"] == "DirectoryArrivalInspect" {
+                                return self.directory.inspect_arrival(req, stop);
                             }
                             if req["action"] == "DirectoryGroupInspect" {
                                 return self.directory.inspect_group(req, stop);
@@ -1135,11 +1208,17 @@ impl<'a> Controller<'a> {
                             if req["action"] == "DirectoryHealth" {
                                 return self.directory.read_health(req, stop);
                             }
+                            if req["action"] == "DirectoryRecycle" {
+                                return self.directory.read_recycle(req, stop);
+                            }
                             if req["action"] == "DirectoryPolicy" {
                                 return self.directory.read_policy(req, stop);
                             }
                             if req["action"] == "DirectoryLockouts" {
                                 return self.directory.lockouts(req, stop);
+                            }
+                            if req["action"] == "DirectoryChanges" {
+                                return self.directory.changes(req, stop);
                             }
                             if req["action"] == "DirectoryDesk" {
                                 let maintenance = !self.disabled.as_array().is_some_and(|ids| {
@@ -1321,6 +1400,11 @@ impl<'a> Controller<'a> {
                     }
                 }
                 Ok(result)
+            }
+            "BitLocker" | "BitLockerKey" | "CopyBitLocker" => {
+                ops::validate(string(&v["target"]))?;
+                crate::directory::bitlocker::sole(&self.session.hosts, string(&v["target"]))?;
+                self.directory.run(v)
             }
             #[cfg(windows)]
             "ApplyMenu" => crate::menu::apply(self.root, "replace", None),
@@ -1849,6 +1933,25 @@ mod tests {
             ("ouDelete", ["prepareOuDelete", "ouDelete"]),
             ("groupDelete", ["prepareGroupDelete", "groupDelete"]),
             ("groupCreate", ["prepareGroupCreate", "groupCreate"]),
+            ("accountCreate", ["prepareAccountCreate", "accountCreate"]),
+            ("accountCreate", ["arrivalField", "arrivalGroups"]),
+            ("accountCreate", ["arrivalOpen", "arrivalReport"]),
+            ("groupAdd", ["arrivalGroups", "groupAdd"]),
+            ("adMembershipBatch", ["arrivalGroups", "adLinkReview"]),
+            ("accountDeparture", ["departureRead", "departureDisable"]),
+            ("accountDeparture", ["departureGroups", "departureReport"]),
+            ("nestedGroups", ["departureRead", "departureDisable"]),
+            ("adTeam", ["departureRead", "departureGroups"]),
+            ("groupAlign", ["alignOpen", "alignPrepare"]),
+            ("nestedGroups", ["alignPair", "alignRead"]),
+            ("adMembershipBatch", ["alignPrepare", "adLinkReview"]),
+            ("adDesk", ["alignModelKeep", "alignModelDrop"]),
+            ("adPaste", ["adListRead", "adListReport"]),
+            ("adSelection", ["adListRead", "adListRecall"]),
+            ("adDesk", ["adListSave", "adListForget"]),
+            ("accountDisable", ["departureDisable", "accountDisable"]),
+            ("groupRemove", ["departureGroups", "groupRemove"]),
+            ("adMembershipBatch", ["departureGroups", "adLinkReview"]),
             ("adProcedures", ["deskProcedures", "deskProcedureUse"]),
             ("adSupervision", ["deskSupervision", "deskWidgetRefresh"]),
             ("adProbes", ["deskProbes", "deskProbeRun"]),
@@ -1875,12 +1978,22 @@ mod tests {
             ("leafDelete", ["adRetireLeaf", "leafDelete"]),
             ("adRetire", ["adRetireLeaf", "leafDelete"]),
             ("adPolicy", ["adPolicy", "adPolicyCompare"]),
+            ("adTeam", ["adTeam", "adTeam"]),
+            ("adGroupUse", ["adGroupUse", "adGroupUse"]),
+            ("adDelegation", ["adGroupUse", "adDelegation"]),
+            ("privileges", ["adGroupUse", "adDelegation"]),
+            ("adUnitPolicy", ["adUnitPolicy", "adUnitCompare"]),
+            ("adRecycle", ["adRecycle", "adRecycleRead"]),
+            ("adRecycle", ["prepareRecycleRestore", "recycleRestore"]),
+            ("recycleRestore", ["prepareRecycleRestore", "recycleRestore"]),
             ("adSeries", ["adPlanExpiry", "adResumeSeries"]),
             ("adSeries", ["adCheckpointStart", "adCheckpointRecall"]),
             ("adDesk", ["adCheckpointReview", "adCheckpointForget"]),
             ("adSelection", ["adCheckpointReview", "adCheckpointRecall"]),
             ("adSelection", ["adPlanDisable", "adPlanForceChange"]),
             ("directoryEdit", ["adPrepareDraft", "adDraftNext"]),
+            ("adUndo", ["undoRecord", "undoRecord"]),
+            ("records", ["undoRecord", "reviewRecord"]),
             ("ldapSearch", ["ldapPreview", "deskBundleImport"]),
             ("adDefault", ["deskBaseAuto", "deskApplyBase"]),
             ("adDefault", ["deskScopeCopy", "deskScopeCensus"]),
@@ -2430,6 +2543,9 @@ mod tests {
         for (request, page, key) in [
             (act("QuickCheck"), "Toolbox", "quickCheck"),
             (act("Protection"), "Toolbox", "protection"),
+            (act("BitLocker"), "Toolbox", "bitlocker"),
+            (act("BitLockerKey"), "Toolbox", "bitlocker"),
+            (act("CopyBitLocker"), "Toolbox", "bitlocker"),
             (act("Profiles"), "Toolbox", "oldProfiles"),
             (act("RemoteDesktop"), "Toolbox", "remoteDesktop"),
             (act("PingBatch"), "Ping", "pingBatch"),

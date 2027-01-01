@@ -4,7 +4,7 @@ const {chromium}=require('playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const read=f=>fs.readFileSync(path.resolve(__dirname,'../Rust/interface',f),'utf8');
 const blank=`<!doctype html><html lang="fr"><head><meta charset="utf-8"><style>:root{--line:#d9e3f3;--surface:#fff;--ink:#123;--secondary:#567;--blue:#145ad4;--wx-soft:#f1f7ff;--wx-hover:#dbeaff}
-body{margin:0;font:13px sans-serif}button{font:inherit}.ws-scroll{overflow:auto}</style></head><body><div id="lieu" style="--tw-height:380px;width:900px"></div></body></html>`;
+body{margin:0;font:13px sans-serif}button{font:inherit;white-space:normal;max-width:100%}.ws-scroll{overflow:auto}</style></head><body><div id="lieu" style="--tw-height:380px;width:900px"></div></body></html>`;
 function prepare(){
  window.sent=[];window.send=(action,params,context)=>{sent.push([action,params]);context?.reply?.({ok:true})};window.notice=t=>{window.said=t};
  window.lignes=Array.from({length:2844},(_,i)=>({nom:'PC-'+i,site:['AA','BB','','Évreux'][i%4],taille:i%7?i*3%1000:null}));
@@ -141,10 +141,10 @@ function prepare(){
   // Une longue liste de Rust arrive en lignes : seules les visibles sont dessinées, avec leurs commandes d’origine.
   const feuille=await ev(()=>{
    window.permis=true;window.envois=[];window.choisis=new Set();
-   window.feuille=(n,seed=0)=>{
+   window.feuille=(n,seed=0,plus={})=>{
     const rows=Array.from({length:n},(_,i)=>{const id=i+seed;return {k:String(i),o:{on:'account',name:'Compte '+id,dn:'CN='+id},...choisis.has(i)?{p:true}:{},c:[{t:id===3?'<b>Compte 3</b>':'Compte '+id,o:'peek',k:String(i),h:'CN='+id},i%5?{d:'2026-0'+(1+i%9)+'-01T08:00:00Z'}:null,i%3?{t:(i*37%1000)+' j',n:i*37%1000}:'',{t:i%2?'Actif':'Désactivé',g:i%2?'ok':'x" onclick'}]}});
     document.getElementById('lieu').innerHTML='<pre class="wx-sheet"></pre>';const pre=document.querySelector('.wx-sheet');
-    pre.textContent=JSON.stringify({id:'feuille',label:'Comptes',columns:[['name','Nom'],['seen','Vu'],['days','Jours'],['state','État']],rows,pick:'adPick'});
+    pre.textContent=JSON.stringify({id:'feuille',label:'Comptes',columns:[['name','Nom'],['seen','Vu'],['days','Jours'],['state','État']],rows,pick:'adPick',...plus});
     return window.f=wxTableau.sheet(pre,{send:(op,key)=>envois.push([op,key]),may:()=>permis})
    };
    const a=performance.now();feuille(2844);const first=performance.now()-a,b=performance.now();f.sort('days');return {first,sort:performance.now()-b}
@@ -175,13 +175,29 @@ function prepare(){
   assert.equal(await page.locator('#feuilleTable tbody tr').count(),5);
   // Sur un petit écran, la colonne figée se libère et revient avec la place.
   const figees=(w,on)=>page.waitForFunction(([w,on])=>{document.getElementById('lieu').style.width=w+'px';return !!document.querySelector('#feuilleTable .tw-pin')===on},[w,on]);
-  await figees(900,true);await figees(150,false);await figees(900,true);
+  await figees(900,true);await figees(150,false);
+  // Dans une colonne resserrée, un nom reste sur une ligne : la hauteur des lignes ne dépend pas des noms.
+  const haute=()=>ev(()=>document.querySelector('#feuilleTable tbody tr[data-index]').offsetHeight),avant=await haute();
+  await page.focus('#feuilleTable th[data-column=name] .tw-sort');for(let i=0;i<4;i++)await page.keyboard.press('Alt+Shift+ArrowLeft');
+  assert.equal(await haute(),avant);
+  await ev(()=>f.resetWidths());await figees(900,true);
   // Un autre écran a pris le curseur : la liste relue ne le reprend pas.
   await ev(()=>{const i=document.body.appendChild(document.createElement('input'));i.id='ailleurs';feuille(2844)});await page.locator('#feuilleTable tbody tr').first().focus();await page.focus('#ailleurs');await page.waitForTimeout(30);
   await ev(()=>feuille(2844));await page.waitForTimeout(30);assert.equal(await ev(()=>document.activeElement.id),'ailleurs');
   // Une autre recherche repart entière, avec les colonnes choisies.
   await page.click('#feuilleSetup');await page.click('#feuilleColumns li[data-column=days] input');await page.waitForTimeout(30);await ev(()=>feuille(60,9000));
   assert.equal(await ev(()=>f.view.length),60);assert.equal(await page.locator('#feuilleTable th[data-column=days]').count(),0);
+  // Un détour par un autre relevé rend le filtre de celui qu’on a quitté. La ligne dont la fiche est ouverte se marque.
+  await ev(()=>{feuille(300,0,{scope:'A',reading:4,at:'28'});f.setFilters([['name',{text:'Compte 28',values:null}]]);f.focus()});await page.waitForTimeout(30);
+  const ouvertes=()=>ev(()=>[...document.querySelectorAll('#feuilleTable [aria-current=true]')].map(b=>b.dataset.key));
+  assert.deepEqual(await ouvertes(),['28']);
+  await ev(()=>feuille(40,0,{scope:'B',reading:5}));assert.equal(await ev(()=>f.view.length),40,'Un autre relevé repart entier');assert.deepEqual(await ouvertes(),[]);
+  await ev(()=>feuille(300,0,{scope:'A',reading:4}));assert.equal(await ev(()=>f.view.length),11,'Le relevé retrouvé garde son filtre');
+  // Rendre la main à une ligne se demande par sa clé. Une ligne filtrée ou absente le dit.
+  assert.deepEqual(await ev(()=>[wxTableau.toRow('feuille','281'),document.activeElement.querySelector('button').dataset.key,wxTableau.toRow('feuille','3'),wxTableau.toRow('absente','3')]),[true,'281',false,false]);
+  // Une autre session recompte ses relevés depuis un : rien de la précédente ne revient.
+  await page.waitForTimeout(30);await ev(()=>{feuille(40,0,{scope:'B',reading:5});dispatchEvent(new Event('wxCredentialsChanged'));feuille(300,0,{scope:'A',reading:4})});
+  assert.equal(await ev(()=>f.view.length),300);
   await ev(()=>{document.getElementById('lieu').innerHTML='<pre class="wx-sheet">{</pre>';window.f=wxTableau.sheet(document.querySelector('.wx-sheet'))});
   assert.deepEqual([await ev(()=>f),await page.textContent('#lieu')],[null,'']);
   assert.deepEqual(faults,[]);

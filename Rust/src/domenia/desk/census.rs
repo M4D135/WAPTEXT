@@ -375,8 +375,8 @@ fn refresh(snap: &Value, n: usize, branch: &Branch, read: &mut Read) -> Data {
         return Err("Chemin ou identité déjà présent dans une autre unité. Relancez le recensement de la branche.".into());
     }
     let mut preview=format!("Actualiser uniquement les enfants directs de {dn} ?\n{} nouveaux · {} absents · {} modifiés · {} alertes. Les autres unités conservent leurs dates. Aucune écriture dans l’annuaire. Seules les trois dernières copies sont conservées.",changes.added,changes.missing,changes.changed,changes.warnings);
-    for (title, details) in changes.entries.iter().take(30) {
-        let _ = write!(preview, "\n{title}\n{details}");
+    for entry in changes.entries.iter().take(30) {
+        let _ = write!(preview, "\n{}\n{}", entry.title(), entry.text);
     }
     if changes.entries.len() > 30 {
         preview.push_str("\nAperçu limité aux 30 premiers écarts. La comparaison complète sera disponible dans Écarts.");
@@ -434,8 +434,8 @@ fn refresh_batch(snap: &Value, branch: &Branch, read: &mut Read) -> Data {
     }
     let changes = audit::compare(snap, &work);
     let mut preview=format!("Actualiser ensemble {} unités ?{names}\n{} nouveaux · {} absents · {} modifiés · {} alertes. Après validation, {} unités resteront à relire. Aucune écriture dans l’annuaire. Seules les trois dernières copies sont conservées.",selected.len(),changes.added,changes.missing,changes.changed,changes.warnings,queue.len()-selected.len());
-    for (title, details) in changes.entries.iter().take(30) {
-        let _ = write!(preview, "\n{title}\n{details}");
+    for entry in changes.entries.iter().take(30) {
+        let _ = write!(preview, "\n{}\n{}", entry.title(), entry.text);
     }
     if changes.entries.len() > 30 {
         preview.push_str("\nAperçu limité aux 30 premiers écarts. La comparaison complète sera disponible dans Écarts.");

@@ -22,9 +22,9 @@
   if(page!=='Annuaire')return;
   if(locked()||window.wxReads.busy('annuaire'))setTimeout(()=>follow(run),50);else run()
  }
- const read=op=>target=>{
+ const read=(op,kind='user')=>target=>{
   show('Annuaire');
-  queueMicrotask(()=>follow(()=>ask(entry('user',target.id),{reply:r=>{if(r.ok)ask({op})}})))
+  queueMicrotask(()=>follow(()=>ask(entry(kind,target.id),{reply:r=>{if(r.ok)ask({op})}})))
  };
  // Sans motif connu, le geste reste possible : Rust décide au moment de l’aperçu.
  const why=op=>target=>window.wxGarde?.readOnly()?'Lecture seule activée. Désactivez-la en haut de l’écran.':
@@ -44,10 +44,12 @@
    ['accountEnable','Réactiver le compte…','ok',write('accountEnable'),{feature:['Annuaire','enableAccount'],words:['réactiver'],danger:true,shown:t=>t.enabled!==true,reason:why('accountEnable')}]]],
   ['account','Lectures',[
    ['lockouts','Verrouillages récents','lock',read('lockouts'),{feature:['Annuaire','lockouts'],words:['verrouillages']}],
+   ['team','Voir l’équipe','user',read('adTeam'),{feature:['Annuaire','adTeam'],words:['équipe','responsable']}],
    ['lastLogons','Dernière connexion par contrôleur','history',read('lastLogons'),{feature:['Annuaire','lastLogons'],words:['dernière connexion']}],
    ['machines','Ses postes dans le parc','monitor',t=>find('utilisateur:'+quoted(t.login)),{feature:'Postes',shown:t=>hosts()&&!!clean(t.login),words:['postes de']}]]],
   ['group','',[
-   ['card','Fiche du groupe dans l’explorateur AD','tree',explore('group'),{feature:'Annuaire',words:['fiche','membres']}]]],
+   ['card','Fiche du groupe dans l’explorateur AD','tree',explore('group'),{feature:'Annuaire',words:['fiche','membres']}],
+   ['uses','À quoi sert ce groupe','scan',read('adGroupUse','group'),{feature:['Annuaire','adGroupUse'],words:['usage','sert']}]]],
   ['package','',[
    ['depot','Versions dans le dépôt','box',t=>{show('Depot');const n=$('dpSearch');n.value=t.name;n.dispatchEvent(new Event('input'))},{feature:'Depot',shown:()=>page!=='Depot',words:['versions']}]]]
  ])for(const [id,title,icon,run,more={}] of gestures)window.wxGestes.add(on,id,{title,icon,group,run,...more,...['account','group'].includes(on)&&{shown:readable(more.shown)}});

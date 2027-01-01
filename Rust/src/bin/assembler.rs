@@ -67,6 +67,7 @@ const MODULES: &[&str] = &[
     "depart",
     "serie",
     "outils",
+    "bitlocker",
     "ping",
     "maintenance",
     "tracking",
@@ -109,7 +110,9 @@ const MODULES: &[&str] = &[
     "retour",
     "reprise",
     "ad-selection",
+    "collage",
     "ad-desk",
+    "volets",
     "taches",
 ];
 

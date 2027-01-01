@@ -122,6 +122,21 @@ pub(super) fn with_user<T: Send>(
     annuaire::avec(|a| a.emprunt = None);
     result
 }
-pub(super) fn rename(_: &Machine, _: &str, _: &str, _: &Credential) -> Result<()> {
-    Err("Renommage hors du banc d’essai.".into())
+/// Windows change le nom de l’objet et ses deux noms de machine en un seul geste.
+pub(super) fn rename(m: &Machine, _: &str, new: &str, c: &Credential) -> Result<()> {
+    let parent = split_dn(&m.dn).ok_or(ERROR)?.1;
+    let code = annuaire::avec(|a| {
+        let code = a.deplacer(&c.user, &m.dn, &format!("CN={new}"), parent);
+        let dn = format!("CN={new},{parent}");
+        if a.trouver(&dn) == Some(m.guid) {
+            a.poser(&dn, "sAMAccountName", &[&format!("{new}$")]);
+            a.poser(&dn, "dNSHostName", &[&format!("{new}.wxdemo.local")]);
+        }
+        code
+    });
+    if code == 0 {
+        Ok(())
+    } else {
+        Err("Windows n’a pas confirmé le renommage.".into())
+    }
 }

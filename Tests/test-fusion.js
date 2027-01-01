@@ -34,7 +34,7 @@ function mock(views){
    if(action==='Api'&&v.op==='connect')return reply({...connection,hosts,revision:7});
    if(action==='SaveStyle'||action==='Convert'||action==='ApiLogout')return reply();
    if(action==='Studio'){
-    const view=views[module+'-'+form.op]||views[module+'-open'];
+    const view=views[module+'-'+form.op+(form.op==='preview'&&form.source==='selection'?'-selection':'')]||views[module+'-open'];
     if(!view||view.module!==module)throw new Error('Vue Rust absente pour '+module);
     // Les opérations dont la lecture AD est facultative répondent avec
     // le formulaire initial. Les tests contrôlent la demande exacte.
@@ -191,17 +191,24 @@ function mock(views){
    op:'preview',source:'paste',names:pasted,mode:'rename',kind:'P',site:'AA',service:'808',start:'001',exclude:'',renumber:'1'
   });
   assert.match(await page.innerText('#Interventions .pe-preview'),/Lot inchangé/i);
-  assert.equal(await page.locator('#Interventions table tbody tr').count(),4);
+  assert.equal(await page.locator('#Interventions table tbody tr:not(.pe-holders)').count(),4);
   assert.match(await page.innerText('#Interventions .pe-preview'),/Doublons de la liste · 2/);
-  assert.match(await page.innerText('#Interventions .pe-preview [data-op=appendPreview]'),/1/);
+  assert.match(await page.innerText('#Interventions .pe-preview'),/4\s*postes[\s\S]*conflits/);
+  assert.equal(await page.locator('#Interventions [data-op=appendPreview]').count(),0,'Un conflit bloque la génération');
+  assert.equal(await page.locator('#Interventions [data-op=dropConflicts]').count(),1);
+  assert.match(await page.locator('#Interventions .pe-holders').first().innerText(),/Dernier contact[\s\S]*Voir ces fiches dans Postes \(\d+\)/);
   await shot('ApercuPreparation');
   await invoke('Interventions',()=>click('#Interventions .pe-preview [data-op=setup]'),{op:'setup'});
   assert.equal(await page.inputValue('#Interventions [name=names]'),pasted);
   await page.fill('#Interventions [name=names]','');
   await page.selectOption('#Interventions [name=source]','selection');
-  await invoke('Interventions',()=>click('#Interventions [data-op=plan]'),{
-   op:'plan',source:'selection',names:'',mode:'rename',kind:'P',site:'AA',service:'808',start:'001',exclude:'',renumber:'1'
+  await invoke('Interventions',()=>click('#Interventions [data-op=preview]'),{
+   op:'preview',source:'selection',names:'',mode:'rename',kind:'P',site:'AA',service:'808',start:'001',exclude:'',renumber:'1'
   });
+  assert.match(await page.innerText('#Interventions .pe-preview'),/3\s*postes\s*0\s*conflit/);
+  assert.match(await page.innerText('#Interventions thead'),/TYPE\s+SITE\s+SERVICE/i);
+  await shot('ApercuSelection');
+  await invoke('Interventions',()=>click('#Interventions [data-op=appendPreview]'),{op:'appendPreview'});
   assert.equal(await page.locator('#Interventions table tbody tr').count(),3);
   assert.equal(await page.locator('#Interventions [data-view=Renommer]').count(),3);
   await shot('AdmInterventions');

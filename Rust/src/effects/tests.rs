@@ -25,6 +25,9 @@ fn requests() -> Vec<Value> {
         edit("leafDelete", "ou", "", false),
         edit("leafDelete", "user", "", false),
         edit("leafDelete", "computer", "", false),
+        edit("recycleRestore", "ou", "", false),
+        edit("recycleRestore", "user", "", false),
+        edit("recycleRestore", "group", "", false),
     ];
     for clear in [false, true] {
         for key in ["title", "extensionAttribute15"] {
@@ -37,6 +40,7 @@ fn requests() -> Vec<Value> {
         ("DirectoryRecover", ["accountEnable", "accountUnlock"]),
         ("DirectoryMembership", ["groupAdd", "groupRemove"]),
         ("DirectoryGroup", ["groupCreate", "groupDelete"]),
+        ("DirectoryArrival", ["accountCreate", "accountCreate"]),
         ("DirectoryPassword", ["passwordChange", "passwordReset"]),
     ] {
         for op in ops {

@@ -17,6 +17,10 @@
   '.pe-grid .pe-chip{min-height:30px;padding:6px 10px;font-size:12.5px}.pe-grid .pe-services{display:flex;flex-wrap:wrap;gap:6px;max-height:110px;overflow:auto;padding:3px}',
   '.pe-grid .pe-search{width:100%;font-size:13px}.pe-grid .pe-selected{font:12px/1.5 Consolas,monospace;overflow-wrap:anywhere;color:var(--secondary)}.pe-grid .pe-selected:empty{display:none}',
   '#peFormat{font-weight:700;color:var(--wx-accent)}#peTypes button{flex:auto}#peFollow{align-self:flex-start}',
+  '#Interventions .pe-holders td{padding-top:0}#Interventions .pe-holders ul{margin:0 0 6px;padding-left:18px}#Interventions .pe-holders .mono{overflow-wrap:anywhere}',
+  '.pe-step{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.pe-step[hidden]{display:none}.pe-step>b{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--wx-hover);color:var(--wx-accent);font-size:13px}.pe-step .fill{display:grid;gap:2px;flex:1 1 170px}',
+  '#peChanges th{white-space:nowrap}#peChanges th,#peChanges td{padding:3px 10px 3px 0}#Interventions .pe-sheet tr:not(.pe-holders)>td:nth-child(-n+3){white-space:nowrap}',
+  '#peChanges .mono{font:12px/1.5 Consolas,monospace}#peChanges small{display:block}',
   '#Interventions .pe-host-current td{background:var(--wx-hover)}#Interventions .pe-host-current td:first-child{box-shadow:inset 3px 0 var(--wx-accent)}',
   '#Interventions .pe-host-draft input{text-transform:uppercase;max-width:22em}#peVerifyOu{justify-self:start}'
  ].join('\n')));
@@ -30,6 +34,8 @@
  const identity=()=>window.wxAccess?.identity?.('directory')??active;
  const controls={Rename:'peInfo',Move:'ouInfo'};
  let catalogue=[],catalogueOwner=null,preprod='808',kind='P',request=null,plan=null,timer;
+ // Le parcours complet : le nom d’abord, l’unité seulement après sa relecture.
+ let parcours=null;
  let submitted=null,resume=null,batch=null,drafts=new WeakMap();
  // Les brouillons restent dans cette WebView et ne contiennent ni approbation
  // ni cible exécutable. Une fiche est liée à l'objet du relevé en mémoire.
@@ -49,17 +55,7 @@
    }
    if(!single){
     const source=form.elements.namedItem('source'),names=form.elements.namedItem('names');
-    const apply=form.querySelector('[data-op="plan"]'),caption=apply.textContent;
-    const append=form.elements.namedItem('append')?.closest('label');
-    const mode=()=>{
-     const paste=source.value==='paste';
-     apply.dataset.op=paste?'preview':'plan';
-     apply.textContent=paste?'Vérifier la liste':caption;
-     if(append)append.hidden=paste
-    };
-    source.addEventListener('change',mode);
-    names.addEventListener('input',()=>{if(names.value.trim())source.value='paste';mode()});
-    mode()
+    names.addEventListener('input',()=>{if(names.value.trim())source.value='paste'})
    }
    const remember=()=>{
     const entries=Array.from(form.elements).filter(f=>f.name).map(f=>[f.name,f.type==='checkbox'?f.checked:f.value]);
@@ -70,11 +66,23 @@
   }
   const focus=current||single?.elements.namedItem('target');
   if(focus){focus.focus({preventScroll:true});focus.scrollIntoView({block:'nearest'})}
+  else if(gesture&&n.querySelector('.pe-preview')){
+   // L’aperçu se corrige ligne par ligne au clavier. Une ligne retirée laisse sa place à la suivante.
+   const line=n.querySelector('.pe-sheet [data-op=drop][data-key="'+CSS.escape(gesture.key||'')+'"]');
+   const next=line?.closest('td').querySelector('summary')||line||n.querySelector('[data-op=appendPreview],[data-op=dropConflicts]')||n.querySelector('.pe-preview [data-op=setup]');
+   if(next)queueMicrotask(()=>{if(document.activeElement===document.body)next.focus({preventScroll:true})})
+  }
+  gesture=null
  }
+ let gesture=null;
+ $('Interventions').addEventListener('click',e=>{const b=e.target.closest('[data-op]');gesture=b&&{op:b.dataset.op,key:b.dataset.key}},true);
+ // Un bouton grisé pendant la lecture perd le clavier. L’étape suivante le reprend, sans l’enlever à personne.
+ const land=id=>queueMicrotask(()=>{const n=document.activeElement;if((n===document.body||n.disabled)&&!$(id).disabled&&!document.querySelector('dialog[open]'))$(id).focus({preventScroll:true})});
  for(const event of ['wxClear','wxLogout','wxCredentialsChanged','wxData'])window.addEventListener(event,()=>{
   // Une liste collée ne désigne aucune fiche du relevé. Elle survit à une nouvelle lecture.
-  if(event!=='wxData')batch=null;
-  drafts=new WeakMap();submitted=resume=null;verifyOu.hidden=true
+  drafts=new WeakMap();resume=null;verifyOu.hidden=true;
+  // Le parcours lit l’annuaire. Un nouveau relevé du parc ne fait pas oublier l’unité qui reste à ranger.
+  if(event!=='wxData'){batch=submitted=null;follow(null)}
  });
  const chip=(title,fn)=>{
   const n=button(title,'','outline pe-chip',()=>{if(!locked())fn()});
@@ -96,11 +104,32 @@
  }
  function pattern(){
   const site=upper('site'),service=upper('service');
-  set('peFormat',manual?'Renommage seul':kind+'990001'+site.padEnd(2,'·')+service.padEnd(3,'·')+'…');
-  const current=parse(pc());
-  const possible=!manual&&validCode(site)&&site!==current?.[2];
-  if(!possible)$('moveOnRename').checked=false;
-  hide('peFollow',!possible)
+  set('peFormat',manual?ranging()?'Renommage puis rangement':'Renommage seul':kind+'990001'+site.padEnd(2,'·')+service.padEnd(3,'·')+'…');
+  // La saisie manuelle choisit son unité dans la même liste, à la demande.
+  hide('peCatalogue',manual&&!ranging())
+ }
+ const can=key=>window.wxFeatures?.can(key)!==false;
+ const ranging=()=>$('moveOnRename').checked&&can('move')&&can('Ou');
+ const unit=()=>generic()?{siteDN:naming.choice()}:{site:upper('site'),siteDN:naming.choice()};
+ const home=dn=>str(dn).replace(/^(?:\\.|[^\\,])*,/,''),parent=dn=>home(dn).toLowerCase();
+ const step=(text,alert=false)=>info('peUnit',text,alert);
+ // Un chemin d’unité se coupe après une virgule, jamais au milieu d’un nom.
+ const route=(text,tag)=>{const n=el(tag,'mono');n.append(...text.split(/(?<=,)/).flatMap((s,i)=>i?[el('wbr'),s]:[s]));return n};
+ // Avant et après, tels que Rust les a décomposés. L’unité garde l’heure de sa lecture.
+ function table(rows,from,to,at){
+  const root=el('table','wx-changes'),head=el('tr'),top=el('thead'),body=el('tbody');root.id='peChanges';
+  for(const title of ['Élément','Avant','Après']){const n=el('th','',title);n.scope='col';head.append(n)}
+  top.append(head);
+  const line=(label,...cells)=>{const n=el('tr'),th=el('th','',label);th.scope='row';n.append(th,...cells);body.append(n)};
+  for(const r of arr(rows))line(str(r.label),el('td','',str(r.before)),el('td','',str(r.after)));
+  const old=route(home(from),'td'),next=el('td'),path=route(to||'Conservée','span');old.id='peOld';path.id='peNew';
+  next.append(path);
+  if(to){const read=el('small','','Destination · ');read.id='peRead';read.append(window.wxFormat.readNode(at));next.append(read)}
+  line('Unité',old,next);root.append(top,body);
+  $('peRoute').replaceChildren(root);hide('peRoute',false)
+ }
+ function follow(p){
+  parcours=p;hide('peStep2',!p);hide('peAgain',true);$('peMove').disabled=true;if(!p)step('')
  }
 
  // Les deux outils partagent le même relevé, mais conservent des sélections
@@ -231,10 +260,10 @@
  $('ouRestore').onclick=()=>{if(!locked())moving.select(parse(pc())?.[2]||'')};
  $('service').oninput=()=>{resetName();naming.syncSelection()};
  $('newName').oninput=resetName;
- $('moveOnRename').onchange=resetName;
+ $('moveOnRename').onchange=()=>{resetName();pattern()};
  function mode(){
   if(generic()&&!manual){setMode(true);return}
-  hide('peCatalogue',manual);pattern()
+  pattern()
  }
  function target(){
   request=null;
@@ -260,15 +289,17 @@
  }
  function invalidate(op){
   if(plan?.op===op){clearTimeout(timer);plan=null}
-  if(op==='Rename'){resume=submitted=null;verifyOu.hidden=true;hide('peRoute',true);set('peOld','');set('peNew','')}
+  if(op==='Rename'){resume=submitted=null;verifyOu.hidden=true;hide('peRoute',true);$('peRoute').replaceChildren()}
+  follow(null)
   info(controls[op],'')
  }
  function params(op){
   if(op==='Move')return generic()?{siteDN:moving.choice()}:{site:upper('ouSite'),siteDN:moving.choice()};
+  // Le déplacement ne part jamais avec le renommage. Il a son aperçu et sa confirmation.
   if(manual)return {manual:true,newName:upper('newName'),moveOnRename:false};
-  return {manual:false,kind,site:upper('site'),service:upper('service'),siteDN:naming.choice(),moveOnRename:$('moveOnRename').checked&&window.wxFeatures?.can('move')!==false&&window.wxFeatures?.can('Ou')!==false}
+  return {manual:false,kind,site:upper('site'),service:upper('service'),siteDN:naming.choice(),moveOnRename:false}
  }
- const fingerprint=op=>JSON.stringify([identity(),pc(),op,params(op)]);
+ const fingerprint=op=>JSON.stringify([identity(),pc(),op,params(op),op==='Rename'&&ranging()&&unit()]);
  function problem(op,msg){
   info(controls[op],msg,true);notice(msg,'warn')
  }
@@ -296,7 +327,16 @@
   }else{
    if(!validCode(v.site))return refuse('Le code du site comporte deux lettres.');
    if(op==='Rename'&&!/^[A-Z0-9]{3}$/.test(v.service))return refuse('Le service comporte trois lettres ou chiffres.');
-   if(op==='Move'?moving.ambiguous():v.moveOnRename&&naming.ambiguous())return refuse('Choisissez l’unité exacte dans la liste des sites.')
+   if(op==='Move'&&moving.ambiguous())return refuse('Choisissez l’unité exacte dans la liste des sites.')
+  }
+  // La destination se lit d’abord. Un nom ne se confirme qu’avec son unité sous les yeux.
+  if(op==='Rename'&&ranging()){
+   const to=unit();
+   if(generic()?!to.siteDN:!validCode(to.site))return refuse('Choisissez l’unité de destination dans la liste.');
+   if(naming.ambiguous())return refuse('Choisissez l’unité exacte dans la liste des sites.');
+   request={action:'FindOU',op,first:to,key:fingerprint(op)};
+   if(!send('FindOU',to))request=null;
+   return
   }
   request={action,op,key:fingerprint(op)};
   if(!send(action,v))request=null
@@ -322,18 +362,25 @@
   }
   clearTimeout(timer);
   // Ne transmettre que la commande et la cible. La décision appartient au dialogue natif.
-  submitted=op==='Rename'?plan:null;
+  submitted=plan;
   plan=null;canMove=canRename=false;sync();if(!send(op))submitted=null
  }
  function result(action,data){
   if(action==='Rename'||action==='Move'){
-   const receipt=submitted;
+   const receipt=submitted,p=receipt?.parcours;submitted=null;
    resetName();resetOU();
+   if(action==='Move'&&p){
+    follow(p);table(p.rows,p.current,p.dn,p.at);step(data.message||'Poste rangé.');
+    set('proposed',p.from+'  →  '+p.name);info('ouInfo',data.message||'Poste déplacé.');return
+   }
    if(action==='Rename'){
     set('proposed',data.NewName?(data.Confirmed===false?'Nom non confirmé · ':'Nouveau nom · ')+data.NewName:'Renommage');
     info('peInfo',(data.Partial?'Résultat partiel. ':'')+(data.message||(data.Moved?'Poste renommé et déplacé.':'Poste renommé.')),!!data.Partial);
     if(data.Confirmed===true&&data.Moved===false&&data.NewName===receipt?.name&&canResume(receipt)){
-     resume=receipt;verifyOu.hidden=false
+     if(p){p.name=receipt.name;follow(p);table(p.rows,p.current,p.dn,p.at);step('Nom relu. Lecture de l’unité…');readUnit()}
+     else{resume=receipt;verifyOu.hidden=false}
+    }else if(p){
+     follow(p);step(data.Confirmed===true?'Nom confirmé, parcours arrêté. Plusieurs fiches WAPT peuvent désigner ce poste. Contrôlez-les dans Postes avant tout rangement.':'Parcours arrêté. Le nouveau nom n’est pas confirmé sur ce poste. Contrôlez sa fiche avant tout rangement.',true)
     }
     if(data.Partial)notice($('peInfo').textContent,'warn')
    }else info('ouInfo',data.message||'Poste déplacé.');
@@ -353,48 +400,113 @@
    info('nameHelp',label);info('ouHelp',label);
    naming.refresh(true);moving.refresh(true);return
   }
+  if(pendingRequest.parcours)return unitRead(pendingRequest,data);
   const {op,fromReceipt}=pendingRequest,rename=op==='Rename';
   let key=pendingRequest.key;
   if(key!==fingerprint(op))return problem(op,'Le contexte a changé. Vérifiez à nouveau.');
+  if(pendingRequest.first){
+   if(!data.CurrentDN||!data.TargetDN)return problem(op,'La réponse ne correspond pas à la demande. Relancez la vérification.');
+   follow(data.AlreadyThere?null:{from:pc().split('.')[0].toUpperCase(),dn:data.TargetDN,id:data.TargetId,current:data.CurrentDN,unit:pendingRequest.first,at:Date.now()});
+   request={action:'FindName',op,key,there:data.AlreadyThere===true};
+   if(!send('FindName',params(op)))request=null;
+   return
+  }
   if(fromReceipt){
    if(page!=='Annuaire'||!data.CurrentDN||!data.TargetDN||data.AlreadyThere!==false||data.NewName||
       window.wxFeatures&&['Annuaire','records','Ou','move'].some(k=>!wxFeatures.can(k))){
     return problem(op,'Reprise indisponible. Relisez la fiche du poste.')
    }
    $('target').value=fromReceipt;$('target').dispatchEvent(new Event('input',{bubbles:true}));
-   moving.select(parse(fromReceipt)?.[2]||'',data.TargetDN);
+   moving.select(pendingRequest.site??parse(fromReceipt)?.[2]??'',data.TargetDN);
    show('Ou');key=fingerprint(op)
   }
-  if(!data.CurrentDN||!data.TargetDN||rename&&!data.NewName||rename&&data.MoveAfterRename&&!params(op).moveOnRename){
-   return problem(op,'La réponse ne correspond pas à la demande. Relancez la vérification.')
+  if(!data.CurrentDN||!data.TargetDN||rename&&(!data.NewName||data.MoveAfterRename)||rename&&parcours&&data.CurrentDN!==parcours.current){
+   follow(null);return problem(op,'La réponse ne correspond pas à la demande. Relancez la vérification.')
   }
-  set(rename?'peOld':'oldOU',data.CurrentDN);set(rename?'peNew':'newOU',data.TargetDN);
-  const reason=data.Reason||(data.AlreadyThere?'Poste déjà dans l’unité choisie.':'Vérifiez les emplacements.');
+  if(!rename){set('oldOU',data.CurrentDN);set('newOU',data.TargetDN)}
+  const reason=pendingRequest.there?'Poste déjà dans l’unité choisie. Seul le nom change.':rename&&parcours?'Le nom change d’abord. L’unité se confirme ensuite.':data.Reason||(data.AlreadyThere?'Poste déjà dans l’unité choisie.':'Vérifiez les emplacements.');
   info(controls[op],reason);
   if(rename){
    set('proposed',pc().split('.')[0].toUpperCase()+'  →  '+data.NewName);
-   set('peDestination',data.MoveAfterRename?'Déplacement après renommage':'Unité conservée');
-   hide('peRoute',false);
+   if(parcours){parcours.rows=data.Parts;step('Proposée après la relecture du nouveau nom, avec sa propre confirmation.')}
+   table(data.Parts,data.CurrentDN,parcours?.dn,parcours?.at);
    if(!identity())return problem(op,reason+' Connectez un compte de domaine pour renommer le poste.');
    canRename=true
   }else{
    if(data.AlreadyThere)return;
    canMove=true
   }
-  plan={op,key,until:Date.now()+120000,name:data.NewName,dn:data.MoveAfterRename?data.TargetDN:''};
-  $(rename?'rename':'move').parentElement.scrollIntoView({block:'nearest'});
+  plan={op,key,until:Date.now()+120000,name:data.NewName,dn:'',parcours:rename?parcours:null};
+  $(rename?'rename':'move').parentElement.scrollIntoView({block:'nearest'});land(rename?'rename':'move');
   timer=setTimeout(()=>{
    if(plan?.op!==op)return;
    if(rename)resetName();else resetOU();
    info(controls[op],'Vérification expirée. Relancez la recherche.',true)
   },120000)
  }
- function error(action,reason){
-  request=null;
+ // Deuxième temps. L’annuaire est relu avec le nouveau nom, puis l’unité a son propre aperçu.
+ function readUnit(){
+  const p=parcours;
+  if(!p?.name||locked())return;
+  request={action:'FindOU',op:'Move',parcours:p,owner:identity()};
+  if(!send('FindOU',{target:p.name,...p.unit}))request=null
+ }
+ function again(p,text){
+  follow(p);step(text,true);hide('peAgain',false);land('peAgain')
+ }
+ function unitRead({parcours:p,owner},data){
+  if(p!==parcours||owner!==identity())return follow(null);
+  const same=data.TargetDN===p.dn&&data.TargetId===p.id&&parent(data.CurrentDN)===parent(p.current)&&
+   str(data.CurrentDN).toUpperCase().startsWith('CN='+p.name+',');
+  if(!same){
+   follow(p);step('Parcours arrêté. Le poste ou l’unité de destination a changé depuis la première lecture. Rien n’a été déplacé.',true);
+   return notice($('peUnit').textContent,'warn')
+  }
+  // La console suit le poste sous son nouveau nom. Changer de cible remet la page à zéro.
+  const shown=[$('proposed').textContent,$('peInfo').textContent];
+  $('target').value=p.name;$('target').dispatchEvent(new Event('input',{bubbles:true}));
+  moving.select(p.unit.site||'',p.dn);
+  p.at=Date.now();follow(p);table(p.rows,data.CurrentDN,p.dn,p.at);
+  set('proposed',shown[0]);info('peInfo',shown[1]);
+  if(data.AlreadyThere)return step('Poste déjà dans l’unité prévue.');
+  step('Nom relu et destination vérifiée. Confirmez le rangement.');
+  canMove=true;
+  plan={op:'Move',key:fingerprint('Move'),until:Date.now()+120000,parcours:p};
+  $('peStep2').scrollIntoView({block:'nearest'});land('peMove');
+  timer=setTimeout(()=>{
+   if(plan?.parcours!==p||plan.op!=='Move')return;
+   resetOU();again(p,'Vérification expirée. Le nom est fait, l’unité reste à vérifier.')
+  },120000)
+ }
+ // Préparer l’inverse d’un reçu de poste. Rust a relu l’objet, l’aperçu ordinaire suit.
+ function inverse(v){
+  if(locked()||!v||!/^[A-Z0-9-]{1,15}$/i.test(str(v.target)))return;
+  resetOU();resetName();
+  if(v.action==='FindOU'){
+   request={action:'FindOU',op:'Move',fromReceipt:v.target,site:v.site,key:fingerprint('Move')};
+   if(!send('FindOU',{target:v.target,site:v.site,siteDN:v.siteDN}))request=null;
+   return
+  }
+  if(!can('Renommer')||!can('rename'))return wxFeatures.deny();
+  $('target').value=v.target;$('target').dispatchEvent(new Event('input',{bubbles:true}));
+  show('Renommer');$('manualMode').click();$('newName').value=v.newName;resetName();prepare('FindName')
+ }
+ function error(action,reason,effect){
+  const asked=request,p=submitted?.parcours||asked?.parcours;request=submitted=null;
+  if(asked?.first){resetName();info('peInfo',reason,true);return}
+  if(p&&action!=='Rename'){
+   const unsure=action==='Move'&&effect!=='none'&&effect!=='refused';
+   resetOU();
+   if(unsure){follow(p);step(reason+' Contrôlez l’unité du poste avant toute autre action.',true)}else again(p,reason);
+   return
+  }
   if(action==='Names'){info('nameHelp',reason,true);info('ouHelp',reason,true);return}
-  if(action==='Rename'||action==='FindName'){resetName();info('peInfo',reason,true)}
+  if(action==='Rename'||action==='FindName'){
+   resetName();info('peInfo',reason,true);
+   if(p&&effect!=='none'&&effect!=='refused'){follow(p);step('Parcours arrêté. Contrôlez le nom du poste dans l’annuaire avant tout rangement.',true)}
+  }
   else{resetOU();info('ouInfo',reason,true)}
  }
- window.wxPesto={prepare,commit,result,error,mode,target,invalidate,workRendered,remainingMove};
+ window.wxPesto={prepare,commit,result,error,inverse,again:()=>{if(!locked())readUnit()},mode,target,invalidate,workRendered,remainingMove};
  target()
 })();

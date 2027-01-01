@@ -10,6 +10,10 @@ fn send(s: &mut State, op: &str, hosts: &[Value]) -> Value {
     s.run(&json!({"op":op}), hosts, &[]).unwrap()
 }
 
+fn send_err(s: &mut State, op: &str, hosts: &[Value]) -> String {
+    s.run(&json!({"op":op}), hosts, &[]).unwrap_err()
+}
+
 #[test]
 fn batch_navigation_marks_one_active_tab_and_prioritizes_review() {
     let mut state = generic("wxdemo.local");
@@ -30,14 +34,14 @@ fn batch_navigation_marks_one_active_tab_and_prioritizes_review() {
         assert_eq!(html.matches(r#"class="card "#).count(), 1);
     }
     let html = preview["html"].as_str().unwrap();
-    assert!(html.find("Ajouter au lot").unwrap() < html.find("Corriger la liste").unwrap());
+    assert!(html.find("Générer les fiches").unwrap() < html.find("Reprendre la liste").unwrap());
     let html = review["html"].as_str().unwrap();
     assert!(html.find("Vérifier le nom").unwrap() < html.find("Retirer").unwrap());
     assert!(html.find("Voir dans Postes").unwrap() < html.find("Vider le lot").unwrap());
 }
 
 #[test]
-fn pasted_names_preview_preserves_the_lot_and_only_appends_exact_matches() {
+fn un_conflit_bloque_la_generation_et_le_lot_reste_en_place() {
     let mut state = generic("wxdemo.local");
     let hosts = [
         host("PC-A", "a1"),
@@ -51,19 +55,22 @@ fn pasted_names_preview_preserves_the_lot_and_only_appends_exact_matches() {
     ];
     let prior = json!({"op":"plan","source":"paste","names":"PC-A;NORD"});
     state.run(&prior, &hosts, &[]).unwrap();
-    let request = json!({"op":"preview","source":"paste","append":"0",
+    let request = json!({"op":"preview","source":"paste","append":"1",
         "names":"\u{feff}PC-A\r\npc-b.wxdemo.local.\tSUD\nABSENT\nPC-C\nPC-D\npc-d.wxdemo.local\nPC-E\nPC-G;NORD\n\n<script>INVALIDE</script>"});
     let report = state.run(&request, &hosts, &[0, 4]).unwrap();
     let html = report["html"].as_str().unwrap();
     for label in [
-        "Prêts à ajouter · 1",
+        "Prêts · 1",
         "Déjà dans le lot · 1",
         "Absents du parc · 1",
         "Identités ambiguës · 2",
         "Doublons de la liste · 2",
-        "À corriger · 2",
+        "Nom en double · 1",
+        "À corriger · 1",
         "<td>10</td>",
-        "Ajouter au lot · 1",
+        "<b>9</b> postes",
+        "<b>8</b> conflits",
+        "Retirer les lignes en conflit · 7",
     ] {
         assert!(html.contains(label), "{label}");
     }
@@ -71,7 +78,9 @@ fn pasted_names_preview_preserves_the_lot_and_only_appends_exact_matches() {
         !html.contains("INVALIDE")
             && !html.contains("data-host=")
             && !html.contains("data-rename=")
+            && !html.contains("appendPreview")
     );
+    assert!(send_err(&mut state, "appendPreview", &hosts).starts_with("8 conflits restent"));
     assert!(report["focus"].is_null() && report["export"].is_null());
     assert_eq!(state.plan.rows.len(), 1);
     state
@@ -84,8 +93,13 @@ fn pasted_names_preview_preserves_the_lot_and_only_appends_exact_matches() {
             &[]
         )
         .is_err());
+    assert_eq!(state.plan.rows.len(), 1);
+    let clean = send(&mut state, "dropConflicts", &hosts);
+    assert!(clean["html"].as_str().unwrap().contains("Ajouter au lot · 2"));
     send(&mut state, "appendPreview", &hosts);
-    assert_eq!(state.plan.rows.len(), 2);
+    // Le poste répété à l’identique garde une ligne.
+    assert_eq!(state.plan.rows.len(), 3);
+    assert_eq!(state.plan.rows[2].original, "PC-D");
     assert_eq!(state.plan.rows[0].label(), "NORD");
     assert_eq!(state.plan.rows[1].label(), "SUD");
     assert!(state
@@ -138,7 +152,7 @@ fn preview_pages_and_filters_never_truncate_the_accepted_rows() {
     assert!(first["html"]
         .as_str()
         .unwrap()
-        .contains("Ajouter au lot · 41"));
+        .contains("Générer les fiches · 41"));
     let lot = send(&mut state, "appendPreview", &hosts);
     assert_eq!(state.plan.rows.len(), 41);
     assert!(!lot["html"].as_str().unwrap().contains("data-host="));
@@ -281,6 +295,11 @@ fn denied_proposals_keep_their_name_and_their_own_exclusions() {
     let html = result["html"].as_str().unwrap();
     assert!(html.contains("Numéro exclu") && html.contains("004-006"));
     assert!(html.contains(r#"value="P990001AA7X5005""#));
+    assert!(state.plan.rows.is_empty());
+    state
+        .run(&json!({"op":"correct","key":"0","target":"P990001AA7X5007"}), &hosts, &[])
+        .unwrap();
+    send(&mut state, "appendPreview", &hosts);
     state
         .run(&json!({"op":"prepareHost","key":"1"}), &hosts, &[])
         .unwrap();
@@ -335,10 +354,12 @@ fn duplicates_untrusted_names_and_mismatched_domain_are_blocked() {
         .unwrap();
     let html = result["html"].as_str().unwrap();
     assert!(!html.contains("<img") && !html.contains("data-host="));
-    assert_eq!(state.plan.rows.len(), 8);
-    assert!(state.run(&json!({"op":"focus"}), &hosts, &[]).is_err());
-    let text = send(&mut state, "export", &hosts);
-    assert!(!text["export"].as_str().unwrap().contains("onerror"));
+    assert!(state.plan.rows.is_empty());
+    assert_eq!(state.preview.as_ref().unwrap().conflicts(), 8);
+    assert!(html.contains("&lt;img/onerror&gt;"));
+    for op in ["focus", "export", "appendPreview"] {
+        assert!(state.run(&json!({"op":op}), &hosts, &[]).is_err());
+    }
     for s in [
         "1.2.3.4",
         "01",
@@ -379,7 +400,8 @@ fn reorders_rechecks_by_uuid_and_never_redirects_to_reused_name() {
     p["append"] = json!("1");
     p["renumber"] = json!("1");
     state.run(&p, &done, &[0]).unwrap();
-    assert!(matches!(state.plan.rows[1].intent, Intent::Issue(_)));
+    assert_eq!(state.plan.rows.len(), 1);
+    assert_eq!(state.preview.as_ref().unwrap().conflicts(), 1);
 }
 
 #[test]
@@ -415,16 +437,23 @@ fn manual_duplicates_exhausted_ranges_and_invalid_settings() {
         json!({"op":"plan","source":"paste","names":"PC-A;P990001AA7X5001\nPC-B;P990001AA7X5001"});
     let mut state = State::default();
     state.run(&p, &hosts, &[]).unwrap();
+    assert!(state.plan.rows.is_empty());
     assert!(state
-        .plan
+        .preview
+        .as_ref()
+        .unwrap()
         .rows
         .iter()
         .all(|r| matches!(r.intent, Intent::Issue(_))));
     let mut p = plan();
     p["start"] = json!("999");
     state.run(&p, &hosts, &[0, 1]).unwrap();
-    assert_eq!(state.plan.rows[0].label(), "P990001AA7X5999");
-    assert!(matches!(state.plan.rows[1].intent, Intent::Issue(_)));
+    assert!(state.plan.rows.is_empty());
+    let rows = &state.preview.as_ref().unwrap().rows;
+    assert_eq!(rows[0].label(), "P990001AA7X5999");
+    assert!(matches!(rows[1].intent, Intent::Issue(_)));
+    send(&mut state, "dropConflicts", &hosts);
+    send(&mut state, "appendPreview", &hosts);
     for (field, val) in [
         ("start", "0"),
         ("site", "Â"),
@@ -476,8 +505,12 @@ fn large_parc_no_page_limit_in_focus_export_or_capacity() {
     let ids = (0..hosts.len()).collect::<Vec<usize>>();
     let mut state = State::default();
     let html = state.run(&plan(), &hosts, &ids).unwrap();
-    assert_eq!(state.plan.rows.len(), 2843);
-    assert!(html["html"].as_str().unwrap().contains("Page 1 sur 82"));
+    assert!(state.plan.rows.is_empty());
+    let html = html["html"].as_str().unwrap();
+    assert!(html.contains("Page 1 sur 82") && html.contains("Retirer les lignes en conflit · 1844"));
+    send(&mut state, "dropConflicts", &hosts);
+    send(&mut state, "appendPreview", &hosts);
+    assert_eq!(state.plan.rows.len(), 999);
     assert_eq!(
         send(&mut state, "focus", &hosts)["focus"]
             .as_array()
@@ -632,6 +665,10 @@ fn no_domain_keeps_reconciliation_but_never_opens_remote_actions() {
             && !html.contains("data-op=\"correct\"")
     );
     assert!(html.contains("Poste non trouvé") && html.contains("Correspondance unique"));
+    let refused = json!({"op":"correct","key":"0","target":"BUREAU-1"});
+    assert!(s.run(&refused, &hosts, &[]).is_err());
+    send(&mut s, "dropConflicts", &hosts);
+    send(&mut s, "appendPreview", &hosts);
     assert_eq!(send(&mut s, "focus", &hosts)["focus"], json!([0]));
     assert!(s
         .run(
@@ -640,13 +677,72 @@ fn no_domain_keeps_reconciliation_but_never_opens_remote_actions() {
             &[]
         )
         .is_err());
-    assert!(s
-        .run(
-            &json!({"op":"plan","source":"paste","names":"PC-SUD;BUREAU-1"}),
-            &hosts,
-            &[]
-        )
-        .is_err());
+    let named = json!({"op":"plan","source":"paste","names":"PC-SUD;BUREAU-1"});
+    s.run(&named, &hosts, &[]).unwrap();
+    assert_eq!(s.preview.as_ref().unwrap().conflicts(), 1);
+}
+
+#[test]
+fn chaque_ligne_montre_son_nom_decompose_et_les_fiches_en_cause() {
+    let mut nord = host("PC-NORD", "U1");
+    nord["contact"] = json!("2026-12-30T09:12:00");
+    nord["ou"] = json!("OU=990_AA,OU=SITES");
+    // Le nom demandé est pris par un nom DNS, pas par un nom Windows.
+    let mut alias = host("PC-VIEUX", "U3");
+    alias["fqdn"] = json!("P990001AA7X5009.wxdemo.local");
+    alias["contact"] = json!("2024-03-02T10:00:00");
+    let hosts = [nord, host("PC-SUD", "U2"), alias, host("PC-EST", "U4"), host("PC-OUEST", "U5")];
+    let mut state = State::default();
+    let ask = json!({"op":"preview","source":"paste","kind":"V","site":"BB","service":"7X5","start":"001",
+        "names":"PC-NORD;P990001AA7X5009\nPC-SUD\nPC-EST;S990001CC808001\nPC-OUEST;S990001CC808001"});
+    let html = state.run(&ask, &hosts, &[]).unwrap()["html"].as_str().unwrap().to_owned();
+    assert!(html.contains("<td>V990001BB7X5001</td><td>V · Virtuel</td><td>BB</td><td>7X5</td>"));
+    assert!(html.contains("<td>P990001AA7X5009</td><td>P · Portable</td><td>AA</td><td>7X5</td>"));
+    for text in ["2026-12-30T09:12:00", "2024-03-02T10:00:00", "OU=990_AA,OU=SITES", "<b>3</b> conflits"] {
+        assert!(html.contains(text), "{text}");
+    }
+    let focus = |state: &mut State, key: &str| {
+        state.run(&json!({"op":"focus","key":key}), &hosts, &[]).unwrap()["focus"].clone()
+    };
+    assert_eq!(focus(&mut state, "0"), json!([0, 2]));
+    assert_eq!(focus(&mut state, "2"), json!([3, 4]));
+    // Une correction refusée ne change rien. Une correction juste libère aussi l’autre ligne.
+    let edit = |key: &str, name: &str| json!({"op":"correct","key":key,"target":name});
+    for name in ["P990001AA7X5009", "V990001BB7X5001", "S990001CC808000", "PC;X"] {
+        assert!(state.run(&edit("0", name), &hosts, &[]).is_err(), "{name}");
+    }
+    assert_eq!(state.preview.as_ref().unwrap().conflicts(), 3);
+    state.run(&edit("0", "p990001aa7x5010"), &hosts, &[]).unwrap();
+    state.run(&edit("3", "S990001CC808002"), &hosts, &[]).unwrap();
+    // Une ligne prête se corrige aussi, et retirer une ligne ne renumérote pas les autres.
+    state.run(&edit("2", "S990001CC808003"), &hosts, &[]).unwrap();
+    state.run(&json!({"op":"drop","key":"0"}), &hosts, &[]).unwrap();
+    send(&mut state, "appendPreview", &hosts);
+    let names: Vec<_> = state.plan.rows.iter().map(|r| r.label()).collect();
+    assert_eq!(names, ["V990001BB7X5001", "S990001CC808003", "S990001CC808002"]);
+}
+
+#[test]
+fn une_ligne_repetee_en_garde_une_et_un_releve_change_bloque_la_correction() {
+    let hosts = [host("PC-A", "U1"), host("PC-B", "U2")];
+    let mut state = generic("wxdemo.local");
+    let ask = json!({"op":"preview","source":"paste","names":"PC-A;NORD\nPC-A;NORD\nPC-B;SUD\nPC-B;EST"});
+    state.run(&ask, &hosts, &[]).unwrap();
+    // Un autre nom ne lève pas une répétition : ces lignes se retirent, sans correction proposée.
+    let html = state.run(&json!({"op":"open"}), &hosts, &[]).unwrap()["html"].as_str().unwrap().to_owned();
+    assert_eq!((html.matches(r#"data-op="correct""#).count(), html.matches(r#"data-op="drop""#).count()), (0, 4));
+    // Deux noms différents pour le même poste : le technicien choisit, rien n’est retiré.
+    send(&mut state, "dropConflicts", &hosts);
+    let preview = state.preview.as_ref().unwrap();
+    assert_eq!((preview.rows.len(), preview.conflicts()), (3, 2));
+    assert_eq!(preview.rows[0].label(), "NORD");
+    let changed = [host("PC-A", "U9"), host("PC-B", "U2")];
+    for ask in [json!({"op":"drop","key":"1"}), json!({"op":"correct","key":"0","target":"OUEST"})] {
+        assert!(state.run(&ask, &changed, &[]).is_err());
+    }
+    state.run(&json!({"op":"drop","key":"1"}), &hosts, &[]).unwrap();
+    send(&mut state, "appendPreview", &hosts);
+    assert_eq!(state.plan.rows.len(), 2);
 }
 #[test]
 fn generic_target_is_a_windows_name_in_the_verified_domain() {

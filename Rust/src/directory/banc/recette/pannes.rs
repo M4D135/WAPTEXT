@@ -120,6 +120,16 @@ pub(super) const GESTES: &[Geste] = &[
         },
     },
     Geste {
+        operation: "accountCreate",
+        preparer: |c| {
+            let parent = sous("OU=Accueil,OU=Utilisateurs");
+            c.brancher(&parent);
+            c.voir(json!({"op":"prepareAccountCreate","given":"Zoé","surname":"Essai",
+                "name":"","account":"zoe.essai","model":""}));
+            parent
+        },
+    },
+    Geste {
         operation: "groupCreate",
         preparer: |c| {
             let parent = sous("OU=Essais");
@@ -162,6 +172,16 @@ pub(super) const GESTES: &[Geste] = &[
     Geste {
         operation: "leafDelete",
         preparer: |c| retirer(c, sous("OU=Staging,OU=Postes")),
+    },
+    Geste {
+        operation: "recycleRestore",
+        preparer: |c| {
+            corbeille();
+            super::corbeille::lire(c);
+            let key = super::corbeille::cle(c, "Jetable Inactif").expect("ligne");
+            c.voir(json!({"op":"prepareRecycleRestore","key":key,"destination":""}));
+            sous("OU=Essais")
+        },
     },
 ];
 

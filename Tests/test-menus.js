@@ -129,6 +129,7 @@ const vues=JSON.parse(read('vues.json')),arbre=JSON.parse(read('arbre-ad.json'))
    await studio('peek',arbre.peekUser);await t.waiting('detail');
    await studio('detail',arbre.userCard);
    assert.equal(await page.evaluate(()=>document.activeElement.className),'card tint ad-card');
+   await page.click('#adTab-liens');
    const groupe=page.locator('#Annuaire .ad-card tr[data-object]').first();
    assert.deepEqual(await open(groupe),['Lecture directe Groupe Entreprise Test › 990001-DEMO Exempleville',['Rechercher dans l’annuaire','Copier le chemin','Retirer le compte de ce groupe…']]);
    await t.shot('Menu-groupe'+suffix);
@@ -140,7 +141,7 @@ const vues=JSON.parse(read('vues.json')),arbre=JSON.parse(read('arbre-ad.json'))
    }
    await t.shot('Menu-encadre'+suffix);await clavier();
    // Groupes imbriqués : chaque étape d’un chemin a son menu, à la souris comme au clavier.
-   await aller('Parc');await aller('Annuaire');await studio('open',arbre.nested);
+   await aller('Parc');await aller('Annuaire');await studio('open',arbre.nested);await page.click('#adTab-liens');
    const chemin=page.locator('#Annuaire details',{has:page.locator('summary[data-object]')}).last();
    assert.deepEqual(await open(chemin.locator('summary')),['Équipe indirecte Groupe Entreprise Test › 990001-DEMO Exempleville',['Rechercher dans l’annuaire','Copier le chemin']]);await close();
    await chemin.locator('summary').click();await clavier();

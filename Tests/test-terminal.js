@@ -7,7 +7,7 @@ const fs=require('node:fs'),path=require('node:path');
 const assert=require('node:assert/strict');
 
 function bridge(commands){
- const release='3.5-30';
+ const release='3.5-31';
  const handlers=[];
  const owner={server:'https://wapt.example.invalid',user:'Démo',stamp:'28/12/2026 10:45:00'};
  const hosts=Array.from({length:2843},(_,i)=>{
@@ -220,9 +220,9 @@ function bridge(commands){
   assert(!(await log.innerText()).includes('PC-0001'));
   await term.press('ArrowUp');assert.equal(await term.inputValue(),'');
   await submit('version');await click('#consoleClear');
-  assert(!(await log.innerText()).includes('WAPTEXT 3.5-30'));
+  assert(!(await log.innerText()).includes('WAPTEXT 3.5-31'));
   await submit('version');await submit('clear');
-  assert(!(await log.innerText()).includes('WAPTEXT 3.5-30'));
+  assert(!(await log.innerText()).includes('WAPTEXT 3.5-31'));
   await submit('open("Postes");');assert.equal(await current(),'Postes');
   await goToPage(page,'Console');await ready();
   // Garder l’historique est un choix : la case part décochée et rien n’est écrit avant.

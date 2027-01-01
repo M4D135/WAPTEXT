@@ -20,8 +20,8 @@
   accountHarden:'Renforcement du compte',accountEnforceExpiry:'Rétablissement de l’expiration',
   directoryEdit:'Correction de la fiche*',accountDisable:'Désactivation du compte*',
   accountExpiry:'Changement d’échéance',accountForceChange:'Demande de nouveau mot de passe*',
-  ouCreate:'Création de l’unité*',ouDelete:'Suppression de l’unité*',leafDelete:'Suppression*',
-  groupCreate:'Création du groupe*',groupDelete:'Suppression du groupe*',
+  ouCreate:'Création de l’unité*',ouDelete:'Suppression de l’unité*',leafDelete:'Suppression*',recycleRestore:'Restauration de l’objet*',
+  groupCreate:'Création du groupe*',accountCreate:'Création du compte*',groupDelete:'Suppression du groupe*',
   passwordChange:'Changement du mot de passe',passwordReset:'Réinitialisation du mot de passe*',
   Move:'Déplacement du poste',Rename:'Renommage',Restart:'Redémarrage',
   StartService:'Démarrage du service',RestartService:'Redémarrage du service',
@@ -54,7 +54,7 @@
   PermissionsPreview:'Contrôle avant modification non terminé',ImagingList:'Lecture de WADS non terminée',ImagingPrepare:'Contrôle avant envoi non terminé',
   KeptFleet:'Lecture du relevé gardé non terminée',LocalState:'Lecture des données gardées non terminée',
   CheckPersonal:'Contrôle du certificat non terminé',DiscoverTLS:'Recherche du serveur non terminée',LogsRead:'Lecture du journal non terminée',
-  QuickCheck:'Contrôle rapide non terminé',Protection:'Lecture de la protection non terminée',Profiles:'Lecture des profils non terminée',
+  QuickCheck:'Contrôle rapide non terminé',BitLocker:'Lecture des clés BitLocker non terminée',BitLockerKey:'Lecture de la clé BitLocker non terminée',Protection:'Lecture de la protection non terminée',Profiles:'Lecture des profils non terminée',
   PingBatch:'Test de connexion non terminé'
  };
  const api={
@@ -83,7 +83,7 @@
   ApplyMenu:'Remplacement du menu non terminé',RestoreMenu:'Restauration du menu non terminée',
   Share:'Ouverture du partage non terminée',OpenCache:'Ouverture du dossier non terminée',OpenLogs:'Ouverture du dossier non terminée',
   RemoteDesktop:'Ouverture du Bureau à distance non terminée',
-  LocalErase:'Effacement des données gardées non terminé',Copy:'Copie non terminée',CopyLaps:'Copie non terminée',Waves:'Préparation des vagues non terminée'
+  LocalErase:'Effacement des données gardées non terminé',Copy:'Copie non terminée',CopyLaps:'Copie non terminée',CopyBitLocker:'Copie non terminée',Waves:'Préparation des vagues non terminée'
  };
  const own=(table,key)=>Object.hasOwn(table,key)?table[key]:'';
  function describe(action,params={}){
@@ -94,8 +94,8 @@
   if(own(writes,key))return {action,key,name:writes[key],kind:'Écriture',asks:action!=='Admin'||gestures.includes(key)};
   if(own(reads,key))return {action,kind:'Lecture',failure:reads[key]};
   if(own(saves,key))return {action,kind:'Enregistrement',failure:saves[key]};
-  if(directory&&/^(?:prepare|adPrepare|adPlan|adRetire(?!Export))/.test(op))return {action,kind:'Lecture',failure:'Contrôle avant modification non terminé'};
-  if(directory&&/^(?:tree|list|find\w*|search|ldapSearch|detail|refresh|open|openObject|groupLookup|manageRelation|nestedGroups|compareNested|explainGroup|lockouts|lastLogons|adFieldRead|adDelegation|adPolicy|adHealth\w*|adGaps\w*)$/.test(op))
+  if(directory&&/^(?:prepare|undoRecord|adPrepare|adPlan|departure(?:Disable|Groups)|alignPrepare|adRetire(?!Export))/.test(op))return {action,kind:'Lecture',failure:'Contrôle avant modification non terminé'};
+  if(directory&&/^(?:tree|list|find\w*|search|ldapSearch|detail|refresh|open|openObject|groupLookup|manageRelation|nestedGroups|compareNested|explainGroup|lockouts|lastLogons|adChanges|adHygiene\w*|adAccountReview|adFieldRead|adTeam|adGroupUse|departureRead|departureOpen|align(?:Open|Pair|Read)|adList(?:Read|Recall|Book)|adCardBack|adDelegation|adPolicy|adRecycleRead|adUnitPolicy|adUnitCompare|adHealth\w*|adGaps\w*)$/.test(op))
    return {action,kind:'Lecture',failure:'Lecture de l’annuaire non terminée'};
   return {action,kind:action==='Studio'&&op==='open'?'Lecture':'Opération',failure:own(others,key)}
  }
@@ -304,7 +304,7 @@
   ['#follow',REMOTE],
   ['#copyPing,#pgExport','Lancez d’abord une mesure.'],
   ['#copyInventory,#ivProperties,#ivSummary','Lisez d’abord l’inventaire du poste.'],
-  ['#copyLaps','Consultez d’abord LAPS. La copie reste possible pendant une minute.'],
+  ['#copyLaps','Consultez d’abord LAPS. Une seule copie est possible, pendant une minute.'],
   ['#move','Vérifiez d’abord la destination.'],
   ['#rename','Vérifiez d’abord la disponibilité du nom.'],
   ['#eqResults button,.tw-tools button','Aucun résultat à copier.'],
@@ -390,6 +390,7 @@
   ['#Annuaire [data-op=focusObservations]','Aucun poste identifié avec certitude.'],
   ['#Annuaire [data-op=prefillUser]','Aucun poste du parc ne signale ce compte.'],
   ['#Annuaire [data-op=prepareUserMove],#Annuaire [data-op=prepareGroupMove]','Dépliez d’abord l’unité de destination dans l’arborescence.'],
+  ['#Annuaire [data-op=adUnitCompare]','Dépliez d’abord une autre unité dans l’arborescence.'],
   ['#Annuaire [data-op=prepareGroupDelete]',b=>clean(b.nextElementSibling?.textContent)],
   ['#Annuaire [data-op=deskProcedureBefore],#Annuaire [data-op=deskProcedureAfter]','Ce constat n’est pas attendu à cette étape du suivi.'],
   ['#Annuaire [data-op=deskProcedureStep]','Ce suivi est clôturé.'],
@@ -555,7 +556,8 @@
  .wx-fact ul{margin:5px 0 0;padding-left:17px;display:grid;gap:3px;font-size:13px;line-height:1.45;color:var(--ink)}
  .wx-changes{width:100%;font-size:13px}
  .wx-changes :is(th,td){vertical-align:top;text-align:left;white-space:pre-line;overflow-wrap:anywhere}
- .wx-changes tbody th{font-weight:600}
+ .wx-changes tbody th{font-weight:600;overflow-wrap:break-word}
+ .wx-changes td{min-width:76px}
  .wx-changes td:last-child{font-weight:650}
  .wx-who{margin:0;font-size:12.5px;color:var(--secondary)}
  .wx-delay{font-variant-numeric:tabular-nums;margin-right:auto;align-self:center}

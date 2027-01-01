@@ -25,8 +25,8 @@
 
  // Seules demandes qui partent d’un menu. Elles lisent, filtrent ou préparent un aperçu.
  const asks=Object.freeze({
-  Annuaire:Object.freeze(['peek','archiveRow','detail','focusRow','observed','prefillUser','findGroup','findMember','findManager','nestedGroups','lockouts','lastLogons',
-   'branch','tree','list','pin','deskItem','deskLive','manageRelation','adRetireAccount','adRetireUnit','prepareAccountDisable','prepareAccountForceChange','prepareAccountEnforceExpiry','prepareGroupDelete']),
+  Annuaire:Object.freeze(['peek','archiveRow','detail','focusRow','observed','prefillUser','findGroup','findMember','findManager','nestedGroups','adTeam','adGroupUse','departureRead','alignOpen','lockouts','lastLogons','adChanges',
+   'branch','tree','list','pin','adUnitPolicy','deskItem','deskLive','manageRelation','adRetireAccount','adRetireUnit','prepareAccountDisable','prepareAccountForceChange','prepareAccountEnforceExpiry','prepareGroupDelete']),
   Terrain:Object.freeze(['open','site','focus','focusFlags','lots','sheet']),Lieux:Object.freeze(['copyPlace','deletePlace'])});
  // Une étape attend la réponse de la précédente. Un refus ou un changement de vue arrête la suite.
  function ask(view,[step,...rest],then){
@@ -41,6 +41,7 @@
   const n=directory(),at=n.querySelector(selector);
   for(const old of n.querySelectorAll('.mn-shown'))old.classList.remove('mn-shown');
   if(!at)return false;
+  window.wxVolets?.reveal(at);
   for(let d=at.closest('details');d;d=d.parentElement.closest('details'))d.open=true;
   if(mark)at.classList.add('mn-shown');
   if(!focusFree(n))return true;
@@ -49,7 +50,7 @@
   panel.focus({preventScroll:true});at.scrollIntoView({block:mark?'center':'start'});return true
  }
  // Une unité vide garde le bilan de la recherche, sans tableau.
- const results=()=>look('.ad-results')||look('.card:has(>.between [data-op=refresh])');
+ const results=()=>directory().querySelector('.ad-has-card')?look('.ad-card'):look('.ad-results')||look('.card:has(>.between [data-op=refresh])');
  const name=title=>title.replace(/…$/,'');
  // Le geste manque sur cette fiche. Le tableau des actions possibles donne le motif lu par Rust,
  // sinon `why` est la règle du geste.
@@ -84,6 +85,7 @@
  const uncoded=o=>o.map?o.hosts==null:!!o.place&&!o.code,bare=o=>uncoded(o)?'Aucun code WAPT n’est associé à ce lieu.':'';
  const empty=o=>o.hosts?'':'Aucun poste sur ce site avec le filtre de la carte.';
  const stored={feature:['Annuaire','adDesk','adIndex'],shown:o=>!!o.copy};
+ const changed=['ad-changed','Qui l’a modifié','rotate',read('adChanges','7','.ad-changes'),{feature:['Annuaire','adChanges'],shown:o=>!!o.card}];
  for(const [on,group,gestures] of [
   ...[['account','Lire la fiche et les groupes'],['group','Lire la fiche et les membres']].map(([on,title])=>[on,'',[
    ['ad-card',title,'tree',o=>ask('Annuaire',[...(o.open?[o.open]:[]),['detail']],()=>look('.ad-card')),{feature:'Annuaire',shown:o=>!!o.card}],
@@ -94,11 +96,16 @@
    ['ad-hosts','Voir dans Postes','monitor',o=>ask('Annuaire',[...(o.open?[o.open]:[]),['focusRow']]),{feature:['Annuaire','Postes'],shown:o=>o.hosts>0}],
    ['ad-seen','Toutes les observations','fleet',o=>ask('Annuaire',[['observed',o.login]],()=>look('[data-op=observeFilter]')),{feature:'Annuaire',shown:o=>o.seen>0&&!!o.login}]]],
   ['account','Diagnostic',[
-   ['ad-nested','Groupes imbriqués','tree',read('nestedGroups','groups','[data-op=nestedGroups]'),{feature:['Annuaire','nestedGroups'],shown:o=>!!o.card}],
+   ['ad-nested','Groupes imbriqués','tree',read('nestedGroups','groups','[data-op=nestedGroups]:not(.ad-incident *)'),{feature:['Annuaire','nestedGroups'],shown:o=>!!o.card}],
+   ['ad-team','Voir l’équipe','user',read('adTeam',undefined,'.ad-team'),{feature:['Annuaire','adTeam'],shown:user}],
    ['ad-logon','Dernière connexion par contrôleur','network',read('lastLogons',undefined,'.ad-logons'),{feature:['Annuaire','lastLogons'],shown:user}],
-   ['ad-locks','Diagnostic des verrouillages','lock',read('lockouts',undefined,'.ad-lockouts'),{feature:['Annuaire','lockouts'],shown:user}]]],
+   ['ad-locks','Diagnostic des verrouillages','lock',read('lockouts',undefined,'.ad-lockouts'),{feature:['Annuaire','lockouts'],shown:user}],
+   ['ad-incident','Incident de sécurité','alert',o=>ask('Annuaire',card(o),()=>look('.ad-incident>dl')),{feature:['Annuaire','adIncident'],shown:user}],
+   changed]],
   ['group','Diagnostic',[
-   ['ad-nested','Membres imbriqués','tree',read('nestedGroups','members','[data-op=nestedGroups]'),{feature:['Annuaire','nestedGroups'],shown:o=>!!o.card}]]],
+   ['ad-nested','Membres imbriqués','tree',read('nestedGroups','members','[data-op=nestedGroups]:not(.ad-incident *)'),{feature:['Annuaire','nestedGroups'],shown:o=>!!o.card}],
+   ['ad-use','À quoi sert ce groupe','scan',read('adGroupUse',undefined,'.ad-group-use'),{feature:['Annuaire','adGroupUse'],shown:o=>!!o.card}],
+   changed]],
   edits('account',[
    ['ad-unlock','Déverrouiller…','lock',t=>reveal(t,'[data-op=accountUnlock]','ad-can-unlock'),'unlockAccount',o=>user(o)&&o.locked!==false],
    ['ad-reset','Réinitialiser le mot de passe…','key',t=>reveal(t,'[data-op=passwordReset]','ad-can-reset'),'passwordReset',user],
@@ -111,6 +118,8 @@
    ['ad-enable','Réactiver…','ok',t=>reveal(t,'[data-op=accountEnable]','ad-can-enable'),'enableAccount',o=>o.card&&o.enabled===false],
    ['ad-disable','Désactiver…','stop',t=>preview(t,'prepareAccountDisable','ad-accountDisable'),'accountDisable',o=>o.card&&o.enabled!==false],
    ['ad-options','Options de sécurité…','settings',t=>reveal(t,'details.ad-accountHarden'),'accountHarden',user,()=>''],
+   ['ad-align','Aligner ses groupes…','user',()=>read('alignOpen',undefined,'.ad-align'),['groupAlign','nestedGroups'],user,()=>''],
+   ['ad-leave','Préparer un départ…','user',()=>read('departureRead',undefined,'.ad-departure'),['accountDeparture','nestedGroups','adTeam'],user,()=>''],
    ['ad-retire','Examiner avant retrait…','alert',t=>preview(t,'adRetireAccount','','.ad-retire[open]'),'adRetire',o=>!!o.card,()=>'']]),
   edits('group',[
    ['ad-join','Ajouter un membre…','plus',t=>reveal(t,'details.ad-membership'),'groupAdd',o=>!!o.card],
@@ -128,10 +137,12 @@
    }),{feature:'Annuaire',shown:live}],
    ['ou-tree','Charger les sous-unités','tree',o=>ask('Annuaire',[...branch(o),['tree']]),{feature:'Annuaire',shown:live}],
    ['ou-hosts','Voir les postes','monitor',o=>focus(o,'Unité'),{feature:'Postes',shown:o=>!!o.dn,reason:o=>without(o,'Aucun poste du relevé n’indique cette unité.')}],
+   ['ou-policy','Stratégies liées','settings',o=>ask('Annuaire',[...branch(o),['adUnitPolicy']],()=>look('.ad-unit-policy')),{feature:['Annuaire','adUnitPolicy'],shown:o=>inside(o)&&o.type==='unit'}],
    ['ou-pin','Garder en favori','plus',o=>ask('Annuaire',[...branch(o),['pin']]),{feature:'Annuaire',shown:o=>inside(o)&&!o.pinned}],
    ['ou-unpin','Retirer des favoris','close',o=>ask('Annuaire',[...branch(o),['pin']]),{feature:'Annuaire',shown:o=>inside(o)&&o.pinned}]]],
   ['ou','Depuis cette unité',[
    ['ou-new','Créer une sous-unité…','plus','details.ad-ouCreate','ouCreate'],
+   ['ou-user','Créer un compte…','plus','details.ad-account-create','accountCreate'],
    ['ou-group','Créer un groupe…','plus','details.ad-group-create','groupCreate'],
    ['ou-retire','Examiner avant retrait…','alert','','adRetire']].map(([id,title,icon,panel,feature])=>[id,title,icon,
     panel?reveal(title,panel,'',branch):preview(title,'adRetireUnit','','.ad-retire[open]',branch),
@@ -204,5 +215,10 @@
   return {row,on:o.on,target:o,name:o.name,notes:notes(o.on,o)}
  }
  window.wxActions.delegate($('main'),find);
+ // Dans la fiche, un renvoi montre le volet où le geste se prépare. Rien n’est envoyé.
+ $('main').addEventListener('click',event=>{
+  const to=event.target.closest?.('#Annuaire .ad-incident :is(.ad-show-options,.ad-show-groups)'),options=to?.matches('.ad-show-options');
+  if(to&&!look(options?'details.ad-accountHarden':'[data-op=manageRelation]',true))explain(to.textContent,options?'ad-accountHarden':'Aucun lien direct ne se retire depuis cette fiche.')
+ });
  window.wxMenus=Object.freeze({asks,path:steps})
 })();

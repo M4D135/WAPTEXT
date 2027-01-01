@@ -801,7 +801,7 @@ const scenarios={
   const mesure=i=>page.evaluate(id=>wxEtendu.data(id),uuid(i)),liste=async q=>{await page.locator('#machineQuery').fill(q);return s.lignes()};
   assert.deepEqual((({serial,memory,drives,bios,pending})=>[serial,memory,drives.length,bios,pending])(await mesure(1)),['DEMO-000001',16*2**30,1,'2025-06-18',['Windows Update','Fichiers à remplacer']]);
   assert.deepEqual((({memory,boot,drives,pending})=>[memory,boot,drives,pending])(await mesure(2)),[4*2**30,'',[],[]],'Une date d’usine reste absente');
-  // Le serveur fictif en attend aussi un poste sur dix : la liste suit les mesures, sans rien ajouter ni oublier.
+  // La liste suit les mesures, sans rien ajouter ni oublier.
   const attente=await liste('redemarrage:[windowsupdate]');assert(attente.includes(nom(1))&&!attente.includes(nom(2)));
   assert.deepEqual([...attente].sort(),await page.evaluate(()=>wxSource.current().hosts.filter(h=>wxEtendu.data(h.uuid)?.pending?.includes('Windows Update')).map(h=>h.name).sort()));
   assert.deepEqual(await liste('memoire:[faible]'),[nom(2)]);

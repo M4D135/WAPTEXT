@@ -23,6 +23,14 @@ pub(super) fn ok(code: u32) -> Result<()> {
         )),
     }
 }
+#[allow(dead_code)]
+pub(super) fn show_deleted() -> LDAPControlW {
+    LDAPControlW {
+        ldctl_oid: PWSTR(w!("1.2.840.113556.1.4.417").0.cast_mut()),
+        ldctl_iscritical: true,
+        ldctl_value: LDAP_BERVAL { bv_len: 0, bv_val: PSTR(null_mut()) },
+    }
+}
 fn timeout() -> LDAP_TIMEVAL {
     LDAP_TIMEVAL {
         tv_sec: 15,
@@ -156,6 +164,35 @@ impl Session {
         keys: &[&str],
         scope: u32,
         check: &dyn Fn() -> Result<()>,
+        process: impl FnMut(&Entry) -> Result<bool>,
+    ) -> Result<()> {
+        self.visit_with(null_mut(), base, filter, keys, scope, check, process)
+    }
+    #[allow(dead_code)] // Le préparateur partage ce fichier et ne lit pas la corbeille.
+    /// Même lecture, objets supprimés compris. Le contrôle est critique : un serveur
+    /// qui ne le connaît pas refuse au lieu de répondre à côté.
+    pub(super) fn visit_deleted(
+        &self,
+        base: &str,
+        filter: &str,
+        keys: &[&str],
+        scope: u32,
+        check: &dyn Fn() -> Result<()>,
+        process: impl FnMut(&Entry) -> Result<bool>,
+    ) -> Result<()> {
+        let mut control = show_deleted();
+        let mut controls = [&mut control as *mut _, null_mut()];
+        self.visit_with(controls.as_mut_ptr(), base, filter, keys, scope, check, process)
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn visit_with(
+        &self,
+        controls: *mut *mut LDAPControlW,
+        base: &str,
+        filter: &str,
+        keys: &[&str],
+        scope: u32,
+        check: &dyn Fn() -> Result<()>,
         mut process: impl FnMut(&Entry) -> Result<bool>,
     ) -> Result<()> {
         let only_base = scope == LDAP_SCOPE_BASE;
@@ -179,7 +216,7 @@ impl Session {
                     &expr,
                     pointers.as_ptr(),
                     0,
-                    null_mut(),
+                    controls,
                     null_mut(),
                     15,
                     0,
@@ -211,7 +248,7 @@ impl Session {
                         &expr,
                         pointers.as_ptr(),
                         0,
-                        None,
+                        (!controls.is_null()).then_some(controls.cast_const().cast()),
                         None,
                         &mut timeout(),
                         1,

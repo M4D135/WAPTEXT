@@ -35,7 +35,7 @@ def report():
         {"text": f"{label} · médiane 0.025 ms · p95 0.047 ms"} for label, _ in verifier.CASES
     ]
     data = {
-        "version": "3.5.30",
+        "version": "3.5.31",
         "os": "windows",
         "arch": "x86_64",
         "debug": False,
@@ -119,7 +119,7 @@ class PortableTests(unittest.TestCase):
         valid = self.sha.read_bytes()
         self.sha.unlink()
         self.run_check()
-        for bad in (valid.replace(b"3.5-30", b"3.5-29"), b"0" * 64 + valid[64:], valid + valid):
+        for bad in (valid.replace(b"3.5-31", b"3.5-30"), b"0" * 64 + valid[64:], valid + valid):
             self.sha.write_bytes(bad)
             self.run_check()
 
