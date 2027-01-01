@@ -16,8 +16,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 70
     env:
-      CANDIDAT: '46d00500f0fe955be274672ef95c09d7b86c43f5'
-      ARBRE: '775541fc95763caa565d975944ad584b5f84d3d9'
+      CANDIDAT: '4060b3ad1ca3f626ee0112532b972fd46f32b801'
+      ARBRE: '26f82e752b2a39d74dd2f0f9f53a8cea52f3fd63'
       WX_PACKAGE: DEMO00-WaptExternalTools
       RUSTUP_TOOLCHAIN: 1.90.0-x86_64-pc-windows-msvc
       CARGO_PROFILE_DEV_DEBUG: '0'

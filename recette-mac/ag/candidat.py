@@ -11,9 +11,9 @@ import re
 # Le troisième champ fixe le nombre de suites JavaScript du candidat.
 CANDIDATS = {
     '31': ('67a516ee7589c0368c7df588ce3b0ca0913602d6', '87cb8497decfaeeacf755c05185a009016bf335a', 146),
-    '32': ('1a34c805369fc9f13ae49bbaf7b030e719e35509', '079dd60350125d8d1ed61b72fcc2609cdd7284d1', 150),
-    '33': ('5bc5a9deca3bbc49760d666308449502fd47b562', '83ff22c2f28dc7d34dbfa920e323d5c6fb4a9c68', 156),
-    '34': ('46d00500f0fe955be274672ef95c09d7b86c43f5', '775541fc95763caa565d975944ad584b5f84d3d9', 159),
+    '32': ('6d2af609eb93d079f0de10956e750a55638c07c4', 'e563810a09c945381a9955b35c9e764ebea9cc47', 150),
+    '33': ('e405b3f1298504929f2e028c8700a05ab29e07a0', 'dbce8fcf488115723149aa9a4682a28ff9cc40b3', 156),
+    '34': ('4060b3ad1ca3f626ee0112532b972fd46f32b801', '26f82e752b2a39d74dd2f0f9f53a8cea52f3fd63', 159),
 }
 HORAIRES = 'e62cd15a8ba0e5f21380debcdbdf3d1c7f7dbdc3'
 OUTIL = Path(__file__).resolve().parents[1]
@@ -71,7 +71,8 @@ def identite(d, n):
 def windows():
     exiger(sys.platform == 'win32', 'MSVC exige le runner Windows')
     DONNEES.mkdir()
-    d = source('34')
+    numero = os.environ['WX_NUMERO']
+    d = source(numero)
     # Les quatre sources Horaires doivent être identiques.
     h = d/'Rust/horaires'
     sp.run(['cargo','test','--locked'], cwd=h, check=True)
@@ -79,7 +80,7 @@ def windows():
     shutil.copyfile(h/'target/release'/PROGRAMME, DONNEES/PROGRAMME)
     print('SHA-256 Horaires', moteur(DONNEES/PROGRAMME), flush=True)
     erreurs = []
-    for n in ['34']:
+    for n in [numero]:
         try:
             d = source(n)
             installer(d)

@@ -20,7 +20,7 @@ jobs:
       matrix:
         include:
           - version: '34'
-            revision: f42a4de69d3530e958acaf7bb446c5fa20a686f6
+            revision: 4060b3ad1ca3f626ee0112532b972fd46f32b801
     name: Interface 3.5-${{ matrix.version }}
     env:
       CANDIDAT: ${{ matrix.revision }}
@@ -79,7 +79,8 @@ jobs:
         working-directory: code
         run: |
           set -eu
-          suites=(test-ecarts.js test-applications.js test-lots-vues.js test-preenvoi.js test-console.js)
+          # test-console.js utilise les vues générées par Rust dans les suites complètes Windows et macOS.
+          suites=(test-ecarts.js test-applications.js test-lots-vues.js test-preenvoi.js test-relations.js)
           for f in test-demonstration.js test-deuxieme-fenetre.js test-serveur.js test-prereglages.js test-presenter.js; do
             if test -f "Tests/$f"; then suites+=("$f"); fi
           done
