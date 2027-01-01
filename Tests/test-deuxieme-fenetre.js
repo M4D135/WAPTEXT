@@ -44,6 +44,8 @@ const assert=require('node:assert/strict'),{chromium}=require('playwright'),{sta
   assert.equal(await t.page.evaluate(()=>send('Detacher',{kind:'journal'})),false);
   assert.equal(await t.page.evaluate(()=>send('Detacher',{kind:'fiche',revision:1})),false);
   await t.page.evaluate(()=>wxGarde.mask());
+  assert.deepEqual(await t.calls('Mask'),[{action:'Mask'}]);
+  assert(await t.page.evaluate(()=>wxGarde.masked()&&document.querySelector('#wxMask').open));
   assert.equal(await t.page.evaluate(()=>send('Detacher',{kind:'tableau',revision:1})),false);
   assert.equal((await t.calls('Detacher')).length,0);await t.end();
   console.log('Deuxième fenêtre · interrupteurs, trois vues en lecture seule, sélection, masquage et refus.')

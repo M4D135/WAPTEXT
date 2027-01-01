@@ -42,7 +42,11 @@ const read=async(t,name)=>{await t.page.locator(card(name)+' > .between button')
   assert.deepEqual(await asks(t),NAMES);assert.equal(await page.isDisabled('#sv-all'),false);
   const said=async n=>(await page.locator(card(n)).innerText()).replace(/\s+/g,' ');
   assert.match(await said('clock'),/Lu à .*Le serveur avance de 12 s.*30\/12\/2026 17:24:12 UTC.*± 1 s/);
-  assert.match(await said('licences'),/WAPT Enterprise ✓ Valide 1.*100 – \? Échéance inconnue – –.*1 licence sans activation indiquée/);
+  // Comparer la date complète du jeu simulé, y compris les jours 20 à 31.
+  const expiration=FULL.licences.rows[0].until.split('-').reverse().join('/');
+  const licences=await said('licences');
+  assert(licences.includes('WAPT Enterprise ✓ Valide '+expiration+' · dans 200 j 100 – ? Échéance inconnue – –'),licences);
+  assert.match(licences,/1 licence sans activation indiquée/);
   assert.match(await said('cabs'),/Fichiers CAB manquants 2 .*700 Mio/);
   assert.match(await said('sync'),/Version sur le serveur 14 Synchronisation en cours Non/);
   assert.match(await said('settings'),/Connexion Windows Activé Rapports –/);
@@ -54,7 +58,7 @@ const read=async(t,name)=>{await t.page.locator(card(name)+' > .between button')
   assert.equal(await page.isVisible(card('licences')),false);assert.match(await t.text('#sv-cards .note'),/WAPT a refusé : Licences déclarées\./);
   await page.getByRole('button',{name:'Réessayer'}).click();await reply(t,'licences',{rows:[]});
   assert.match(await said('licences'),/ne déclare aucune licence/);assert.equal(await page.isVisible('#sv-cards>.note'),false);
-  await read(t,'sync');await reply(t,'sync',{state:'absent'});assert.match(await said('sync'),/ne propose pas ce contrôle/);assert.doesNotMatch(await said('sync'),/14/);
+  await read(t,'sync');await reply(t,'sync',{state:'absent'});assert.match(await said('sync'),/ne propose pas ce contrôle/);assert.doesNotMatch(await said('sync'),/Version sur le serveur 14\b/);
   await read(t,'cabs');await t.answer('serverCard',{error:'La requête WAPT a échoué (HTTP 500).',closed:false});await settle(t);
   assert.match(await said('cabs'),/700 Mio.*HTTP 500.*Aucun nouvel essai automatique/);
   // Valeurs absentes, jamais zéro.
