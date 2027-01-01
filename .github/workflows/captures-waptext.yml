@@ -1,0 +1,71 @@
+name: WAPTEXT · Vérification visuelle sur données fictives
+on:
+  push:
+    branches: [codex/recette-waptext-31-a-34]
+    paths:
+      - .github/workflows/captures-waptext.yml
+      - recette/captures-ci.cjs
+
+permissions:
+  contents: read
+
+jobs:
+  interface:
+    if: github.repository == 'M4D135/WAPTEXT'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - version: '34'
+            revision: 6e82afb8145b81e836452baddac226f775ad9ac8
+          - version: '31'
+            revision: 67a516ee7589c0368c7df588ce3b0ca0913602d6
+          - version: '32'
+            revision: 1a34c805369fc9f13ae49bbaf7b030e719e35509
+          - version: '33'
+            revision: 5bc5a9deca3bbc49760d666308449502fd47b562
+    name: Interface 3.5-${{ matrix.version }}
+    env:
+      CANDIDAT: ${{ matrix.revision }}
+      WX_SCREENS: ${{ github.workspace }}/captures
+    steps:
+      - name: Lire le scénario et la révision exacte
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Préparer les données fictives et vérifier la source
+        run: |
+          set -eu
+          git worktree add --detach code "$CANDIDAT"
+          test "$(git -C code rev-parse HEAD)" = "$CANDIDAT"
+          git -C code rev-parse HEAD HEAD^{tree}
+          cp recette/captures-ci.cjs code/Tests/
+          npm install --no-audit --no-fund --ignore-scripts --no-save playwright@1.66.1
+          command -v google-chrome
+          echo "CHROME=$(command -v google-chrome)" >> "$GITHUB_ENV"
+      - name: Ouvrir les vues hors ligne
+        run: node code/Tests/captures-ci.cjs
+      - name: Conserver uniquement les images simulées et leur index
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: vues-3.5-${{ matrix.version }}
+          path: |
+            captures/[0-9][0-9]-*.png
+            captures/index.json
+          retention-days: 2
+          if-no-files-found: error
+          overwrite: true
+      - name: Tester les interactions de cette version
+        working-directory: code
+        run: |
+          set -eu
+          suites=(test-ecarts.js test-applications.js)
+          for f in test-demonstration.js test-deuxieme-fenetre.js test-serveur.js test-prereglages.js test-presenter.js; do
+            if test -f "Tests/$f"; then suites+=("$f"); fi
+          done
+          node Tests/toutes.js --jobs=2 "${suites[@]}"
