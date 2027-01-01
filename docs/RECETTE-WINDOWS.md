@@ -1,4 +1,44 @@
-# Recette Windows de WAPTEXT 3.5-31
+# Recette Windows de WAPTEXT 3.5-32
+
+Le 1er janvier 2027, la [compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/53125419038) du [code 50ee86c](https://github.com/M4D135/WAPTEXT/commit/50ee86ce2da94d6b339d0dd36f970b5c98be90ba) a validé **1 693 tests Rust, 150 suites JavaScript et 7 tests Python**. Le ZIP a ensuite été testé sur un [bureau Windows hébergé](https://github.com/M4D135/WAPTEXT/actions/runs/53130280510). Toutes les données de parc et d’annuaire employées pour ces vérifications sont fictives.
+
+Archive portable `WAPTEXT-3.5-32-Portable-x64.zip` de 9 712 775 octets. L’empreinte SHA-256 est `52f65d4137c3c412e37967b27c60bfa5d70659f6421dabb449228f8a5d94f7cc`. Le contrôle du contenu porte sur 34 fichiers dont trois exécutables, deux chargeurs WebView2, les recettes CLI, les mesures et l’interface assemblée.
+
+Le commit testé contient tout le code livré. Le contrôle de l’archive compare aussi son interface à l’assemblage du dépôt.
+
+## Contrôles de cette version
+
+Le [tableau de reprise](REPRISE.md#vérifier-la-35-32) associe chaque comportement à ses tests. Le guide [Suivre le parc et préparer une réunion](SUIVRE-ET-PRESENTER.md) décrit les parcours du technicien.
+
+| Ajout de la 3.5-32 | Vérifications sur données simulées |
+| --- | --- |
+| Résumés et changements | Conservation facultative, deux dates, notes et repères, relevé partiel, périmètre modifié, effacement et changement de compte. |
+| Seuils et sites | Franchissement unique, retour sous le seuil, lecture inconnue, ouverture des postes sans sélection et refus d’une carte désactivée. |
+| Modèles et conformité | Nouveaux widgets au format 2, paquet attendu, lecture incomplète et sélection de correctifs bloquée quand la fonction est coupée. |
+| Réunion | Lecture refusée, nouvel essai, étape sautée et référence de la semaine précédente. |
+| Présentation et fichiers | Pages vides, petits effectifs, notes, carte, version anonyme, annulation du choix de fichier et retour à un tableau antérieur. |
+
+## Bureau Windows hébergé
+
+Le bureau hébergé a repris le ZIP de la compilation indiquée, après contrôle de sa provenance et de son empreinte. Il a ouvert la console et l’atelier, enregistré les thèmes, importé les lieux et les codes, exporté le JSON et le ZIP privé, relu la configuration après réouverture et créé un tableau de supervision en démonstration. Le premier affichage WebView2 a pris 5 260 ms, sur un seul démarrage.
+
+Les données de parc et d’annuaire sont fictives. Les nouveautés bureautiques restent à vérifier dans les applications des destinataires.
+
+## Performances du portable
+
+Chaque série utilise 2 844 postes fictifs, cinq échauffements et 50 mesures. Le tableau donne le 95ᵉ percentile en millisecondes sur les trois passages intégrés au ZIP. Les percentiles ont été recalculés. Ces durées mesurent les calculs locaux, hors réseau et rendu de la fenêtre.
+
+| Calcul | GitHub Windows, plage en ms |
+| --- | ---: |
+| Filtre cumulatif | 0,930 à 1,500 |
+| Répartition des sites | 0,565 à 0,814 |
+| Plan de vagues | 5,187 à 7,614 |
+
+Sur le Mac, 1 645 tests Rust et 67 essais du préparateur ont réussi sur les données de test. Sur 150 suites JavaScript, 149 ont réussi au premier passage. La suite de recherche a dépassé son délai sous charge puis a réussi trois fois isolément, sans changement du seuil. Les 26 commandes de la console ont été comparées. Les tests ciblent aussi les fonctions désactivées, le changement de relevé et le refus des compositions enrichies sans numéro de format.
+
+Aucun domaine réel ni parc de production n’a été sollicité. Les droits, la réplication, les délégations et un vrai serveur WAPT restent à qualifier sur un banc isolé avant de retirer un outil existant.
+
+## Historique de recette de la 3.5-31
 
 Le 1er janvier 2027, la [compilation Windows x64](https://github.com/M4D135/WAPTEXT/actions/runs/53118438546) du [code 275bcc4](https://github.com/M4D135/WAPTEXT/commit/275bcc49232fdb419090d949e4919dd66a95fa2c) a validé **1 657 tests Rust, 146 suites JavaScript et 7 tests Python**. Le ZIP a ensuite été testé sur un [bureau Windows hébergé](https://github.com/M4D135/WAPTEXT/actions/runs/53122278238). Toutes les données de parc et d’annuaire employées pour ces vérifications sont fictives.
 
