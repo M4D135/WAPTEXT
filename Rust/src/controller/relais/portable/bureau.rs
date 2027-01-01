@@ -157,12 +157,9 @@ impl Page {
                             && el.CurrentIsPassword().is_ok_and(|p| p.as_bool())
                     }
                     "apiSubmit" => role == UIA_ButtonControlTypeId && nom == "Se connecter",
-                    "inventaire" => {
-                        role == UIA_ButtonControlTypeId
-                            && (nom == "Inventaire"
-                                || nom == "Postes"
-                                || nom.starts_with("Postes 4"))
-                    }
+                    // La barre latérale ajoute le nombre de postes au nom accessible.
+                    // Attendre le relevé de quatre lignes avant de demander la liste.
+                    "inventaire" => role == UIA_ButtonControlTypeId && nom == "Postes · 4",
                     "wxDetach" => role == UIA_ButtonControlTypeId && nom == "Détacher tout le parc",
                     "wxMaskButton" => role == UIA_ButtonControlTypeId && nom == "Masquer l’écran",
                     _ => false,
