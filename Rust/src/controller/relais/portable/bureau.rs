@@ -46,11 +46,11 @@ fn attendre<T>(etape: &str, mut action: impl FnMut() -> Option<T>) -> T {
 }
 
 impl App {
-    fn lancer(dir: &Path) -> Self {
+    fn lancer(dir: &Path, liaison: bool) -> Self {
         let exe = dir.join("WAPTEXT.exe");
         let p = Command::new(exe)
             .current_dir(dir)
-            .arg("--relais-stdio-v1")
+            .args(liaison.then_some("--relais-stdio-v1"))
             .env("LOCALAPPDATA", dir.join("session"))
             .env(
                 "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
@@ -157,6 +157,14 @@ impl Page {
                             && el.CurrentIsPassword().is_ok_and(|p| p.as_bool())
                     }
                     "apiSubmit" => role == UIA_ButtonControlTypeId && nom == "Se connecter",
+                    "inventaire" => {
+                        role == UIA_ButtonControlTypeId
+                            && (nom == "Inventaire"
+                                || nom == "Postes"
+                                || nom.starts_with("Postes 4"))
+                    }
+                    "wxDetach" => role == UIA_ButtonControlTypeId && nom == "Détacher tout le parc",
+                    "wxMaskButton" => role == UIA_ButtonControlTypeId && nom == "Masquer l’écran",
                     _ => false,
                 };
                 if correspond {
@@ -197,6 +205,16 @@ impl Page {
 #[test]
 #[ignore = "Réservé au bureau jetable avec archive DEV vérifiée"]
 fn zip_et_liaison() {
+    recette(true);
+}
+
+#[test]
+#[ignore = "Bureau Windows éphémère, archive de recette contrôlée"]
+fn projection_de_lecture() {
+    recette(false);
+}
+
+fn recette(liaison: bool) {
     assert_eq!(env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
     assert_eq!(
         env::var("RUNNER_ENVIRONMENT").as_deref(),
@@ -213,6 +231,16 @@ fn zip_et_liaison() {
         b"WAPTEXT-Portable-1\n"
     );
     assert!(!dir.join("WAPTEXT-Master.json").exists());
+    if !liaison {
+        let options = json!({"format":"WAPTEXT-Master-2","appearance":{
+            "format":"WAPTEXT-affichage","version":1,"display":{
+                "theme":"light","pane":"none","enabled":["secondWindow"],"readOnly":true
+            }
+        }})
+        .to_string();
+        assert!(crate::master::checked(&options).is_some());
+        fs::write(dir.join("WAPTEXT-Master.json"), options).unwrap();
+    }
     let session = dir.join("session");
     fs::create_dir(&session).unwrap();
     let profil = session.join("DEMO00-WaptExternalTools").join("Profil");
@@ -228,8 +256,8 @@ fn zip_et_liaison() {
         CoInitializeEx(None, COINIT_MULTITHREADED).ok().unwrap();
         CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).unwrap()
     };
-    {
-        let mut refus = App::lancer(&dir);
+    if liaison {
+        let mut refus = App::lancer(&dir, true);
         let rx = refus.reponses();
         refus.consentement(&ui, false);
         assert!(matches!(
@@ -239,9 +267,11 @@ fn zip_et_liaison() {
         assert!(refus.0.wait().unwrap().success());
         println!("Refus Windows vérifié, aucune trame");
     }
-    let mut app = App::lancer(&dir);
+    let mut app = App::lancer(&dir, liaison);
     let rx = app.reponses();
-    app.consentement(&ui, true);
+    if liaison {
+        app.consentement(&ui, true);
+    }
     let h = app.fenetre(w!("DEMO00.WAPTEXT.WebView2"), PCWSTR::null());
     let page = unsafe {
         Page {
@@ -263,12 +293,18 @@ fn zip_et_liaison() {
         invoquer(&b);
     }
     page.element("apiPass");
-    assert!(matches!(rx.try_recv(), Err(mpsc::TryRecvError::Empty)));
+    if liaison {
+        assert!(matches!(rx.try_recv(), Err(mpsc::TryRecvError::Empty)));
+    }
     assert_eq!(fs::read(&ini).unwrap(), reglages.as_bytes());
     assert!(page.serveur(&srv.origin));
     page.ecrire("apiUser", "pilote");
     page.ecrire("apiPass", "fictif");
     invoquer(&page.element("apiSubmit"));
+    if !liaison {
+        projection(&app, &page);
+        return;
+    }
     let lire = || {
         rx.recv_timeout(Duration::from_secs(35))
             .expect("Trame attendue")
@@ -314,4 +350,48 @@ fn zip_et_liaison() {
     assert!(appels[0].starts_with("POST /api/v3/login "));
     assert!(appels[1].starts_with("GET /api/v1/hosts?"));
     println!("Deux requêtes HTTPS locales, aucune pour les commandes Relais");
+}
+
+fn projection(app: &App, page: &Page) {
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::UI::Controls::LVM_GETITEMCOUNT;
+    let ouvrir = || {
+        invoquer(&page.element("wxDetach"));
+        let h = app.fenetre(w!("DEMO00.WAPTEXT.Consultation"), PCWSTR::null());
+        attendre("quatre lignes dans la liste native", || unsafe {
+            let enfant = GetWindow(h, GW_CHILD).ok()?;
+            let mut pid = 0;
+            GetWindowThreadProcessId(enfant, Some(&mut pid));
+            if pid != app.0.id() {
+                return None;
+            }
+            let lignes = SendMessageW(enfant, LVM_GETITEMCOUNT, None, None);
+            (lignes.0 == 4 && IsWindowVisible(h).as_bool()).then_some(())
+        });
+        h
+    };
+    let fermee = |h| {
+        attendre("fermeture de la consultation", || unsafe {
+            (!IsWindow(Some(h)).as_bool()).then_some(())
+        })
+    };
+    attendre("liste ou navigation", || {
+        page.controler("machineQuery")
+            .or_else(|| page.controler("inventaire"))
+    });
+    if page.controler("machineQuery").is_none() {
+        invoquer(&page.element("inventaire"));
+    }
+    let h = ouvrir();
+    println!("Liste native de lecture seule, quatre postes fictifs visibles");
+    unsafe {
+        PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0)).unwrap();
+    }
+    fermee(h);
+    let suivant = ouvrir();
+    println!("Fermeture de la liste puis réouverture vérifiées");
+    invoquer(&page.element("wxMaskButton"));
+    fermee(suivant);
+    assert!(app.0.id() > 0);
+    println!("Masquage de la console, fermeture de la projection vérifiée");
 }

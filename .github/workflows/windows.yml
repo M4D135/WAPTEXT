@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   windows-dev:
-    if: inputs.portable_run == '' && inputs.essais != 'liaison_portable'
+    if: inputs.portable_run == '' && inputs.essais != 'liaison_portable' && inputs.essais != 'projection_portable'
     name: Compiler, tester et vérifier les archives DEV
     runs-on: windows-latest
     timeout-minutes: 60
@@ -299,7 +299,7 @@ jobs:
           ./Tests/bureau-portable.ps1 -Archive (Get-ChildItem ci -File -Filter 'WAPTEXT-*-Portable-x64.zip').FullName
 
   liaison-portable:
-    if: inputs.essais == 'liaison_portable' && inputs.portable_run == ''
+    if: (inputs.essais == 'liaison_portable' || inputs.essais == 'projection_portable') && inputs.portable_run == ''
     name: Lire le parc fictif avec le connecteur Windows du ZIP
     runs-on: windows-latest
     timeout-minutes: 30
@@ -350,7 +350,9 @@ jobs:
           if (!(Test-Path $dev)) { throw 'Outils x64 absents' }
           "WX_VS=$dev" >> $env:GITHUB_ENV
           rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --no-self-update
-      - name: Vérifier les tubes, le consentement, les résultats et la révocation
+      - name: Vérifier le connecteur ou la fenêtre de consultation
+        env:
+          WX_PROJECTION: ${{ inputs.essais == 'projection_portable' }}
         shell: cmd
         working-directory: Rust
         run: |
@@ -358,7 +360,9 @@ jobs:
           cargo build --release --locked --manifest-path horaires\Cargo.toml || exit /b 1
           copy /Y horaires\target\release\Waptext-Horaires.exe horaires\paquet\Waptext-Horaires.exe || exit /b 1
           cargo run --locked --bin assembler -- --ecrire || exit /b 1
-          cargo test --locked --lib controller::relais::portable::bureau::zip_et_liaison -- --ignored --exact --nocapture > controle.txt 2>&1
+          set "ESSAI=zip_et_liaison"
+          if /I "%WX_PROJECTION%"=="true" set "ESSAI=projection_de_lecture"
+          cargo test --locked --lib controller::relais::portable::bureau::%ESSAI% -- --ignored --exact --nocapture > controle.txt 2>&1
           set "EXIT=%ERRORLEVEL%"
           type controle.txt
           if not "%EXIT%"=="0" exit /b 1
