@@ -34,6 +34,39 @@ thread_local! {
     static MODULE: Cell<Option<HINSTANCE>> = const { Cell::new(None) };
 }
 
+/// Uniquement le nom interne envoyé par le bureau de confiance. Jamais de
+/// poignée fournie par la page, ni d'activation à partir d'un autre programme.
+pub(super) fn activer(lien: Option<&Lien>, nom: &str) {
+    let Some(generation) = lien.and_then(|l| l.onglet(nom)) else {
+        return;
+    };
+    let cible = CADRES.with_borrow(|liste| {
+        liste
+            .iter()
+            .find(|o| {
+                o.nom == nom && o.generation == generation && o.vue.is_some() && !o.fermer.get()
+            })
+            .map(|o| o.h)
+    });
+    let Some(h) = cible else { return };
+    unsafe {
+        // Tous nos cadres appartiennent au même thread STA. Si l'utilisateur
+        // a déjà changé d'application, signaler la fenêtre sans l'interrompre.
+        let avant = GetForegroundWindow();
+        if !avant.0.is_null()
+            && GetWindowThreadProcessId(avant, None) == GetWindowThreadProcessId(h, None)
+        {
+            if IsIconic(h).as_bool() {
+                let _ = ShowWindow(h, SW_RESTORE);
+            }
+            let _ = SetForegroundWindow(h);
+        }
+        if GetForegroundWindow() != h {
+            let _ = FlashWindow(h, true);
+        }
+    }
+}
+
 pub(super) struct Bureau;
 impl Drop for Bureau {
     fn drop(&mut self) {
@@ -60,6 +93,7 @@ impl Drop for Cadre {
 extern "system" fn procedure(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
         match msg {
+            WM_INITMENUPOPUP => placement::preparer(h, wp),
             WM_SYSCOMMAND if placement::placer(h, wp) => return LRESULT(0),
             WM_CLOSE => {
                 CADRES.with_borrow(|liste| {

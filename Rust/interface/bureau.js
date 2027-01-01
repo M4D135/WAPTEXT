@@ -123,7 +123,7 @@
  // Le cadre Windows ne possède ni pont ni formulaire propre. Le nœud original
  // change de document et revient à son marqueur, y compris si le cadre se ferme.
  const dehors=new Map();
- const sortable=id=>available()&&can('secondWindow')&&can('tiling')&&chosen(id)&&(safe(id)||page===id)&&visited.includes(id)&&!dehors.has(id)&&!window.wxDemonstration?.active;
+ const sortable=id=>available()&&can('secondWindow')&&can('tiling')&&chosen(id)&&visited.includes(id)&&!dehors.has(id)&&!window.wxDemonstration?.active;
  let controle=0,apercu=null;
  function apercuPrincipal(){
   const suivant=dehors.has(page)&&safe(page)&&!blocked()?visited.find(k=>safe(k)&&!dehors.has(k)):null;
@@ -139,18 +139,27 @@
   }
   apercu.noeud.inert=true;apercu.noeud.hidden=false
  }
- function activer(id){
+ function activer(id,depuisBureau=false){
   const f=dehors.get(id);if(!f||!available()||!chosen(id))return;
   if(id!==page)show(id);
-  actualiser();if(page===id&&!f.w.closed)f.w.focus()
+  actualiser();
+  if(page!==id||f.w.closed||!depuisBureau||dehors.get(id)!==f)return;
+  // Seul le clic dans la console demande le premier plan. Le focus reçu
+  // par un autre cadre ne doit jamais provoquer une seconde activation.
+  if(window.chrome?.webview)window.chrome.webview.postMessage('WAPTEXT_'+id);
+  else f.w.focus()
  }
  function actualiser(){
   apercuPrincipal();
   for(const [id,f] of dehors){
-   if(f.w.closed||!chosen(id)||(!safe(id)&&page!==id)||!can('secondWindow')||!can('tiling')||window.wxGarde?.masked()){rattacher(id);continue}
+   if(f.w.closed||!chosen(id)||!can('secondWindow')||!can('tiling')||window.wxGarde?.masked()){rattacher(id);continue}
    f.repere.hidden=page!==id;
    const actif=page===id&&!blocked();
-   f.noeud.inert=f.inactif||!actif;f.noeud.hidden=false;
+   // Les pages exclues de la mosaïque restent détachées, sans aperçu inactif.
+   const inerte=f.inactif||!actif,prive=!actif&&!safe(id);
+   if(f.noeud.inert!==inerte)f.noeud.inert=inerte;
+   if(f.noeud.hidden!==prive)f.noeud.hidden=prive;
+   f.activer.classList.toggle('dk-prive',f.noeud.hidden);
    f.activer.hidden=actif;f.activer.disabled=blocked();
    if(f.d.body.className!==document.body.className)f.d.body.className=document.body.className;
    for(const cle of ['theme','density','motion','contrast','style','color']){
@@ -168,9 +177,10 @@
   // d’une autre saisie, d’un dialogue ou de l’écran de masquage.
   const actif=document.activeElement;
   const titre=tabs.contains(actif)?actif.closest('[data-tab-id]')?.dataset.tabId:null;
-  dehors.delete(id);wxDocuments.delete(id);apercuPrincipal();
+  dehors.delete(id);wxDocuments.delete(id);
   f.noeud.inert=f.inactif;f.noeud.hidden=id!==page;
   f.repere.replaceWith(f.noeud);
+  apercuPrincipal();
   if(devant!=null&&devant!==id){
    order=order.filter(x=>x!==id);const pos=order.indexOf(devant);
    order.splice(pos<0?order.length:pos,0,id)
@@ -185,7 +195,6 @@
  window.wxRattacher=nom=>{for(const id of dehors.keys())if(nom==='WAPTEXT_'+id)rattacher(id)};
  function sortir(id,x,y){
   close();if(!sortable(id))return;
-  if(!safe(id))rentrer();
   const w=window.open('about:blank','WAPTEXT_'+id,'popup,width=960,height=680'+(x?',left='+(x-100)+',top='+(y-20):''));
   if(!w||w.closed)return notice('Fenêtre indisponible. L’onglet reste ici.','warn');
   try{
@@ -204,7 +213,7 @@
    cadre.append(contenu);d.body.append(barre,cadre);
    const bouton=cmd('Activer '+label(id),'',()=>activer(id));bouton.className='dk-reprendre';cadre.append(bouton);
    const repere=el('div','dk-retour');
-   repere.append(cmd('Afficher la fenêtre · '+label(id),'external',()=>activer(id)),cmd('Rattacher ici','copy',()=>rattacher(id)));
+   repere.append(cmd('Afficher la fenêtre · '+label(id),'external',()=>activer(id,true)),cmd('Rattacher ici','copy',()=>rattacher(id)));
    last=null;tiles=[];arrangement='';teardown();
    if(apercu?.id===id){apercu.noeud.inert=apercu.avant;apercu.barre.remove();apercu=null}
    const noeud=$(id);noeud.before(repere);
@@ -230,7 +239,7 @@
    w.addEventListener('keydown',e=>{
     if(e.key==='Escape')annuler();
     if(e.altKey&&e.shiftKey&&e.code==='KeyD'){e.preventDefault();rattacher(id)}
-    if(e.altKey&&e.code==='KeyR'&&available()){e.preventDefault();rentrer()}
+    if(e.altKey&&e.code==='KeyR'&&available()){e.preventDefault();rattacher(id)}
    });
    w.addEventListener('pagehide',()=>rattacher(id),{once:true});
    w.addEventListener('focus',()=>{if(page!==id&&available())activer(id)});
@@ -246,7 +255,7 @@
   .observe(document.body,{attributes:true,subtree:true,attributeFilter:['open']});
  function go(id){
   close();if(!available()||!chosen(id))return;
-  if(dehors.has(id))return activer(id);
+  if(dehors.has(id))return activer(id,true);
   if(id===page){$(id).scrollIntoView({block:'nearest'});return}
   show(id)
  }
@@ -596,8 +605,6 @@
  new ResizeObserver(resizeDesk).observe(tree);
  pcView.watch(what=>{if(what.load||what.clear||what.mask)branches()});
  function visit(){
-  if(!safe(page))rentrer();
-  else for(const id of dehors.keys())if(!safe(id))rattacher(id);
   if(chosen(page))visited=[page,...visited.filter(x=>x!==page&&chosen(x))];
   apercuPrincipal();draw();queueMicrotask(()=>{paint();actualiser()})
  }

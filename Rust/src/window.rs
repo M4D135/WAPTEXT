@@ -146,6 +146,7 @@ fn fit(hwnd: HWND, controller: &ICoreWebView2Controller) -> WinResult<()> {
 extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
         match msg {
+            WM_INITMENUPOPUP => placement::preparer(hwnd, wp),
             WM_SYSCOMMAND if placement::commande(hwnd, wp) => return LRESULT(0),
             WM_CLOSE => {
                 // Seule la réponse du contrôleur peut valider une fermeture.
@@ -343,7 +344,7 @@ fn configure(
             })),
             &mut token,
         )?;
-        onglets::ecouter(&view, lien)?;
+        onglets::ecouter(&view, lien.clone())?;
         view.add_ProcessFailed(
             &ProcessFailedEventHandler::create(Box::new(|_, args| {
                 if let Some(e) = args {
@@ -369,6 +370,8 @@ fn configure(
                         // Un message texte ne peut pas imiter le signal de fermeture natif.
                         if json.trim_start().starts_with('{') {
                             let _ = incoming.send(json);
+                        } else if let Some(nom) = json.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
+                            onglets::activer(lien.as_ref(), nom);
                         }
                     }
                 }

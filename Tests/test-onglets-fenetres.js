@@ -57,6 +57,35 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{sta
    assert(await p.locator('#deskArrange').evaluate(n=>document.activeElement===n));
    await p.locator('#deskTabs [data-tab-key="Postes"]').focus();
    w=await ouvrir();
+   // Les pages hors mosaïque cohabitent sans afficher leur contenu inactif.
+   const autre=async id=>{
+    await p.bringToFront();
+    await p.evaluate(id=>show(id),id);
+    await p.locator('#deskArrange').focus();
+    return ouvrir()
+   };
+   const compte=await autre('Compte'),fiche=await autre('Accueil');
+   assert.equal(await p.locator('#deskTabs [data-detache]').count(),3);
+   assert(await compte.locator('#Compte').isHidden());
+   for(const id of ['Compte','Postes','Postes','Accueil']){
+    await p.bringToFront();
+    await p.locator('#deskTabs [data-tab-key="'+id+'"]').click();
+    await p.waitForFunction(id=>page===id&&!$(id).hidden,id);
+   }
+   assert.deepEqual(await p.evaluate(()=>natif.activations),['WAPTEXT_Compte','WAPTEXT_Postes','WAPTEXT_Postes','WAPTEXT_Accueil']);
+   await w.close();
+   await p.waitForFunction(()=>wxDocuments.size===2);
+   assert.equal(await p.inputValue('#machineQuery'),'PC-LAB-0007');
+   await fiche.keyboard.press('Alt+r').catch(e=>{if(!fiche.isClosed())throw e});
+   await p.waitForFunction(()=>wxDocuments.size===1&&wxDocuments.has('Compte'));
+   await p.locator('#deskArrange').focus();
+   await p.keyboard.press('Alt+r');
+   await p.waitForFunction(()=>wxDocuments.size===0);
+   assert.equal((await choix()).length,2);
+   await p.locator('#deskTabs [data-tab-key="Postes"]').click();
+   await p.locator('#deskTabs [data-tab-key="Postes"]').focus();
+   w=await ouvrir();
+   await autre('Compte');
    await p.evaluate(()=>wxGarde.mask());
    await p.waitForFunction(()=>wxDocuments.size===0&&document.querySelector('#wxMask').open);
    assert(!await p.evaluate(()=>document.activeElement.closest('#deskTabs')));

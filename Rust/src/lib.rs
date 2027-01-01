@@ -69,6 +69,8 @@ mod transport;
 mod voies;
 mod wads;
 mod waves;
+#[cfg(any(windows, test))]
+mod ecrans;
 #[cfg(windows)]
 mod window;
 mod workshop;
