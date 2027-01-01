@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   windows-dev:
-    if: inputs.portable_run == ''
+    if: inputs.portable_run == '' && inputs.essais != 'liaison_portable'
     name: Compiler, tester et vérifier les archives DEV
     runs-on: windows-latest
     timeout-minutes: 60
@@ -297,3 +297,69 @@ jobs:
         shell: powershell
         run: |
           ./Tests/bureau-portable.ps1 -Archive (Get-ChildItem ci -File -Filter 'WAPTEXT-*-Portable-x64.zip').FullName
+
+  liaison-portable:
+    if: inputs.essais == 'liaison_portable' && inputs.portable_run == ''
+    name: Lire le parc fictif avec le connecteur Windows du ZIP
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    env:
+      RUSTUP_TOOLCHAIN: 1.90.0-x86_64-pc-windows-msvc
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      PYTHONUTF8: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Vérifier la révision, le ZIP, son empreinte et son contenu
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $id = '53130675123'
+          $sha = '5d1332a9ba271e34ad175460513c438106ac921b'
+          if ($env:GITHUB_REPOSITORY -cne 'M4D135/WAPTEXT') { throw 'Dépôt inattendu' }
+          $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$id" | ConvertFrom-Json
+          if ($LASTEXITCODE -or $run.conclusion -ne 'success' -or $run.event -ne 'workflow_dispatch' -or
+              $run.head_sha -cne $sha -or $run.path -ne '.github/workflows/windows.yml' -or
+              $run.head_branch -ne 'codex/console-wapt-27' -or
+              $run.head_repository.full_name -cne $env:GITHUB_REPOSITORY) { throw 'Construction non conforme' }
+          gh run download $id -n WAPTEXT-windows-x64-DEV-non-signe -D ci
+          if ($LASTEXITCODE) { throw 'Archive indisponible' }
+          $zip = Get-Item 'ci/WAPTEXT-3.5-34-Portable-x64.zip'
+          if ((Get-FileHash $zip.FullName).Hash -ne '73e7e2c57dad96b37fd7196dca4ae18a6d4d187b6b9b4bd55f39d7c3e2cd3994') { throw 'ZIP inattendu' }
+          python -B Tests/verifier-portable.py $zip.FullName ci/SHA256.txt
+          if ($LASTEXITCODE) { throw 'Distribution non conforme' }
+          $dir = Join-Path $env:RUNNER_TEMP 'wx-liaison-zip'
+          if (Test-Path $dir) { throw 'Dossier déjà utilisé' }
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath $dir
+          if ((Get-FileHash (Join-Path $dir 'WAPTEXT.exe')).Hash -ne 'fab15372fad202f0c6abd37d3f208d3e71b4ca745b932bfd753bcc2ce63e5f69') { throw 'Exécutable inattendu' }
+          New-Item -ItemType Directory -Force "DEMO00-WaptExternalTools/pack/WAPTEXT/Web" | Out-Null
+          Copy-Item (Join-Path $dir 'WebView2Loader.dll') 'DEMO00-WaptExternalTools/pack/WAPTEXT/WebView2Loader.dll'
+          Write-Output "ZIP et exécutable de la construction $id validés"
+      - name: Préparer les outils de compilation du banc
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $dev = Join-Path $vs 'Common7\Tools\VsDevCmd.bat'
+          if (!(Test-Path $dev)) { throw 'Outils x64 absents' }
+          "WX_VS=$dev" >> $env:GITHUB_ENV
+          rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --no-self-update
+      - name: Vérifier les tubes, le consentement, les résultats et la révocation
+        shell: cmd
+        working-directory: Rust
+        run: |
+          call "%WX_VS%" -no_logo -arch=amd64 -host_arch=amd64 || exit /b 1
+          cargo build --release --locked --manifest-path horaires\Cargo.toml || exit /b 1
+          copy /Y horaires\target\release\Waptext-Horaires.exe horaires\paquet\Waptext-Horaires.exe || exit /b 1
+          cargo run --locked --bin assembler -- --ecrire || exit /b 1
+          cargo test --locked --lib controller::relais::portable::bureau::zip_et_liaison -- --ignored --exact --nocapture > controle.txt 2>&1
+          set "EXIT=%ERRORLEVEL%"
+          type controle.txt
+          if not "%EXIT%"=="0" exit /b 1
+          findstr /C:"1 passed; 0 failed" controle.txt >nul || exit /b 1
