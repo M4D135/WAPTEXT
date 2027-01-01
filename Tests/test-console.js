@@ -78,7 +78,18 @@ try{
  await nav('Postes');await screen('Postes');
  const main=page.locator('#main'),before=await main.boundingBox();
  const firstRow=page.locator('#machines tbody tr').first();
- assert((await firstRow.boundingBox()).y<420,'La sélection et la recherche laissent la place au tableau');
+ // Référence 1360 × 910 avec les deux rangées du bureau et le lot de 65 postes.
+ const menus=await page.locator('#deskMenus').boundingBox(),onglets=await page.locator('#deskStrip').boundingBox();
+ assert(menus.height>0&&onglets.height>0&&menus.y+menus.height<=onglets.y,'Menus au-dessus des onglets');
+ assert.equal((await page.locator('aside').first().boundingBox()).width,214);
+ assert.equal(await page.getAttribute('#machineSelected','data-count'),'65');
+ const ligne=await firstRow.boundingBox();
+ assert(Math.abs(ligne.y-452)<2,'Première ligne à 452 px dans la vue de référence, obtenu '+ligne.y);
+ const fin=await page.locator('#machines tbody tr.cx-host').nth(10).boundingBox();
+ assert(fin.y+fin.height<=before.y+before.height,'Onze lignes complètes dans la grille');
+ // Conserver aussi le budget initial du contenu hors bandeau.
+ const bandeau=await page.locator('#wxDesk').boundingBox();
+ assert(ligne.y-bandeau.height<420,'La sélection et la recherche laissent la place au tableau');
  await page.locator('#toggleHint').press('Enter');assert(await page.isVisible('#subtitle'));
  await page.locator('#toggleHint').press('Space');assert(await page.isHidden('#subtitle'));
  await page.locator('#toggleNav').press('Enter');assert(await page.isHidden('#nav'));

@@ -95,7 +95,7 @@ const watch=()=>{
    const {count,...got}=await eval_(()=>clavier.report(document.getElementById(page)));total+=count;note(view,got)
   }
   // Le cadre commun, puis chaque état fictif rendu par Rust, dans son écran.
-  await eval_(()=>clavier.open());for(let i=0;i<90;i++)await press('Tab');
+  await eval_(()=>clavier.open());const ajouts=await p.locator('#wxDesk button:visible,#deskTree button:visible,#deskTree summary:visible').count();for(let i=0;i<90+ajouts;i++)await press('Tab');
   {const {count,...got}=await eval_(()=>clavier.report(document.body,'main,dialog'));total+=count;note('cadre',got)}
   const states=[...Object.entries(nativeViews.views),...Object.entries(nativeViews.tree).map(([k,v])=>['Annuaire-'+k,v])].filter(([,v])=>v.html);
   assert.ok(states.length>90);

@@ -283,3 +283,9 @@ body>header .target-wrap:focus-within{border-color:var(--wx-accent);box-shadow:0
 .headline .dk-quick button{padding:4px 8px;min-height:27px;font-size:12px;color:var(--blue)}
 @media(max-width:1300px){.headline .dk-quick button span{display:none}}
 @media(max-width:960px){.headline .dk-quick{display:none}}
+
+/* Respecter le bord du conteneur défilant malgré le menu de bureau compact. */
+#main:has(#wxDesk:not([hidden])) :is(#dash-groups,#lotsBand){top:-5px}
+@media(min-width:1011px) and (max-height:820px){
+ #main:has(#wxDesk:not([hidden])) :is(#dash-groups,#lotsBand){top:-2px}
+}
