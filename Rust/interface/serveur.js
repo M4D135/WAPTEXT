@@ -28,7 +28,7 @@
  #serverDesk .sv-can li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 12px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px}
  #serverDesk .sv-can li:last-child{border:0}#serverDesk .sv-can small{display:block}
  #serverDesk .sv-can button{min-height:28px;padding:4px 9px;font-size:12px;min-width:68px}
- #serverDesk .sv-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr));gap:12px;align-items:start}
+ #serverDesk .sv-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(430px,100%),1fr));gap:12px;align-items:start}
  #serverDesk .srv-card{border:1px solid var(--line);border-radius:11px;padding:12px;display:grid;gap:8px;min-width:0;font-size:13px}
  #serverDesk .srv-card .wx-state{align-self:start}#serverDesk .srv-card h3{margin:0;font-size:14px}#serverDesk .srv-card .between{align-items:center}
  #serverDesk .srv-card dl{margin:0;display:grid;gap:4px}#serverDesk .srv-card dl>div{display:flex;gap:10px;justify-content:space-between;align-items:baseline}
@@ -97,7 +97,7 @@
   ['licences','Licences déclarées','Lit les licences enregistrées sur le serveur. Leur numéro ne s’affiche pas.',d=>d.rows.length?[table('Licences déclarées',d.rows,[
     node('product','Produit',r=>r.product||'–',r=>r.product||'',{pinned:true}),
     {key:'level',title:'État',value:r=>terms[r.level][0],cell(r,td){td.append(F.mark(terms[r.level][0],terms[r.level][1]))}},
-    node('until','Fin',r=>when(r.until),r=>r.until?F.date(r.until):''),
+    node('until','Fin',r=>when(r.until),r=>r.until?F.date(r.until):'',{fold:102}),
     node('count','Postes',r=>none(r.count)?'–':num(r.count),r=>none(r.count)?'':String(r.count))]),
     ...(d.rows.some(r=>!r.active)?[el('p','',F.plural(d.rows.filter(r=>!r.active).length,'licence')+' sans activation indiquée.')]:[])]:
    [el('p','','Le serveur ne déclare aucune licence.')]],

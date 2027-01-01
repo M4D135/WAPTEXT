@@ -51,6 +51,9 @@ const parc={
   const indices=(await t.calls('Waves'))[0].indices;
   assert.equal(indices.length,1);
   await t.answer('Waves',{revision:1,excluded:[],offline:[],waves:[{title:'Pilote',indices,online:1,sites:1}],total:1});
+  assert.equal(await t.text('#wavePlan > strong'),'1 vague · 1 poste retenu sur 1');
+  assert.equal(await t.text('#waveNumber option:checked'),'Pilote · 1 poste');
+  assert.equal(await t.text('#wavePlan summary'),'1 joignable · 1 site · Voir les postes de la vague');
   await t.click('#wxDemoUpgrade');await t.waiting('miseAJour');
   await t.asked('Exercice',{challenge:'1'});assert.equal((await t.decide(false)).approved,false);
   await t.answer('miseAJour',null,{ok:false,error:'Simulation annulée.'});

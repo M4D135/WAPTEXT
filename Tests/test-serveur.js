@@ -47,6 +47,8 @@ const read=async(t,name)=>{await t.page.locator(card(name)+' > .between button')
   const licences=await said('licences');
   assert(licences.includes('WAPT Enterprise ✓ Valide '+expiration+' · dans 200 j 100 – ? Échéance inconnue – –'),licences);
   assert.match(licences,/1 licence sans activation indiquée/);
+  const tableau=page.locator(card('licences')+' .tw-holder').first();
+  assert(await tableau.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Les colonnes des licences doivent tenir à 1 366 px');
   assert.match(await said('cabs'),/Fichiers CAB manquants 2 .*700 Mio/);
   assert.match(await said('sync'),/Version sur le serveur 14 Synchronisation en cours Non/);
   assert.match(await said('settings'),/Connexion Windows Activé Rapports –/);

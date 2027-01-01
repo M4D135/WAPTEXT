@@ -6,7 +6,8 @@ const assert=require('node:assert/strict'),{chromium}=require('playwright'),{sta
  const saves=t=>t.page.evaluate(()=>natif.calls.filter(q=>q.action==='SaveStyle').map(q=>q.style));
  const open=async(options={})=>{
   const t=await start(browser,{connect:false,viewport:{width:1366,height:768},...options,style:{disabled:[],origin:{disabled:'profile',thresholds:'default'},...options.style}});
-  await t.page.evaluate(()=>show('Reglages'));await t.answer('Studio',{module:'Reglages',html:'<p>Transferts</p>'});
+  await t.page.evaluate(()=>show('Reglages'));await t.answer('Studio',{module:'Reglages',revision:0,html:'<p>Transferts</p>'});
+  assert.doesNotMatch(await t.status(),/Vue indisponible|relevé modifié/);
   await t.click('#wxFeatures > summary');return t
  };
  const box=(t,key)=>t.page.locator('#wxFeatures [data-feature="'+key+'"]'),preset=(t,name)=>t.page.locator('#wxFeatures').getByRole('button',{name,exact:true}).click();

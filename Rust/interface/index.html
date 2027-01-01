@@ -1685,13 +1685,14 @@ const waveView=(()=>{
  const elem=(tag,text,id='')=>{const el=document.createElement(tag);el.textContent=text;if(id)el.id=id;return el};
  const btn=(name,id,fn)=>{const b=elem('button',name,id);b.type='button';b.className='outline';b.onclick=()=>{if(!locked())fn()};return b};
  const count=n=>Number(n).toLocaleString('fr-FR');
+ const accord=(n,nom,pluriel)=>window.wxFormat.plural(n,nom,pluriel);
  function discard(){plan=source=asked=null;if(mounted){result.replaceChildren();update()}}
  function update(){
   if(!mounted)return;
   const n=info()?.indices?.length||0;
   build.disabled=!n;$('waveUrgent').disabled=!n;$('wavePreview').hidden=!!plan;
   window.dispatchEvent(new Event('wxWaves'));
-  summary.textContent=n?count(n)+' postes dans la sélection active. Chaque vague remplace les cases cochées. Vérifiez la sélection avant Déployer.':'Cochez les résultats et levez les filtres qui masquent des postes pour préparer les vagues.'
+  summary.textContent=n?accord(n,'poste')+' dans la sélection active. Chaque vague remplace les cases cochées. Vérifiez la sélection avant Déployer.':'Cochez les résultats et levez les filtres qui masquent des postes pour préparer les vagues.'
  }
  function mount(){
   const target=$('machineWaves');if(!target||mounted)return;
@@ -1741,24 +1742,25 @@ const waveView=(()=>{
   source=request;plan=data;$('wavePreview').hidden=true;const hosts=window.wxSource.current()?.hosts||[];
   const row=elem('div','');row.className='pc-bar';
   const choice=elem('select','','waveNumber');choice.setAttribute('aria-label','Vague à examiner');
-  data.waves.forEach((v,i)=>choice.add(new Option(v.title+' · '+count(v.indices.length)+' postes',i)));
+  data.waves.forEach((v,i)=>choice.add(new Option(v.title+' · '+accord(v.indices.length,'poste'),i)));
   const details=elem('details',''),caption=elem('summary',''),names=elem('pre','','waveNames');names.style.maxHeight='140px';names.style.overflow='auto';
   details.append(caption,names);details.hidden=true;
   const describe=(ids,text)=>{details.hidden=false;caption.textContent=text;names.textContent=ids.map(i=>hosts[i]?.fqdn||hosts[i]?.name||'Nom manquant').join('\n');};
-  const preview=()=>{const v=plan?.waves[choice.selectedIndex];if(v)describe(v.indices,count(v.online)+' joignables · '+count(v.sites)+' sites · Voir les postes de la vague')};
+  const preview=()=>{const v=plan?.waves[choice.selectedIndex];if(v)describe(v.indices,accord(v.online,'joignable')+' · '+accord(v.sites,'site')+' · Voir les postes de la vague')};
   choice.onchange=preview;
   const choose=(ids,what)=>{
     if(!plan||!ids?.length||window.wxSource.current()?.revision!==plan.revision||!window.wxPostes.useBatch(ids,plan.revision)){
      notice('Les filtres ou le relevé ont changé. Vérifiez le périmètre avant de reprendre.','warn');return
     }
-    const msg=what+' · '+count(ids.length)+' postes cochés. Vérifiez la sélection avant Déployer.';
+    const msg=what+' · '+accord(ids.length,'poste coché','postes cochés')+'. Vérifiez la sélection avant Déployer.';
     summary.textContent=msg;notice(msg,'ok')
   };
   if(data.waves.length){row.append(choice,btn('Cocher cette vague','waveChoose',()=>{preview();choose(plan.waves[choice.selectedIndex].indices,plan.waves[choice.selectedIndex].title)}));preview()}
   const extra=(ids,label,id)=>{if(ids.length)row.append(btn(count(ids.length)+' '+label,id,()=>{describe(ids,count(ids.length)+' '+label);details.open=true}))};
   extra(data.excluded,'à vérifier','waveExcluded');extra(data.offline,'hors ligne ou inconnus','waveOffline');extra(held,'mis de côté','waveAside');extra(spare,'autres postes des mêmes sites','waveSpare');
   row.append(btn('Rétablir la sélection initiale','waveRestore',()=>choose(source.indices,'Sélection initiale')),btn('Fermer le plan','waveDiscard',discard));
-  result.append(elem('strong',count(data.waves.length)+' vagues · '+count(request.indices.length-data.excluded.length-data.offline.length-held.length-spare.length)+' retenus sur '+count(request.indices.length)),row,details);
+  const retenus=request.indices.length-data.excluded.length-data.offline.length-held.length-spare.length;
+  result.append(elem('strong',accord(data.waves.length,'vague')+' · '+accord(retenus,'poste retenu','postes retenus')+' sur '+count(request.indices.length)),row,details);
   if(data.waves.length)notice('Vagues préparées. Choisissez une vague puis contrôlez les postes.','ok');
   else notice('Aucune vague. Tous les postes choisis sont écartés, hors ligne ou d’état inconnu.','warn')
  }

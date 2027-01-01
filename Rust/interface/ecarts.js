@@ -74,11 +74,11 @@
   if(!window.wxPostes.focus(hosts,label))notice('Le parc a changé. Rouvrez les écarts.','warn')
  }
  const single=row=>row.host?toPostes([row.host.host],'Écart annuaire · '+row.name):card(row);
- const table=window.wxTableau.create({id:'adGaps',label:'Écarts entre WAPT et l’annuaire',tie:'name',sort:{key:'name',order:1},rowLabel:r=>r.name,open:single,
+ const table=window.wxTableau.create({id:'adGaps',wrap:true,label:'Écarts entre WAPT et l’annuaire',tie:'name',sort:{key:'name',order:1},rowLabel:r=>r.name,open:single,
   columns:[
-   {key:'name',title:'Poste',pinned:true,min:120,value:r=>r.name},
-   {key:'wapt',title:'WAPT',min:130,value:r=>r.wapt==='–'?'':r.wapt},
-   {key:'ad',title:'Annuaire',min:130,value:r=>r.ad==='–'?'':r.ad},
+   {key:'name',title:'Poste',pinned:true,min:120,fold:90,value:r=>r.name},
+   {key:'wapt',title:'WAPT',min:130,fold:90,value:r=>r.wapt==='–'?'':r.wapt},
+   {key:'ad',title:'Annuaire',min:130,fold:90,value:r=>r.ad==='–'?'':r.ad},
    {key:'state',title:'Compte',help:'État du compte ordinateur dans l’annuaire.',value:r=>r.computer?r.computer.enabled===true?'Activé':r.computer.enabled===false?'Désactivé':'':''},
    {key:'act',title:'Actions',act:true,min:250,value:()=>'',cell(r,td){
     const small=(label,run)=>{const b=el('button','link',label);b.type='button';b.setAttribute('aria-label',label+' · '+r.name);b.onclick=e=>{e.preventDefault();e.stopPropagation();run()};return b},fix=remedy(r);
@@ -86,9 +86,9 @@
      !r.computer&&['waptOnly','ghosts','outside'].includes(kind)&&small('Chercher dans l’annuaire',()=>studioView.link('prefillComputer',r.host.host)),fix&&small(...fix)));
     td.onclick=e=>e.preventDefault()
    }},
-   {key:'contact',title:'Dernier contact WAPT',min:190,sample:'30/12/2026 23:59 · il y a 59 min',value:r=>r.host?.contact??null,text:r=>r.host?.contact?window.wxFormat.date(r.host.host.contact,{relative:false}):'',cell:(r,td)=>{if(r.host?.contact)td.append(dateNode(r.host.host.contact));else td.textContent='–'}},
+   {key:'contact',title:'Dernier contact WAPT',min:190,fold:120,sample:'30/12/2026 23:59 · il y a 59 min',value:r=>r.host?.contact??null,text:r=>r.host?.contact?window.wxFormat.date(r.host.host.contact,{relative:false}):'',cell:(r,td)=>{if(r.host?.contact)td.append(dateNode(r.host.host.contact));else td.textContent='–'}},
    {key:'days',title:'Connexion AD',help:'Âge de la dernière connexion connue de l’annuaire. Windows ne la met à jour que toutes les une à deux semaines.',type:'number',value:r=>r.computer?.days??null,text:r=>Number.isFinite(r.computer?.days)?plural(r.computer.days,'jour'):''},
-   {key:'detail',title:'Constat',min:190,value:r=>r.detail}
+   {key:'detail',title:'Constat',min:190,fold:145,value:r=>r.detail}
   ],
   onCopy:rows=>send('Copy',{text:table.text(rows)},{direct:true,reply:r=>notice(r.ok?plural(rows.length,'ligne copiée','lignes copiées')+'.':r.error,r.ok?'ok':'error')}),
   empty:()=>unread(kind)||'Aucun écart de cette famille.'});
