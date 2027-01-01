@@ -91,6 +91,24 @@
  }
  const chosen=id=>$(id)?.classList.contains('page')&&allowed(id);
  const safe=id=>chosen(id)&&['Postes','Parc','Supervision','Depot','Applications','Operations','Lots','Accueil','Terrain','Annuaire','Analyse','Requetes','Garanties','Traiter','Inventaire'].includes(id);
+ // Adaptateur du contrôleur Rust. Seule la page locale de la fenêtre liée reçoit ce geste.
+ window.wxBureauLie=(id,revision,fin,index)=>{
+  const snap=window.wxSource?.current();
+  if(!available()||!snap||snap.stale||String(snap.revision)!==revision||!Number.isSafeInteger(fin)||Date.now()>=fin||
+     !safe(page)||window.wxDemonstration?.active||!can('Console')||!can('Postes')||
+     moving||!panel.hidden||document.activeElement?.matches('input,textarea,select,[contenteditable=true]'))return false;
+  if(id===null)return index===null;
+  if(!safe(id))return false;
+  const h=index===null?null:snap.hosts[index];
+  if(index!==null&&(!Number.isSafeInteger(index)||index<0||id!=='Accueil'||!can('relations')||!h||wxSource.hostIndex(h)!==index))return false;
+  if(h&&!wxSource.selectTarget(h,true))return false;
+  if(page!==id||h)show(id);
+  if(tiles.length)paint();
+  const el=$(id);
+  if(snap!==wxSource.current()||page!==id||el.hidden||el.inert||!el.getClientRects().length||window.wxGarde?.masked())return false;
+  if(h){const current=wxSource.findHost();if(current.length!==1||current[0]!==h)return false}
+  return true
+ };
  const close=()=>{panel.hidden=true;panel.replaceChildren();origin?.setAttribute('aria-expanded','false');origin=null};
  function menu(b,title,buttons){
   if(!available())return;

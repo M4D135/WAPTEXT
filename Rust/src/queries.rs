@@ -1913,3 +1913,8 @@ mod tests {
         }
     }
 }
+
+/// Identifiant déjà observable dans la projection WAPT de la session.
+pub(crate) fn compte_observe(compte: &str) -> bool {
+    inventory::account_name(compte, false)
+}

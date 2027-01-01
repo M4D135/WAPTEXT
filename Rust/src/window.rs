@@ -31,6 +31,7 @@ use windows::{
 
 mod seconde;
 mod placement;
+mod pilotage;
 
 const CLASS: PCWSTR = w!("DEMO00.WAPTEXT.WebView2");
 const HOST: PCWSTR = w!("waptext.invalid");
@@ -401,6 +402,7 @@ pub(crate) fn run(
     root: &Path,
     mode: Mode,
     partage: Option<&crate::controller::seconde::Lien>,
+    navigation: Option<Receiver<crate::controller::relais::navigation::Requete>>,
     mut handler: impl FnMut(String) + 'static,
     replies: Receiver<String>,
 ) -> Result<(), String> {
@@ -516,6 +518,11 @@ pub(crate) fn run(
         }
         if mode == Mode::Console {
             taskbar.tick(hwnd);
+            if initialized && !closing {
+                if let (Some(rx),Some(view))=(&navigation,core.as_ref().filter(|v|trusted(v))) {
+                    if let Ok(demande)=rx.try_recv() {pilotage::afficher(hwnd,view,demande);}
+                }
+            }
             if let Some(lien) = partage.filter(|_| !closing) {
                 let echec = secondaire.suivre(hwnd, lien).is_err();
                 placement::actualiser(hwnd, secondaire.cadre(), !echec && lien.placement());

@@ -108,11 +108,15 @@ pub(crate) fn journal() -> Value {
     let events = EVENTS.lock().unwrap_or_else(|e| e.into_inner());
     json!(&*events)
 }
-fn log(name: &str, origin: Origin, revision: u64, id: u64, status: &'static str) {
-    let name = COMMANDS
-        .iter()
-        .find(|(k, _)| *k == name)
-        .map_or("unknown", |e| e.0);
+fn connu(name: &str) -> bool {
+    COMMANDS.iter().any(|(key, _)| *key == name)
+        || matches!(
+            name,
+            "workspace.open" | "workspace.focus" | "inventory.by_user" | "inventory.open"
+        )
+}
+pub(crate) fn log(name: &str, origin: Origin, revision: u64, id: u64, status: &'static str) {
+    let name = if connu(name) { name } else { "unknown" };
     let origin = match origin {
         Origin::Gui => "gui",
         Origin::Cli => "cli",
@@ -173,9 +177,7 @@ mod tests {
         assert!(!rows.is_empty() && rows.len() <= 128);
         for row in rows {
             assert_eq!(row.as_object().unwrap().len(), 7);
-            assert!(
-                row["name"] == "unknown" || COMMANDS.iter().any(|(key, _)| row["name"] == *key)
-            );
+            assert!(row["name"] == "unknown" || connu(row["name"].as_str().unwrap()));
             assert!(!row.to_string().contains("FRAGMENT-INCONNU"));
         }
     }

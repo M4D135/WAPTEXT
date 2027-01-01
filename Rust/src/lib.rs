@@ -397,9 +397,13 @@ fn app() -> Result<(), String> {
     if !root.join("Web/index.html").is_file() {
         return Err("Interface WAPTEXT introuvable.".into());
     }
+    let (pilotage,navigation) = if liaison && controller::relais::pilotage() {
+        let (pilotage,navigation)=controller::relais::navigation::paire();
+        (Some(pilotage),Some(navigation))
+    } else {(None,None)};
     let (to_view, from_engine) = mpsc::channel::<String>();
     if args.test {
-        return window::run(root, window::Mode::Verification, None, |_| {}, from_engine);
+        return window::run(root, window::Mode::Verification, None, None, |_| {}, from_engine);
     }
     let (tx, rx) = mpsc::channel::<Evenement>();
     let home = root.to_path_buf();
@@ -415,7 +419,7 @@ fn app() -> Result<(), String> {
             console.seconde = partage;
             let mut moteur = Moteur::new(console, registre, to_view, retour);
             if liaison {
-                moteur.lier();
+                moteur.lier(pilotage);
             }
             moteur.tourner(&rx)
         })
@@ -426,6 +430,7 @@ fn app() -> Result<(), String> {
         root,
         window::Mode::Console,
         Some(&seconde),
+        navigation,
         move |s| {
             // Le contrôleur est prévenu, pour répondre si la demande attendait.
             let suite = if stops(&s, &registre) {
@@ -450,7 +455,7 @@ fn app() -> Result<(), String> {
     // Une page neuve ne reçoit ni les réponses ni le canal de la console.
     if let Some(options) = exercice {
         let (vue, messages) = mpsc::channel();
-        window::run(root, window::Mode::Demonstration, None, options.pont(vue), messages)?;
+        window::run(root, window::Mode::Demonstration, None, None, options.pont(vue), messages)?;
     }
     Ok(())
 }

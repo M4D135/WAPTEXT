@@ -818,9 +818,14 @@
  }
  let selectedTarget='';
  $('target').addEventListener('input',()=>{selectedTarget=''});
- function selectTarget(h){
+ function selectTarget(h,unique=false){
   const n=h?(clean(h.fqdn).replace(/\.$/,'')||name(h)):'';
   const safe=n&&valid(n)&&(!h.name||lower(n).split('.')[0]===lower(h.name).split('.')[0]);
+  // Lors d’une ouverture assistée, laisser la cible précédente intacte en cas de doute.
+  if(unique===true){
+   const dns=v=>lower(v).replace(/\.$/,'');
+   if(!safe||!h||byName().some(other=>other!==h&&[dns(other.fqdn),dns(other.name)].includes(dns(n))))return false
+  }
   if(!safe){
    if(h||selectedTarget&&pc()===selectedTarget){$('target').value='';updateTarget()}
    selectedTarget='';

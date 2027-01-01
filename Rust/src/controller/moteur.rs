@@ -383,8 +383,8 @@ impl<'a> Moteur<'a> {
         }
     }
     #[cfg(windows)]
-    pub(crate) fn lier(&mut self) {
-        self.liaison = super::relais::Canal::open().ok();
+    pub(crate) fn lier(&mut self, bureau:Option<super::relais::navigation::Bureau>) {
+        self.liaison = super::relais::Canal::open(bureau).ok();
     }
 
     /// Boucle du contrôleur, jusqu’à la fermeture de la fenêtre.

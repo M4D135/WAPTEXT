@@ -8,6 +8,9 @@ use std::io::{BufRead, Read, Write};
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender, TryRecvError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+pub(crate) mod navigation;
+mod rapprochement;
+
 const LIMIT: usize = 16_384;
 
 #[derive(Deserialize)]
@@ -67,11 +70,14 @@ impl Session {
         }
     }
 
-    fn announce(&self) -> [Value; 3] {
+    fn announce(&self, c: &Controller<'_>, pilotage: bool) -> [Value; 3] {
         let revision = self.revision;
-        let commands: Vec<_> = COMMANDS.iter().map(|(name, description)| {
+        let mut commands: Vec<_> = COMMANDS.iter().map(|(name, description)| {
             json!({"name":name, "description":description, "effect":"read", "params":{}})
         }).collect();
+        if pilotage {
+            navigation::catalogue(&mut commands, c);
+        }
         [
             json!({"v":1,"op":"link","source":{"app":"WAPTEXT","reference":"inventory",
              "revision":revision,"title":"Inventaire WAPT","excerpt":"Comptages et sections autorisées.","draft":false}}),
@@ -119,6 +125,7 @@ impl Session {
 }
 
 pub(super) struct Canal {
+    bureau: Option<navigation::Bureau>,
     incoming: Receiver<Call>,
     outgoing: SyncSender<Value>,
     session: Option<Session>,
@@ -135,7 +142,7 @@ impl Drop for Canal {
 
 impl Canal {
     /// Les entrées et sorties lentes ne bloquent ni un masquage ni une fermeture.
-    pub(super) fn open() -> std::io::Result<Self> {
+    pub(super) fn open(bureau: Option<navigation::Bureau>) -> std::io::Result<Self> {
         let (send, incoming) = sync_channel(1);
         let (outgoing, receive) = sync_channel(4);
         std::thread::Builder::new()
@@ -159,6 +166,7 @@ impl Canal {
                 }
             })?;
         Ok(Self {
+            bureau,
             incoming,
             outgoing,
             session: None,
@@ -184,17 +192,41 @@ impl Canal {
             if !session.active(c) || !valid() {
                 return false;
             }
-            let intro = session.announce();
+            let intro = session.announce(c, self.bureau.is_some());
             self.session = Some(session);
             return intro.into_iter().all(|v| self.outgoing.try_send(v).is_ok());
         }
         let Some(link) = self.session.as_mut().filter(|link| link.active(c)) else {
             return false;
         };
+        if let Some(bureau) = self.bureau.as_mut().filter(|b| b.attend()) {
+            return matches!(self.incoming.try_recv(), Err(TryRecvError::Empty))
+                && valid()
+                && bureau.verifier(c, &self.outgoing);
+        }
         match self.incoming.try_recv() {
             Err(TryRecvError::Empty) => true,
             Err(TryRecvError::Disconnected) => false,
             Ok(_) if !valid() => false,
+            Ok(q)
+                if matches!(
+                    q.name.as_str(),
+                    navigation::OPEN
+                        | navigation::FOCUS
+                        | navigation::BY_USER
+                        | navigation::INVENTORY_OPEN
+                ) =>
+            {
+                if self
+                    .bureau
+                    .as_mut()
+                    .is_some_and(|b| b.demander(link, c, &q))
+                {
+                    return true;
+                }
+                lectures::denied(&q.name, link.revision, q.id);
+                false
+            }
             Ok(q) => link
                 .answer(c, q)
                 .is_some_and(|v| self.outgoing.try_send(v).is_ok()),
@@ -224,6 +256,19 @@ pub(crate) fn consent() -> bool {
         MessageBoxW(None,
             w!("Le programme qui lance WAPTEXT demande les comptages du parc et les noms des sections accessibles. Son identité n’est pas vérifiée par WAPTEXT. Autoriser ces lectures pendant cinq minutes pour ce relevé uniquement ?"),
             w!("WAPTEXT · Liaison locale"), MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES
+    }
+}
+
+#[cfg(windows)]
+pub(crate) fn pilotage() -> bool {
+    use windows::core::w;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        MessageBoxW, IDYES, MB_DEFBUTTON2, MB_ICONQUESTION, MB_YESNO,
+    };
+    unsafe {
+        MessageBoxW(None,
+            w!("Autoriser aussi le programme lié à afficher les vues de consultation et à demander le premier plan ? Une recherche de postes par compte nécessitera votre accord à chaque fois et pourra communiquer les noms et identifiants correspondants. Choisissez Non pour conserver seulement les trois lectures."),
+            w!("WAPTEXT · Navigation facultative"), MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES
     }
 }
 
@@ -258,6 +303,7 @@ mod tests {
         let (send, incoming) = sync_channel(1);
         let (outgoing, messages) = sync_channel(4);
         let mut canal = Canal {
+            bureau: None,
             incoming,
             outgoing,
             session: None,
@@ -312,5 +358,157 @@ mod tests {
         for wire in [vec![b'a'; LIMIT + 1], b"{}\n".to_vec(), vec![0xff, b'\n']] {
             assert!(read(&mut Cursor::new(wire)).is_none());
         }
+    }
+    fn observees() -> Controller<'static> {
+        let mut c = sample();
+        c.session.hosts = vec![
+            json!({"uuid":"alpha","name":"PC-01","relationUsers":[
+                {"account":"SITE\\test","source":"connected"},
+                {"account":"SITE\\test","source":"last"}]}),
+            json!({"uuid":"beta","name":"PC-02","relationUsers":[{"account":"SITE\\test","source":"last"}]}),
+            json!({"uuid":"gamma","name":"PC-03","relationUsers":[{"account":"AUTRE\\test","source":"connected"}]}),
+            json!({"uuid":"delta","name":"PC-04","user":"SITE\\test","relationUsers":[{"account":"SITE\\test","source":"wmi"}]}),
+        ].into();
+        c
+    }
+
+    fn demande(id: u64, nom: &str, args: Value) -> Call {
+        let mut q = call(nom, id);
+        q.args = args.as_object().unwrap().clone();
+        q
+    }
+
+    #[test]
+    fn les_comptes_ne_sont_jamais_devines() {
+        let mut c = observees();
+        let trouver = |c: &Controller<'_>, user| rapprochement::chercher(c, user).map(|v| v.len());
+        assert_eq!(trouver(&c, "site\\TEST"), Some(2));
+        for nom in ["test", "tes", "test@site", "SITE\\te"] {
+            assert_eq!(trouver(&c, nom), Some(0));
+        }
+        for nom in [
+            "*",
+            "",
+            "  test",
+            "a\nb",
+            "SITE\\test$",
+            "xx\\test@site",
+            "a\\b\\c",
+        ] {
+            assert_eq!(trouver(&c, nom), None);
+        }
+        c.disabled = json!(["relations"]);
+        assert_eq!(trouver(&c, "SITE\\test"), None);
+        c.disabled = json!([]);
+        let mut rows = c.session.hosts.to_vec();
+        rows[3]["uuid"] = json!("ALPHA");
+        c.session.hosts = rows.into();
+        assert_eq!(trouver(&c, "SITE\\test"), None);
+    }
+
+    #[test]
+    fn consentement_et_accuse_obligatoires_pour_la_fiche() {
+        let c = observees();
+        let (bureau, fenetre) = navigation::paire();
+        let (send, incoming) = sync_channel(1);
+        let (outgoing, rx) = sync_channel(4);
+        let mut canal = Canal {
+            bureau: Some(bureau),
+            incoming,
+            outgoing,
+            session: None,
+            until: Instant::now() + Duration::from_secs(30),
+        };
+        assert!(canal.tick(&c, || true));
+        let trames: Vec<_> = rx.try_iter().collect();
+        let cmds = trames[2]["commands"].as_array().unwrap();
+        assert_eq!(cmds.len(), 7);
+        assert!(cmds.iter().any(|e| e["name"] == "inventory.by_user"
+            && e["params"] == json!({"user":"text"})
+            && e["effect"] == "read"));
+        let mut agir = |q, autoriser, accord, focus| {
+            send.send(q).unwrap();
+            assert!(canal.tick(&c, || true));
+            assert!(rx.try_recv().is_err());
+            let geste = fenetre.try_recv().unwrap();
+            assert_eq!(geste.confirmation.is_some(), accord);
+            assert_eq!(geste.focus(), focus);
+            let code = geste.script();
+            for champ in ["SITE", "alpha", "beta", "PC-0"] {
+                assert!(!code.contains(champ));
+            }
+            geste.finir(autoriser);
+            assert!(canal.tick(&c, || true));
+            let r = rx.try_recv().unwrap();
+            assert_eq!(r["ok"], autoriser);
+            r["value"].clone()
+        };
+        let recherche = |n| demande(n, "inventory.by_user", json!({"user":"SITE\\test"}));
+        assert_eq!(agir(recherche(1), false, true, false), Value::Null);
+        let machines = agir(recherche(2), true, true, false);
+        assert_eq!(
+            machines,
+            json!({"machines":[{"id":"alpha","name":"PC-01"},{"id":"beta","name":"PC-02"}]})
+        );
+        assert_eq!(
+            agir(
+                demande(3, "inventory.open", json!({"id":"beta"})),
+                true,
+                true,
+                false
+            ),
+            json!({"opened":true})
+        );
+        assert_eq!(
+            agir(
+                demande(4, "workspace.open", json!({"section":"Postes"})),
+                false,
+                false,
+                false
+            ),
+            Value::Null
+        );
+        assert_eq!(
+            agir(call("workspace.focus", 5), true, false, true),
+            json!({"focused":true})
+        );
+        send.send(demande(6, "inventory.open", json!({"id":"alpha"})))
+            .unwrap();
+        assert!(!canal.tick(&c, || true));
+        let trace = lectures::journal().to_string();
+        for champ in ["SITE", "alpha", "beta", "PC-0"] {
+            assert!(!trace.contains(champ));
+        }
+    }
+
+    #[test]
+    fn le_masquage_et_les_droits_priment_sur_le_pilotage() {
+        let mut c = observees();
+        let (mut bureau, rx) = navigation::paire();
+        let mut s = Session::new(7);
+        let mut intro = s.announce(&c, false);
+        assert_eq!(intro[2]["commands"].as_array().unwrap().len(), 3);
+        c.disabled = json!(["relations", "Depot"]);
+        intro = s.announce(&c, true);
+        assert_eq!(intro[2]["commands"].as_array().unwrap().len(), 5);
+        for q in [
+            demande(1, "workspace.open", json!({"section":"Depot"})),
+            demande(2, "workspace.open", json!({"section":"Compte"})),
+            demande(3, "workspace.focus", json!({"x":42})),
+            demande(
+                4,
+                "workspace.open",
+                json!({"section":"Postes","envoi":true}),
+            ),
+            demande(5, "inventory.by_user", json!({"user":"SITE\\test"})),
+            demande(6, "inventory.open", json!({"id":"alpha"})),
+        ] {
+            assert!(!bureau.demander(&mut s, &c, &q));
+        }
+        assert!(rx.try_recv().is_err());
+        assert!(bureau.demander(&mut s, &c, &call("workspace.focus", 7)));
+        let q = rx.try_recv().unwrap();
+        drop(bureau);
+        assert!(!q.valide());
     }
 }
