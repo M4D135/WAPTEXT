@@ -27,6 +27,7 @@ struct Cadre {
     debut: Option<Ouverture>,
     vue: Option<ICoreWebView2Controller>,
     fermer: Rc<Cell<bool>>,
+    position: Option<crate::ecrans::Position>,
 }
 
 thread_local! {
@@ -199,7 +200,7 @@ pub(super) fn ecouter(view: &ICoreWebView2, lien: Option<Lien>) -> WinResult<()>
                 };
                 let mut geste = Default::default();
                 demande.IsUserInitiated(&mut geste)?;
-                if !geste.as_bool() || read_string(|p| demande.Uri(p))? != "about:blank" {
+                if read_string(|p| demande.Uri(p))? != "about:blank" {
                     return Ok(());
                 }
                 let details: ICoreWebView2NewWindowRequestedEventArgs2 = demande.cast()?;
@@ -208,6 +209,11 @@ pub(super) fn ecouter(view: &ICoreWebView2, lien: Option<Lien>) -> WinResult<()>
                     return Ok(());
                 };
                 if CADRES.with_borrow(|liste| liste.iter().any(|o| o.nom == nom)) {
+                    return Ok(());
+                }
+                // Hors geste, seule la reprise nominative de ce lancement est permise.
+                let position = reprise::prendre(&nom, generation);
+                if !geste.as_bool() && position.is_none() {
                     return Ok(());
                 }
                 let env = parent.cast::<ICoreWebView2_2>()?.Environment()?;
@@ -219,6 +225,7 @@ pub(super) fn ecouter(view: &ICoreWebView2, lien: Option<Lien>) -> WinResult<()>
                     debut: None,
                     vue: None,
                     fermer: Rc::default(),
+                    position,
                 };
                 let (tx, attente) = mpsc::sync_channel(1);
                 cadre.debut = Some(Ouverture {
@@ -288,10 +295,44 @@ impl Cadre {
             fit(self.h, &ctrl)?;
             debut.demande.SetNewWindow(&view)?;
             drop(self.debut.take());
-            let _ = ShowWindow(self.h, SW_SHOWNORMAL);
+            let affichage = if let Some(p) = self.position.take() {
+                let _ = placement::reprendre(self.h, &p, false);
+                if p.agrandi {
+                    SW_SHOWMAXIMIZED
+                } else {
+                    SW_SHOWNOACTIVATE
+                }
+            } else {
+                SW_SHOWNORMAL
+            };
+            let _ = ShowWindow(self.h, affichage);
         }
         Ok(true)
     }
+}
+
+pub(super) fn positions(
+    lien: &Lien,
+) -> Option<std::collections::BTreeMap<String, crate::ecrans::Position>> {
+    let liste = CADRES.with_borrow(|liste| {
+        liste
+            .iter()
+            .filter(|o| !o.fermer.get())
+            .map(|o| (o.nom.clone(), o.generation, o.h, o.vue.is_some()))
+            .collect::<Vec<_>>()
+    });
+    liste
+        .into_iter()
+        .map(|(nom, g, h, prete)| {
+            if !prete || lien.onglet(&nom) != Some(g) {
+                return None;
+            }
+            Some((
+                nom.strip_prefix("WAPTEXT_")?.to_owned(),
+                placement::position(h)?,
+            ))
+        })
+        .collect()
 }
 
 pub(super) fn suivre(lien: Option<&Lien>, principale: Option<&ICoreWebView2>) {

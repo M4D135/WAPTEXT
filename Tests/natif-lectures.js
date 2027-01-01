@@ -52,6 +52,13 @@ function bridge(options){
  window.chrome.webview={
   addEventListener(event,fn){if(event==='message')listeners.push(fn)},
   postMessage(message){
+   if(options.init?.windowLayout&&typeof message==='string'&&message.startsWith('Disposition:')){
+    (natif.dispositions??=[]).push(message.slice(12));
+    if(message==='Disposition:pret')queueMicrotask(()=>window.wxDisposition(options.disposition||{active:true,bureau:null,onglets:[]}));
+    if(message.startsWith('Disposition:manuel:'))queueMicrotask(()=>window.wxDisposition({sauve:true}));
+    if(message==='Disposition:oublier')queueMicrotask(()=>window.wxDisposition({oublie:true}));
+    return
+   }
    if(typeof message==='string'&&message.startsWith('WAPTEXT_')){
     (natif.activations??=[]).push(message);
     wxDocuments.get(message.slice(8))?.defaultView?.focus();return

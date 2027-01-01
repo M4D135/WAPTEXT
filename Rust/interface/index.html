@@ -3259,6 +3259,7 @@ function deliver(action,response,data,asked){
     window.wxPins?.init?.(data.pins||[],data.portablePins||[]);initialTarget=str(data.target);initialIP=str(data.ip);$('target').value=initialTarget;
     profileData(data);show(data.page,null,false,true);notice(data.message||'Prêt.');window.wxVues?.init?.(data.hostViews);window.wxCarnet?.init(data.notes);window.wxGaranties?.init(data.notes);window.wxSource?.init?.(data);window.wxReprise?.propose(data);window.wxEtat.init(data);window.wxAide.init(data.help);
     if(data.link)window.wxLiens.start(data.link);
+    if(data.windowLayout===true&&!window.wxDemonstration?.active)window.wxBureauPret?.();
     if(data.masterRefused){
      // Le bandeau est vite remplacé par la détection du serveur. Cette carte reste.
      const alert=el('div','card master-refused',data.masterRefused);

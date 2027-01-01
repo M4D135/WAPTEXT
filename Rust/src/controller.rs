@@ -485,7 +485,18 @@ impl<'a> Controller<'a> {
         // Seule la vraie fenêtre lit les messages de l’icône. Un banc d’essai ne
         // doit pas les recevoir comme des demandes.
         result["taskbar"] = json!(cfg!(all(windows, not(test))));
+        result["windowLayout"] = json!(cfg!(all(windows, not(test))) && !self.off("tiling"));
         result["page"] = json!(self.page);
+        #[cfg(windows)]
+        if result["windowLayout"] == true && self.page == "Parc" && self.link.is_empty()
+            && self.initial.0.is_empty() && self.initial.1.is_empty() && !self.off("Postes")
+        {
+            // Le Trio s'ouvre sur l'inventaire. Aucun outil, cible ou lien explicite n'est remplacé.
+            if prefs::fenetres(None).ok().flatten().as_deref().and_then(crate::ecrans::Plan::lire)
+                .is_some_and(|p| p.bureau["panes"].as_array().is_some_and(|v| v.iter().any(|id| id=="Postes"))) {
+                result["page"] = json!("Postes");
+            }
+        }
         result["target"] = json!(self.initial.0);
         result["ip"] = json!(self.initial.1);
         if !self.link.is_empty() {

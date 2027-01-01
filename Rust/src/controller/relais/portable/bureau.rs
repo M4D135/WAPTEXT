@@ -679,7 +679,7 @@ fn onglets() {
         thread::sleep(Duration::from_millis(180));
     };
     let mut libres = Vec::new();
-    for (nom, titre) in [
+    let titres = [
         ("Inventaire", w!("WAPTEXT · Inventaire")),
         ("Fiche du poste", w!("WAPTEXT · Fiche du poste")),
         ("Dépôt privé", w!("WAPTEXT · Dépôt privé")),
@@ -692,7 +692,8 @@ fn onglets() {
         ("Suivi", w!("WAPTEXT · Suivi")),
         ("Lots", w!("WAPTEXT · Lots")),
         ("WADS", w!("WAPTEXT · wads")),
-    ] {
+    ];
+    for (nom, titre) in titres {
         let id = format!("onglet-{nom}");
         bureau(&id);
         page.bouton(&id);
@@ -748,4 +749,123 @@ fn onglets() {
     let appels = srv.requests();
     assert!(appels[0].starts_with("POST /api/v3/login "));
     assert!(appels[1].starts_with("GET /api/v1/hosts?"));
+    drop(appels);
+    fs::rename(profil.join("profil-retire.ini"), &ini).unwrap();
+    // Nouvelle console ordinaire, sans Relais. Aucun compte n'est fourni à la reprise.
+    use windows::Win32::Foundation::{LPARAM, RECT, WPARAM};
+    let demarrer = || {
+        let a = App(Command::new(dir.join("WAPTEXT.exe"))
+            .current_dir(&dir)
+            .env("LOCALAPPDATA", &session)
+            .env(
+                "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
+                "--force-renderer-accessibility",
+            )
+            .env("WEBVIEW2_USER_DATA_FOLDER", dir.join("webview-test"))
+            .spawn()
+            .unwrap());
+        let h = a.fenetre(w!("DEMO00.WAPTEXT.WebView2"), PCWSTR::null());
+        let page = unsafe {
+            Page {
+                racine: ui.ElementFromHandle(h).unwrap(),
+                tout: ui.CreateTrueCondition().unwrap(),
+            }
+        };
+        page.element("deskArrange");
+        thread::sleep(Duration::from_secs(2));
+        (a, h, page)
+    };
+    let arreter = |mut a: App, h| unsafe {
+        PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0)).unwrap();
+        assert!(attendre("fermeture normale", || a.0.try_wait().unwrap()).success());
+        thread::sleep(Duration::from_millis(650));
+    };
+    let rectangle = |h| unsafe {
+        let mut r = RECT::default();
+        GetWindowRect(h, &mut r).unwrap();
+        r
+    };
+    let placer = |h, i| unsafe {
+        let _ = SendMessageW(
+            h,
+            WM_SYSCOMMAND,
+            Some(WPARAM(0x5800usize + i * 16usize)),
+            Some(LPARAM(0)),
+        );
+        rectangle(h)
+    };
+    let (a, h, page) = demarrer();
+    let principal = placer(h, 0usize);
+    let mut avant = Vec::new();
+    for (i, (nom, titre)) in titres.iter().enumerate() {
+        let id = format!("onglet-{nom}");
+        unsafe {
+            let _ = SetForegroundWindow(h);
+        }
+        unsafe {
+            page.element(&id).SetFocus().unwrap();
+        }
+        page.bouton(&id);
+        thread::sleep(Duration::from_millis(450));
+        unsafe {
+            page.element("deskArrange").SetFocus().unwrap();
+        }
+        page.bouton("deskArrange");
+        page.bouton("sortir");
+        let o = a.fenetre(w!("WAPTEXT.Onglet"), *titre);
+        attendre("visible avant fermeture", || unsafe {
+            IsWindowVisible(o).as_bool().then_some(())
+        });
+        avant.push(placer(o, i + 1));
+        if i == 8 {
+            unsafe {
+                let _ = ShowWindow(o, SW_MAXIMIZE);
+            }
+        }
+        if i == 7 {
+            unsafe {
+                let _ = ShowWindow(o, SW_MINIMIZE);
+            }
+        }
+    }
+    thread::sleep(Duration::from_secs(1));
+    arreter(a, h);
+    println!("Fermeture de la console avec neuf fenêtres vérifiée");
+    let (a, h, page) = demarrer();
+    println!(
+        "Bureau après lancement {:?} attendu {:?}",
+        rectangle(h),
+        principal
+    );
+    assert_eq!(rectangle(h), principal);
+    for (i, (nom, titre)) in titres.iter().enumerate() {
+        let o = a.fenetre(w!("WAPTEXT.Onglet"), *titre);
+        attendre("fenêtre restaurée", || unsafe {
+            (IsWindowVisible(o).as_bool() && !IsIconic(o).as_bool()).then_some(())
+        });
+        println!("Reprise {nom} {:?} attendu {:?}", rectangle(o), avant[i]);
+        if i == 8 {
+            unsafe {
+                assert!(IsZoomed(o).as_bool());
+                let _ = ShowWindow(o, SW_RESTORE);
+            }
+        }
+        assert_eq!(rectangle(o), avant[i]);
+        println!("Reprise sur le même écran vérifiée · {nom}");
+    }
+    unsafe {
+        let _ = SetForegroundWindow(h);
+    }
+    page.bouton("deskArrange");
+    page.bouton("rappel");
+    attendre("toutes les fenêtres rattachées", || unsafe {
+        FindWindowW(w!("WAPTEXT.Onglet"), PCWSTR::null())
+            .is_err()
+            .then_some(())
+    });
+    arreter(a, h);
+    let (a, h, _) = demarrer();
+    assert!(unsafe { FindWindowW(w!("WAPTEXT.Onglet"), PCWSTR::null()).is_err() });
+    arreter(a, h);
+    println!("Rattachement conservé au lancement suivant vérifié");
 }
