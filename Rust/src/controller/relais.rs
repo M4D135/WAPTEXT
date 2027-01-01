@@ -512,3 +512,6 @@ mod tests {
         assert!(!q.valide());
     }
 }
+
+#[cfg(test)]
+mod portable;

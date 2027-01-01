@@ -40,3 +40,6 @@ codegen-units = 1
 [[bin]]
 name = "manager"
 path = "src/manager.rs"
+
+[target.'cfg(windows)'.dev-dependencies]
+windows = { version = "0.61", features = ["Win32_UI_Accessibility"] }

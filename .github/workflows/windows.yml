@@ -90,6 +90,19 @@ jobs:
           cargo build --release --locked --manifest-path horaires\Cargo.toml || exit /b 1
           copy /Y horaires\target\release\Waptext-Horaires.exe horaires\paquet\Waptext-Horaires.exe || exit /b 1
           cargo run --locked --bin assembler -- --ecrire || exit /b 1
+          if "%WX_ESSAIS%"=="controller::relais::portable::bureau::onglets" (
+            cargo build --locked --bin waptext || exit /b 1
+            mkdir "%RUNNER_TEMP%\wx-liaison-zip" || exit /b 1
+            copy /Y target\debug\waptext.exe "%RUNNER_TEMP%\wx-liaison-zip\WAPTEXT.exe" || exit /b 1
+            copy /Y "..\%WX_PACKAGE%\pack\WAPTEXT\WebView2Loader.dll" "%RUNNER_TEMP%\wx-liaison-zip\" || exit /b 1
+            mkdir "%RUNNER_TEMP%\wx-liaison-zip\Web" || exit /b 1
+            copy /Y "..\%WX_PACKAGE%\pack\WAPTEXT\Web\index.html" "%RUNNER_TEMP%\wx-liaison-zip\Web\" || exit /b 1
+            cargo test --locked --lib %WX_ESSAIS% -- --ignored --exact --nocapture > controle.txt 2>&1
+            if errorlevel 1 (type controle.txt & exit /b 1)
+            type controle.txt
+            findstr /C:"1 passed; 0 failed" controle.txt >nul || exit /b 1
+            exit /b 0
+          )
           set "WX_WINDOWS_REEL=1"
           cargo test --locked --lib %WX_ESSAIS% -- --nocapture --test-threads=1 || exit /b 1
 
