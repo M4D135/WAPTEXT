@@ -149,7 +149,8 @@ async function capturer(browser, sortie) {
   if(numero>=33) await sequence(2, async()=>{
     t = await ouvrir({connect:false,style:{disabled:[],origin:{disabled:'profile',thresholds:'default'}}});
     await t.page.evaluate(()=>show('Reglages'));
-    await t.answer('Studio',{module:'Reglages',html:'<p>Transferts</p>'});
+    await t.answer('Studio',{module:'Reglages',revision:0,html:'<p>Transferts</p>'});
+    assert.doesNotMatch(await t.status(),/Vue indisponible|relevé modifié/);
     await t.click('#wxFeatures > summary');
     await t.page.locator('#wxFeatures').getByRole('button',{name:'Terrain',exact:true}).click();
     await t.page.locator('#wxFeatures .wx-pending details').first().waitFor();

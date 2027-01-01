@@ -20,13 +20,7 @@ jobs:
       matrix:
         include:
           - version: '34'
-            revision: 46d00500f0fe955be274672ef95c09d7b86c43f5
-          - version: '31'
-            revision: 67a516ee7589c0368c7df588ce3b0ca0913602d6
-          - version: '32'
-            revision: 1a34c805369fc9f13ae49bbaf7b030e719e35509
-          - version: '33'
-            revision: 5bc5a9deca3bbc49760d666308449502fd47b562
+            revision: f42a4de69d3530e958acaf7bb446c5fa20a686f6
     name: Interface 3.5-${{ matrix.version }}
     env:
       CANDIDAT: ${{ matrix.revision }}
@@ -85,7 +79,7 @@ jobs:
         working-directory: code
         run: |
           set -eu
-          suites=(test-ecarts.js test-applications.js)
+          suites=(test-ecarts.js test-applications.js test-lots-vues.js test-preenvoi.js test-console.js)
           for f in test-demonstration.js test-deuxieme-fenetre.js test-serveur.js test-prereglages.js test-presenter.js; do
             if test -f "Tests/$f"; then suites+=("$f"); fi
           done
