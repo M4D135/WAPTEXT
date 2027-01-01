@@ -135,7 +135,10 @@ const scenarios={
   // Sans version de référence, personne n’est en retard. Le dépôt en donne une plus sûre que le serveur.
   const agent=()=>page.evaluate(()=>[wxParc.reference(),wxParc.read('agent:[retard]').rows?.length??null]);
   assert.deepEqual((await agent())[0].source,'Version du serveur WAPT');
-  await page.evaluate(()=>{wxSource.catalog(()=>{})});await t.answer('catalog',{stamp:'12/10/2026 08:05:00',packages:[{name:'tis-waptupgrade',version:'2.6.1.17765-12'},{name:'tis-waptupgrade',version:'2.6.0.9-1'},{name:'demo-waptupgrade-extra',version:'9.9.9.9'},{name:'demo-outil',version:'99.0'}]});
+  // La mémorisation de la vue peut encore occuper la file exclusive.
+  await page.waitForFunction(()=>pending!=='SaveViews');
+  assert.equal(await page.evaluate(()=>wxSource.catalog(()=>{})),true,'Lecture du catalogue acceptée');
+  await t.answer('catalog',{stamp:'12/10/2026 08:05:00',packages:[{name:'tis-waptupgrade',version:'2.6.1.17765-12'},{name:'tis-waptupgrade',version:'2.6.0.9-1'},{name:'demo-waptupgrade-extra',version:'9.9.9.9'},{name:'demo-outil',version:'99.0'}]});
   const [ref,late]=await agent();assert.deepEqual([ref.version,ref.source,ref.at],['2.6.1.17765','Dépôt WAPT · paquet tis-waptupgrade','12/10/2026 08:05:00']);assert.equal(late,hosts.filter(h=>h.version).length);
   await t.end();
   // Trois versions autour de la référence : plus ancienne, égale, plus récente. Seule la première est à mettre à jour.
