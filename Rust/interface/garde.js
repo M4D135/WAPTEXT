@@ -270,7 +270,15 @@
  });
  window.addEventListener('wxFeaturesChanged',arm);
  setReadOnly(false);
- window.wxGarde=Object.freeze({allow,writes,result,mask,masked:()=>masked,readOnly:()=>readOnly});
+ window.wxGarde=Object.freeze({allow,writes,result,mask,masked:()=>masked,readOnly:()=>readOnly,
+  suivreFenetre:w=>{
+   for(const type of ['pointerdown','keydown','wheel'])w.addEventListener(type,e=>{
+    if(!e.isTrusted)return;
+    if(masked||late())return stop(e);
+    if(type==='keydown'&&e.ctrlKey&&e.shiftKey&&!e.altKey&&!e.metaKey&&!e.isComposing&&e.key?.toLowerCase()==='m'&&can('mask')){stop(e);if(!e.repeat)mask()}
+   },true)
+  }
+ });
  document.head.append(el('style','',`
  body>header #wxReadOnly{border:1px solid var(--line);background:var(--surface);color:var(--secondary);border-radius:11px;height:36px;min-width:36px;padding:0 10px;flex:none;white-space:nowrap}
  body>header #wxReadOnly svg{width:18px;height:18px}

@@ -293,7 +293,7 @@ impl Lien {
                 return;
             }
             if e.placement && !e.masque && c.started && !c.perime {
-                e.onglets.extend(super::relais::navigation::PAGES.iter().copied().filter(|id| !c.off(id)));
+                e.onglets.extend(crate::lectures::PAGES.iter().copied().filter(|id| !c.off(id)));
             }
             let Some((choix, version)) = &e.suivi else {
                 return;
@@ -368,7 +368,11 @@ mod tests {
         assert_eq!(c.seconde.onglet(id), None);
         c.seconde.actualiser(&c);
         let avant = c.seconde.onglet(id).unwrap();
-        for interdit in ["Postes", "WAPTEXT_Compte", "WAPTEXT_Laps", "WAPTEXT_Postes/"] {
+        assert_eq!(crate::lectures::PAGES.len(),39);
+        for &page in crate::lectures::PAGES {
+            assert_eq!(c.seconde.onglet(&format!("WAPTEXT_{page}")),Some(avant));
+        }
+        for interdit in ["Postes", "WAPTEXT_", "WAPTEXT_Compte2", "WAPTEXT_Postes/"] {
             assert_eq!(c.seconde.onglet(interdit), None);
         }
         c.seconde.observer(&mut r#"{"action":"Mask"}"#.into());
