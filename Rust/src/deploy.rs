@@ -305,7 +305,8 @@ fn describe(version: &str, help: &str) -> Value {
     } else {
         ""
     };
-    json!({"available":reason.is_empty(),"version":version,"reason":reason,
+    let seen = ["trigger-action", "list-hosts"].map(|c| json!({"name":c,"found":commands.contains(c)}));
+    json!({"available":reason.is_empty(),"version":version,"reason":reason,"commands":seen,
         "actions":ACTIONS.iter().map(|a|a.op).collect::<Vec<_>>()})
 }
 

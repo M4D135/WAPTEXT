@@ -54,7 +54,7 @@ mod campaign;
 #[cfg(any(windows, test))]
 mod conserve;
 #[cfg(any(windows, test))]
-mod direct;
+pub(crate) mod direct;
 #[cfg(any(windows, test))]
 mod fiche;
 #[cfg(any(windows, test))]
@@ -63,7 +63,7 @@ mod lecture;
 mod opening_tests;
 #[cfg(any(windows, test))]
 mod perime;
-mod receipts;
+pub(crate) mod receipts;
 mod retour;
 mod task_signature;
 use crate::controller::Ecran;
@@ -306,6 +306,18 @@ impl Session {
 }
 #[cfg(any(windows, test))]
 impl Session {
+    /// Ce que `invalidate_deployment` abandonne, par type.
+    pub(crate) fn waiting(&self) -> Vec<&'static str> {
+        let ready = self.pending.as_ref().filter(|p| p.created.elapsed() <= CONFIRM);
+        let mut out = vec![];
+        if ready.is_some_and(|p| !p.campaign) {
+            out.push("Déploiement à confirmer");
+        }
+        if ready.is_some_and(|p| p.campaign) || self.campaign.is_some() {
+            out.push("Campagne préparée");
+        }
+        out
+    }
     pub(crate) fn invalidate_deployment(&mut self) {
         self.pending = None;
         self.campaign = None;
@@ -1050,6 +1062,8 @@ impl Session {
                 etat["erased"] = json!(effaces);
                 return Ok(etat);
             }
+            "LocalPreview" => return crate::local::preview(string(&v["part"])),
+            "LocalClear" => return crate::local::clear(string(&v["part"]), string(&v["seal"])),
             "CheckPersonal" => return profile::check_personal(string(&v["personal"])),
             // Lecture publique d’une adresse. La session et le profil restent intacts.
             "TestServer" => {

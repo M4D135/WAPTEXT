@@ -1,5 +1,5 @@
 //! Projection des seules rubriques transférables. Aucun binaire ni script dans le ZIP.
-use super::{decode, identity, portable, rows, Choices, Data};
+use super::{compare, decode, identity, portable, rows, Choices, Data};
 use crate::{
     master, prefs,
     studio::locations::{self, unassigned_preprod},
@@ -447,10 +447,42 @@ impl Imports {
     }
 }
 
+/// État proposé, gardé ici jusqu’à la confirmation. La page n’en reçoit que des nombres.
+struct Proposal {
+    before: Value,
+    next: Value,
+    reopen: bool,
+}
+/// Réglages actuels au format du fichier maître, avec ou sans dossier portable.
+fn current(owner: Option<&Value>) -> Data {
+    if master::portable_active() {
+        return Ok(master::current().unwrap_or(Value::Null));
+    }
+    let display = |filters: bool, widgets: bool| Choices { display: filters, filters, widgets };
+    let mut out = Value::Null;
+    for part in [
+        Parts { sites: true, ..Default::default() },
+        Parts { rules: true, ..Default::default() },
+        Parts { server: true, ..Default::default() },
+        Parts { supervision: true, ..Default::default() },
+        Parts { display: display(true, false), ..Default::default() },
+        Parts { display: display(false, true), ..Default::default() },
+    ] {
+        // Une rubrique vide ou réservée à une session ouverte manque simplement.
+        if let Ok(found) = part.collect(owner, None) {
+            let list = compare::sections(&found.master);
+            out = master::merged(&out, &list.iter().map(|(k, v)| (*k, v)).collect::<Vec<_>>())?;
+        }
+    }
+    Ok(out)
+}
 #[derive(Default)]
 pub(crate) struct State {
-    pending: Option<(Parts, Option<Value>, Bundle)>,
+    pending: Option<(Parts, Option<Value>, Bundle, bool)>,
+    proposal: Option<Proposal>,
     imports: Imports,
+    /// Dernière lecture de chaque zone : date, et cause du refus s’il y en a une.
+    read: [Option<(String, Option<String>)>; 2],
     preprod_target: String,
     offline: bool,
     id: u64,
@@ -460,7 +492,17 @@ pub(crate) struct State {
 const CSV:&str="Type;Id;VilleId;Nom;Alias;Latitude;Longitude\nVille;1;;Ville test;;;\nSite;2;1;Atelier;Bâtiment A;43.5;5.5";
 #[cfg(test)]
 const RULES: &str = r#"{"CONF":[{"PreprodSite":"007"}],"OUBase":[{"Nom":"PREPROD","OU":"OU=Essai,DC=example,DC=invalid"}],"OUSite":[{"Nom":"Atelier","OU":"OU=Essai,DC=example,DC=invalid"}],"TAGS":[{"Site":"Atelier","Tag":"AB"}],"NameCatalogue":[{"Site":"AB","Service":"010"}]}"#;
+#[cfg(test)]
+thread_local! { static CHOSEN: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) }; }
+#[cfg(test)]
+pub(crate) fn choisir(text: &str) {
+    CHOSEN.set(text.into())
+}
 fn choose(_kind: &str) -> Result<String, String> {
+    #[cfg(test)]
+    if _kind == "compareMaster" || CHOSEN.with_borrow(|t| !t.is_empty()) {
+        return Ok(CHOSEN.with_borrow(String::clone));
+    }
     #[cfg(test)]
     return Ok((if _kind == "loadMap" { CSV } else { RULES }).into());
     #[cfg(all(windows, not(test)))]
@@ -469,6 +511,9 @@ fn choose(_kind: &str) -> Result<String, String> {
     Err("Import réservé à Windows.".into())
 }
 impl State {
+    pub(crate) fn waiting(&self) -> bool {
+        self.pending.is_some()
+    }
     pub(crate) fn run(&mut self, f: &Value, owner: Option<&Value>, hosts: &[Value]) -> Data {
         let mut note = "";
         let mut receipt = None;
@@ -476,12 +521,15 @@ impl State {
         if op != "save" {
             self.pending = None
         }
+        let proposal = self.proposal.take();
         let target = super::text(f, "preprodTarget").trim().to_ascii_uppercase();
         if target.len() > 8 || !target.bytes().all(|c| c.is_ascii_alphanumeric()) {
             return Err("Le code de destination accepte de 1 à 8 lettres ou chiffres.".into());
         }
         match op {
             "loadMap" | "loadRules" | "clearMap" | "clearRules" | "readUnits" | "filesOnly" => {
+                let zone = usize::from(op.ends_with("Rules"));
+                let now = || crate::ops::stamp(time::OffsetDateTime::now_utc());
                 let mut next = match op {
                     "readUnits" | "filesOnly" => self.imports.clone(),
                     "clearMap" => Imports {
@@ -494,7 +542,20 @@ impl State {
                     },
                     _ => {
                         let text = zeroize::Zeroizing::new(choose(op)?);
-                        self.imports.with_file(op, &text)?
+                        match self.imports.with_file(op, &text) {
+                            Ok(next) => next,
+                            // Le fichier précédent reste en place. Le refus s’affiche dans sa zone.
+                            Err(reason) => {
+                                let mut out = {
+                                    self.read[zone] = Some((now(), Some(reason.clone())));
+                                    self.preprod_target = target;
+                                    self.render(owner, "", hosts)?
+                                };
+                                out["message"] = json!(reason);
+                                out["verified"] = json!(false);
+                                return Ok(out);
+                            }
+                        }
                     }
                 };
                 let offline = match op {
@@ -525,8 +586,60 @@ impl State {
                 };
                 self.offline = offline;
                 self.imports = next;
+                match op {
+                    "loadMap" | "loadRules" => self.read[zone] = Some((now(), None)),
+                    "clearMap" | "clearRules" => self.read[zone] = None,
+                    _ => (),
+                }
             }
             "open" => (),
+            "compareMaster" | "copyMaster" | "undoMaster" => {
+                let before = current(owner)?;
+                let (title, next, file) = match op {
+                    "compareMaster" => {
+                        let text = zeroize::Zeroizing::new(choose(op)?);
+                        let file = master::proposed(&text)?;
+                        let list = compare::sections(&file);
+                        let next = master::merged(&before, &list.iter().map(|(k, v)| (*k, v)).collect::<Vec<_>>())?;
+                        ("Fichier choisi".to_owned(), next, Some(file))
+                    }
+                    "copyMaster" => {
+                        let list = master::copies()?;
+                        let copy = list.iter().find(|c| c.name == super::text(f, "key")).ok_or("Cette copie n’est plus dans le dossier.")?;
+                        (format!("Copie du {}", copy.date), copy.value.clone()?, None)
+                    }
+                    _ => ("Avant le dernier réglage".to_owned(), master::before_last().ok_or("Aucun réglage de cette session à annuler.")?, None),
+                };
+                let rows = compare::table(&before, &next, file.as_ref());
+                self.id = self.id.wrapping_add(1);
+                let reopen = ["rules", "server", "supervision"].iter().any(|k| before.get(k) != next.get(k));
+                let locks = next["appearance"]["display"]["readOnly"] == true && before["appearance"]["display"]["readOnly"] != true;
+                let out = json!({
+                    "html":r#"<section class="card pk-proposal"><h2>Comparer avant de remplacer</h2></section>"#,
+                    "proposal":{"title":title,"rows":rows,"id":self.id.to_string(),"same":before == next,
+                        "write":master::writable(),"whole":file.is_none(),"reopen":reopen,"locks":locks}
+                });
+                if before != next && master::writable() {
+                    self.proposal = Some(Proposal { before, next, reopen });
+                }
+                return Ok(out);
+            }
+            "applyMaster" => {
+                let p = proposal.filter(|_| f["key"] == self.id.to_string()).ok_or(STALE)?;
+                master::replace(&p.before, &p.next)?;
+                self.imports = Imports::default();
+                self.read = Default::default();
+                self.preprod_target.clear();
+                let note = if p.reopen {
+                    "WAPTEXT-Master.json remplacé. L’ancien état est gardé dans les copies. Rouvrez WAPTEXT pour appliquer le serveur, les codes de sites et la supervision."
+                } else {
+                    "WAPTEXT-Master.json remplacé. L’ancien état est gardé dans les copies."
+                };
+                let mut out = self.render(owner, note, hosts)?;
+                out["savedSites"] = master::sites().unwrap_or_else(empty);
+                out["prefs"] = prefs::init();
+                return Ok(out);
+            }
             "applyPortable" => {
                 if !master::portable_for_save()? {
                     return Err("Enregistrement direct réservé au mode portable.".into());
@@ -561,16 +674,13 @@ impl State {
                 }
                 let data = parts.collect(owner, imported.as_ref())?;
                 self.preprod_target = target;
-                if op == "exportPortable" {
-                    receipt = Some(crate::desktop::export_config(
-                        "masterJson",
-                        &data.single()?,
-                    )?);
-                } else {
-                    let files = data
-                        .files()?
+                {
+                    // Rien ne s’écrit ici : le contenu exact est montré, puis confirmé.
+                    let archive = op == "preview";
+                    let list = if archive { data.files()? } else { vec![(FILE, data.single()?)] };
+                    let files = list
                         .iter()
-                        .map(|(name, bytes)| format!("<li>{name} · {} octets</li>", bytes.len()))
+                        .map(|(name, bytes)| format!("<li>{name} · <span class=\"pk-size\">{} octets</span></li>", bytes.len()))
                         .collect::<String>();
                     let mut summary = String::new();
                     if let Some(sites) = imported.as_ref() {
@@ -589,16 +699,22 @@ impl State {
                         }
                     }
                     self.id = self.id.wrapping_add(1);
-                    self.pending = Some((parts, identity(owner), data));
+                    let recap = compare::recap(&data.master);
+                    self.pending = Some((parts, identity(owner), data, archive));
+                    let (title, about, act) = if archive {
+                        ("Archive de configuration", "Pour la version portable, seul WAPTEXT-Master.json est nécessaire. Le ZIP ajoute les fichiers d’import séparés et les empreintes.", "Créer le ZIP…")
+                    } else {
+                        ("Contenu du fichier à exporter", "Vérifiez ce qui part avant de choisir le dossier. Un fichier déjà présent n’est jamais remplacé.", "Créer le fichier…")
+                    };
                     let html = format!(
-                        r#"<section class="card"><h2>Archive de configuration</h2><p>Pour la version portable, seul WAPTEXT-Master.json est nécessaire. Le ZIP ajoute les fichiers d’import séparés et les empreintes.</p>{summary}<ul>{files}</ul><div class="actions"><button class="gradient" data-op="save" data-key="{}">Créer le ZIP…</button><button class="outline" data-op="open">Retour</button></div></section>"#,
+                        r#"<section class="card pk-recap"><h2>{title}</h2><p>{about}</p>{summary}<ul>{files}</ul><p>Aucun fichier n’est encore écrit. Aucun compte, mot de passe ni certificat n’est inclus.</p><div class="actions"><button class="gradient" data-op="save" data-key="{}">{act}</button><button class="outline" data-op="open">Annuler</button></div></section>"#,
                         self.id
                     );
-                    return Ok(json!({"html":html}));
+                    return Ok(json!({"html":html,"recap":recap}));
                 }
             }
             "save" => {
-                let (parts, account, data) = self.pending.as_ref().ok_or(STALE)?;
+                let (parts, account, data, archive) = self.pending.as_ref().ok_or(STALE)?;
                 if f["key"] != self.id.to_string()
                     || identity(owner) != *account
                     || parts.collect(
@@ -610,7 +726,11 @@ impl State {
                 {
                     return Err(STALE.into());
                 }
-                receipt = Some(crate::desktop::export_config("masterZip", &data.zip()?)?);
+                receipt = Some(if *archive {
+                    crate::desktop::export_config("masterZip", &data.zip()?)?
+                } else {
+                    crate::desktop::export_config("masterJson", &data.single()?)?
+                });
                 self.pending = None;
             }
             _ => return Err(ERROR.into()),
@@ -654,7 +774,7 @@ impl State {
             let _ = write!(html, r#"<div class="ws-alert">{}</div>"#, e(note));
         }
         html.push_str(r#"<section class="card"><h2>Importer les fichiers</h2><div class="ws-pair portable-inputs">"#);
-        for (v, key, title, help) in [
+        for (i, (v, key, title, help)) in [
             (
                 &self.imports.map,
                 "Map",
@@ -667,7 +787,10 @@ impl State {
                 "Codes et préproduction",
                 "Configuration JSON des sites, rattachements et services",
             ),
-        ] {
+        ]
+        .into_iter()
+        .enumerate()
+        {
             let _ = write!(
                 html,
                 r#"<div class="portable-source"><strong>{title}</strong><p>{help}</p><div class="actions">"#
@@ -689,7 +812,22 @@ impl State {
                     r#"<button class="link" data-op="clear{key}">Retirer</button><span class="tag blue">{size} site{plural} lu{plural}</span>"#
                 );
             }
-            html.push_str("</div></div>")
+            html.push_str("</div>");
+            let _ = match &self.read[i] {
+                None => write!(html, "<small>Aucun fichier lu dans cette session.</small>"),
+                Some((date, None)) => write!(
+                    html,
+                    "<small>Lu le {} · aucune erreur</small>",
+                    crate::formats::text(date)
+                ),
+                Some((date, Some(reason))) => write!(
+                    html,
+                    r#"<div class="ws-alert">Lu le {} · 1 erreur · fichier refusé, rien n’a été repris. {}</div>"#,
+                    crate::formats::text(date),
+                    e(reason)
+                ),
+            };
+            html.push_str("</div>")
         }
         html.push_str("</div>");
         if self.offline {
@@ -725,7 +863,11 @@ impl State {
             for (file, other) in [(map, rules), (rules, map)] {
                 let labels = file.map(|file| file.labels(other)).unwrap_or_default();
                 if let Some((coded, total)) = locations::coverage(places, &labels) {
-                    let _ = write!(html,"<p><strong>Codes des lieux · {coded} sur {total}</strong> · {} sans code</p>", total-coded);
+                    let rest = match total - coded {
+                        0 => "tous ont un code".to_owned(),
+                        n => format!("{n} sans code"),
+                    };
+                    let _ = write!(html,"<p><strong>Codes des lieux · {coded} sur {total}</strong> · {rest}</p>");
                 }
             }
             let mut list = String::new();
@@ -766,6 +908,14 @@ impl State {
                 .iter()
                 .filter(|v| v["lat"].is_number() && v["lon"].is_number())
                 .count();
+            // Un nombre nul devient une phrase.
+            let facts = [
+                (with_coords, "Avec coordonnées", "Aucun point sur la carte"),
+                (count, "Préproduction", "Sans préproduction"),
+                (attached, "Rattachements", "Aucun code rattaché"),
+            ]
+            .map(|(n, some, none)| if n > 0 { format!(" · {some} ({n})") } else { format!(" · {none}") })
+            .concat();
             let help = if allow_direct {
                 "Ce tableau présente la copie à exporter. L’enregistrement direct remplace la liste des sites et conserve les autres rattachements du dossier pour les mêmes codes."
             } else {
@@ -773,7 +923,7 @@ impl State {
             };
             let _ = write!(
                 html,
-                r#"<p><strong>{n} site{plural} à exporter</strong> · Avec coordonnées ({with_coords}) · Préproduction ({count}) · Rattachements ({attached})</p><div class="portable-table"><table><thead><tr><th>Site</th><th>Commune</th><th>Code</th><th>Codes rattachés</th><th>Préproduction</th><th>Services</th></tr></thead><tbody>{list}</tbody></table></div><small>{help}</small>"#
+                r#"<p><strong>{n} site{plural} à exporter</strong>{facts}</p><div class="portable-table"><table><thead><tr><th>Site</th><th>Commune</th><th>Code</th><th>Codes rattachés</th><th>Préproduction</th><th>Services</th></tr></thead><tbody>{list}</tbody></table></div><small>{help}</small>"#
             );
             target = target_field(
                 value,
@@ -826,9 +976,9 @@ impl State {
             }
         }
         let actions = if allow_direct {
-            r#"<button class="gradient" type="button" data-op="applyPortable">Enregistrer dans ce dossier portable</button><button class="outline" type="button" data-op="exportPortable">Exporter une copie ailleurs…</button>"#
+            r#"<button class="gradient" type="button" data-op="applyPortable">Enregistrer dans ce dossier portable</button><button class="outline" type="button" data-op="exportPortable">Exporter une copie ailleurs</button>"#
         } else {
-            r#"<button class="gradient" type="button" data-op="exportPortable">Exporter la configuration…</button>"#
+            r#"<button class="gradient" type="button" data-op="exportPortable">Exporter la configuration</button>"#
         };
         let intro = if master::writable() {
             "Les réglages sont enregistrés automatiquement dans <strong>WAPTEXT-Master.json</strong> à côté de <strong>WAPTEXT.exe</strong>. L’enregistrement direct applique les sites importés et le serveur HTTPS si vous le cochez. Les autres cases concernent uniquement les copies exportées."
@@ -840,7 +990,11 @@ impl State {
             r#"</section><section class="card"><h2>Configuration en un seul fichier</h2><p>{intro}</p><form>{target}<div class="actions">{actions}</div><details><summary>Autres réglages et export ZIP</summary><div class="ws-pair">{current_sites}<label><input type="checkbox" name="rules" value="1" checked> Lecture des codes de sites</label><label><input type="checkbox" name="display" value="1" checked> Apparence et graphiques</label><label><input type="checkbox" name="filters" value="1" checked> Filtres transférables</label>{online}</div><button class="outline" type="button" data-op="preview">Préparer un ZIP avec fichiers séparés</button></details></form><small>Fichier privé, sans compte, mot de passe, certificat, chemin d’annuaire ni script.</small></section><p>{}</p>"#,
             e(&master::summary())
         );
-        Ok(json!({"html":html,"message":note}))
+        let mut out = json!({"html":html,"message":note,"compare":true,"undo":master::before_last().is_some()});
+        if master::writable() {
+            out["copies"] = compare::copies();
+        }
+        Ok(out)
     }
 }
 
@@ -869,6 +1023,22 @@ mod tests {
             .run(&json!({"op":"clearRules","preprodTarget":"xy"}), None, &[])
             .unwrap();
         assert!(screen.preprod_target.is_empty());
+    }
+
+    #[test]
+    fn un_fichier_refuse_se_dit_dans_sa_zone_et_garde_le_precedent() {
+        let mut screen = State::default();
+        let run = |s: &mut State, op: &str| s.run(&json!({"op":op}), None, &[]).unwrap();
+        let html = |v: &Value| v["html"].as_str().unwrap().to_owned();
+        assert_eq!(html(&run(&mut screen, "open")).matches("Aucun fichier lu dans cette session").count(), 2);
+        assert!(html(&run(&mut screen, "loadMap")).contains("</time> · aucune erreur"));
+        let kept = screen.imports.map.as_ref().unwrap().data.clone();
+        choisir("illisible");
+        let refused = run(&mut screen, "loadMap");
+        assert!(html(&refused).contains("1 erreur · fichier refusé") && refused["verified"] == false);
+        assert!(!crate::string(&refused["message"]).is_empty());
+        assert_eq!(screen.imports.map.as_ref().unwrap().data, kept);
+        assert!(!html(&run(&mut screen, "clearMap")).contains("1 erreur"));
     }
 
     #[test]
@@ -918,7 +1088,7 @@ mod tests {
             )
             .unwrap();
         assert!(reply["html"].as_str().unwrap().contains("AA → XY"));
-        let (parts, _, bundle) = screen.pending.as_ref().unwrap();
+        let (parts, _, bundle, _) = screen.pending.as_ref().unwrap();
         let replay = screen.imports.for_export(&screen.preprod_target, &[]).unwrap();
         assert!(parts.collect(None, replay.as_ref()).unwrap() == *bundle);
         let mut zip = zip::ZipArchive::new(Cursor::new(bundle.zip().unwrap())).unwrap();

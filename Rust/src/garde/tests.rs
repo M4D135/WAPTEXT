@@ -7,7 +7,7 @@ use serde_json::json;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-const REFUSED_ACTIONS: &[&str] = &[
+pub(crate) const REFUSED_ACTIONS: &[&str] = &[
     // Annuaire, postes et service.
     "Move",
     "Rename",
@@ -39,7 +39,7 @@ const REFUSED_ACTIONS: &[&str] = &[
     "SaveAccount",
     "DeleteAccount",
 ];
-const REFUSED_ADMIN: &[&str] = &[
+pub(crate) const REFUSED_ADMIN: &[&str] = &[
     "SetupTLS",
     "WadsSave",
     "CampaignPrepare",
@@ -60,7 +60,7 @@ const REFUSED_ADMIN: &[&str] = &[
     "removeHost",
     "cancelTask",
 ];
-const REFUSED_STUDIO: &[(&str, &[&str])] = &[
+pub(crate) const REFUSED_STUDIO: &[(&str, &[&str])] = &[
     (
         "Annuaire",
         &[
@@ -127,7 +127,7 @@ const REFUSED_STUDIO: &[(&str, &[&str])] = &[
             "adLinkReview",
         ],
     ),
-    ("Pack", &["applyPortable"]),
+    ("Pack", &["applyPortable", "applyMaster"]),
     ("Entreprise", &["confirm"]),
     ("Lieux", &["applyPlaces"]),
     (

@@ -29,10 +29,12 @@
  }
  const failing=list=>list?list.rows.filter(r=>state(r?.status,'package').tone==='bad').map(r=>clean(r.name)).filter(Boolean):null;
  function read(data){
+  // La même référence que la liste « Agent en retard ». À défaut, la version la plus répandue du relevé.
+  const wanted=window.wxParc?.reference()||{};
   const {live,inventory,card}=data;
   return window.wxConstats.list({
    host:{...live,uuidIssue:wxUuid.audit(wxSource.current()).reasons.has(data.host)},card,failing:failing(data.packages),
-   extended:inventory&&{measured:inventory.at,boot:inventory.boot,drives:inventory.drives},updates:data.updates&&{...window.wxConstats.updates(data.updates.rows),at:data.updates.at},reference:reference()
+   extended:inventory&&{measured:inventory.at,boot:inventory.boot,drives:inventory.drives},updates:data.updates&&{...window.wxConstats.updates(data.updates.rows),at:data.updates.at},reference:wanted.version||reference(),from:wanted.version?wanted.source:''
   })
  }
 

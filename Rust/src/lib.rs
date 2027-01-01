@@ -12,6 +12,7 @@ mod commands;
 mod terminal;
 pub use terminal::run_cli;
 mod acl;
+pub mod aide;
 #[cfg(any(windows, test))]
 mod admin;
 #[cfg(any(windows, test))]
@@ -24,6 +25,8 @@ mod directory;
 mod domenia;
 mod effects;
 mod enterprise;
+#[cfg(any(windows, test))]
+mod etat;
 mod feuille;
 mod formats;
 mod garde;
@@ -32,6 +35,8 @@ mod http;
 mod imaging;
 mod insights;
 mod lien;
+#[cfg(any(windows, test))]
+mod local;
 mod liste;
 mod master;
 mod menu;
@@ -310,11 +315,11 @@ fn route(raw: &str) -> Route {
             return reject(op, "Demande inconnue pour une solution.")
         }
         "Notes" | "Warranties" | "Solutions" | "ExportTable" | "CreateHours" | "LiveHardware" | "Waves" | "Console" | "ConsoleHistory" | "Admin" | "Stop" | "Init"
-        | "SupervisionDemo" | "RefreshAdMetrics" | "SaveSupervision" | "ExportPresentation" | "BoardMemory"
+        | "SupervisionDemo" | "Demonstration" | "RefreshAdMetrics" | "SaveSupervision" | "ExportPresentation" | "BoardMemory"
         | "SaveViews" | "SaveStyle" | "SavePins" | "ApiLogout" | "BuildWapt" | "SignWapt"
         | "UploadWapt" | "Paste" | "Copy" | "AtelierCopy" | "ImportList" | "ExportFleet"
         | "SaveList" | "AtelierSave" | "Inspect" | "UseAccount" | "DeleteAccount"
-        | "TestAccount" | "SaveAccount" | "SessionAccount" | "ApplyMenu" | "RestoreMenu"
+        | "TestAccount" | "SaveAccount" | "SessionAccount" | "PreviewMenu" | "ApplyMenu" | "RestoreMenu"
         | "CopyLaps" | "Fleet" | "Names" | "Network" | "Ping" | "Service" | "StartService"
         | "RestartService" | "Cache" | "Journaux" | "OpenLogs" | "OpenCache" | "Share" | "Laps"
         | "FindOU" | "Move" | "FindName" | "Rename" | "Restart" | "Diagnostic" | "Decision"
@@ -323,7 +328,8 @@ fn route(raw: &str) -> Route {
         | "Sessions" | "SessionMessage" | "CloseSession" | "PlanRestart" | "CancelRestart"
         | "Trust" | "Admins" | "Policies" | "RefreshPolicies" | "Crashes" | "LastStart"
         | "SeriesStates" | "SeriesRestart" | "SeriesSessions" | "QuickCheck"
-        | "Protection" | "Profiles" | "PingBatch" | "RemoteDesktop" | "PurgeCache" => (),
+        | "Protection" | "Profiles" | "PingBatch" | "RemoteDesktop" | "PurgeCache"
+        | "AppState" | "OpenMaster" | "OpenGuide" | "NewsSeen" => (),
         _ => return reject(op, "Action indisponible."),
     }
     Route::Native(v)
@@ -383,7 +389,7 @@ fn app() -> Result<(), String> {
     }
     let (to_view, from_engine) = mpsc::channel::<String>();
     if args.test {
-        return window::run(root, true, |_| {}, from_engine);
+        return window::run(root, window::Mode::Verification, |_| {}, from_engine);
     }
     let (tx, rx) = mpsc::channel::<Evenement>();
     let home = root.to_path_buf();
@@ -394,14 +400,14 @@ fn app() -> Result<(), String> {
         .name(controller::FIL.into())
         .spawn(move || {
             let console = controller::Controller::new(&home, args);
-            Moteur::new(console, registre, to_view, retour).tourner(&rx);
+            Moteur::new(console, registre, to_view, retour).tourner(&rx)
         })
         .map_err(|_| "Démarrage du contrôleur Windows impossible.")?;
     let incoming = tx.clone();
     let registre = arrets.clone();
     let result = window::run(
         root,
-        false,
+        window::Mode::Console,
         move |s| {
             // Le contrôleur est prévenu, pour répondre si la demande attendait.
             let suite = if stops(&s, &registre) {
@@ -418,10 +424,17 @@ fn app() -> Result<(), String> {
         let _ = tx.send(Evenement::Message(END.to_owned()));
     }
     drop(tx);
-    writer
+    let exercice = writer
         .join()
         .map_err(|_| "Interruption du contrôleur natif.")?;
-    result
+    result?;
+    // L’ancienne fenêtre est détruite, le contrôleur et sa session ont terminé.
+    // Une page neuve ne reçoit ni les réponses ni le canal de la console.
+    if let Some(options) = exercice {
+        let (vue, messages) = mpsc::channel();
+        window::run(root, window::Mode::Demonstration, options.pont(vue), messages)?;
+    }
+    Ok(())
 }
 #[cfg(windows)]
 pub fn run_gui() {

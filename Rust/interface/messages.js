@@ -54,7 +54,7 @@
   PermissionsPreview:'Contrôle avant modification non terminé',ImagingList:'Lecture de WADS non terminée',ImagingPrepare:'Contrôle avant envoi non terminé',
   KeptFleet:'Lecture du relevé gardé non terminée',LocalState:'Lecture des données gardées non terminée',Summaries:'Résumés du parc non lus',
   CheckPersonal:'Contrôle du certificat non terminé',DiscoverTLS:'Recherche du serveur non terminée',LogsRead:'Lecture du journal non terminée',
-  QuickCheck:'Contrôle rapide non terminé',BitLocker:'Lecture des clés BitLocker non terminée',BitLockerKey:'Lecture de la clé BitLocker non terminée',Protection:'Lecture de la protection non terminée',Profiles:'Lecture des profils non terminée',
+  QuickCheck:'Contrôle rapide non terminé',BitLocker:'Lecture des clés BitLocker non terminée',BitLockerKey:'Lecture de la clé BitLocker non terminée',Protection:'Lecture de la protection non terminée',AppState:'État de WAPTEXT non relu',Profiles:'Lecture des profils non terminée',
   PingBatch:'Test de connexion non terminé'
  };
  const api={
@@ -81,9 +81,10 @@
  const others={
   UseAccount:'Changement de compte non terminé',SessionAccount:'Ouverture de la session non terminée',DeleteAccount:'Suppression du profil non terminée',
   ApplyMenu:'Remplacement du menu non terminé',RestoreMenu:'Restauration du menu non terminée',
-  Share:'Ouverture du partage non terminée',OpenCache:'Ouverture du dossier non terminée',OpenLogs:'Ouverture du dossier non terminée',
+  PreviewMenu:'Comparaison du menu non terminée',
+  Share:'Ouverture du partage non terminée',OpenCache:'Ouverture du dossier non terminée',OpenLogs:'Ouverture du dossier non terminée',OpenMaster:'Ouverture du dossier non terminée',OpenGuide:'Ouverture du guide non terminée',NewsSeen:'Fermeture des nouveautés non enregistrée',
   RemoteDesktop:'Ouverture du Bureau à distance non terminée',
-  LocalErase:'Effacement des données gardées non terminé',Copy:'Copie non terminée',CopyLaps:'Copie non terminée',CopyBitLocker:'Copie non terminée',Waves:'Préparation des vagues non terminée'
+  LocalErase:'Effacement des données gardées non terminé',LocalPreview:'Aperçu de l’effacement non terminé',LocalClear:'Effacement de la catégorie non terminé',Copy:'Copie non terminée',CopyLaps:'Copie non terminée',CopyBitLocker:'Copie non terminée',Waves:'Préparation des vagues non terminée'
  };
  const own=(table,key)=>Object.hasOwn(table,key)?table[key]:'';
  function describe(action,params={}){
@@ -402,7 +403,7 @@
   ['#accessUse','Ce compte est déjà utilisé.'],
   ['#accessSubmit','Ces tâches utilisent un profil dédié. Mémorisez ce compte pour le remplacer.'],
   ['#personalCheck,#personalClear','Choisissez d’abord un certificat public.'],
-  ['#wxFeatures button',named({Appliquer:'Aucun changement à appliquer.','Tout réactiver':'Toutes les fonctions sont déjà actives.'})],
+  ['#wxFeatures button',named({Appliquer:'Aucun changement à appliquer.'})],
   ['#Reglages input[name=widgets]','Connectez-vous d’abord à WAPT pour transférer les widgets.'],
   // Horaires.
   ['#hrsCreate',()=>text('hrsExplain')],

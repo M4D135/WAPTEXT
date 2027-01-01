@@ -69,7 +69,7 @@ Dans la fiche du poste, **Intervenir → Préparer ce poste** ouvre son brouillo
 
 ### Choisir les outils et vérifier les droits
 
-Ouvrez **Configuration → Réglages et transferts → Fonctionnalités**. Les cases permettent de choisir les vues et les actions. Vous pouvez, par exemple, conserver les audits et les journaux tout en désactivant la désinstallation. Cliquez sur **Appliquer**. Les réglages suivent le dossier portable. **Tout réactiver** reste accessible. [Détail des interrupteurs](https://github.com/M4D135/WAPTEXT/blob/v3.5-30/docs/CONFIGURATION.md#choisir-les-fonctionnalités)
+Ouvrez **Configuration → Réglages et transferts → Fonctionnalités**. Les cases permettent de choisir les vues et les actions. Vous pouvez, par exemple, conserver les audits et les journaux tout en désactivant la désinstallation. Cliquez sur **Appliquer**. Les réglages suivent le dossier portable. **Tout activé** reste accessible. [Détail des interrupteurs](https://github.com/M4D135/WAPTEXT/blob/v3.5-30/docs/CONFIGURATION.md#choisir-les-fonctionnalités)
 
 Dans **Configuration → Comptes**, vérifiez les privilèges de la session Windows, les profils dédiés et les droits déclarés par WAPT. Les droits inconnus restent signalés. Les confirmations sensibles demandent une vérification explicite. Pour un envoi à distance, saisissez le nombre de cibles, même pour un poste.
 
@@ -87,7 +87,7 @@ Dans **Annuaire → Explorateur AD**, ouvrez le nom puis **Lire la fiche et les 
 
 ### [Sites et lieux](https://github.com/M4D135/WAPTEXT/blob/v3.5-30/docs/CONFIGURATION.md#vérifier-le-site-métier)
 
-Dans **Configuration → Sites et lieux**, ouvrez **Modifier** sur le lieu de destination. Renseignez **Code site** et les **Codes rattachés à ce site**, puis vérifiez l’aperçu. Dès la confirmation, les effectifs et la liste des postes sans coordonnées tiennent compte de la nouvelle règle sur le relevé courant. Aucun code service à saisir.
+Dans **Configuration → Sites et codes → Sites et lieux**, ouvrez **Modifier** sur le lieu de destination. Renseignez **Code site** et les **Codes rattachés à ce site**, puis vérifiez l’aperçu. Dès la confirmation, les effectifs et la liste des postes sans coordonnées tiennent compte de la nouvelle règle sur le relevé courant. Aucun code service à saisir.
 
 - Si la préproduction est détectée sans destination ni coordonnées, contrôlez **Site de destination** puis cliquez sur **Vérifier le rattachement** et confirmez. La ligne de préproduction indique le site qui compte les postes et ses coordonnées.
 - Cliquez sur un en-tête pour trier les lieux. Un second clic inverse l’ordre.
@@ -104,7 +104,7 @@ Dans **Configuration → Sites et lieux**, ouvrez **Modifier** sur le lieu de de
 
 ### Retrouver les codes des sites dans Active Directory
 
-1. Sur un poste du domaine, ouvrez **Configuration → Configuration portable**. Importez **Sites et communes** et **Codes et préproduction** dans l’ordre de votre choix.
+1. Sur un poste du domaine, ouvrez **Configuration → Sites et codes → Configuration portable**. Importez **Sites et communes** et **Codes et préproduction** dans l’ordre de votre choix.
 2. Si la configuration indique les branches de sites, WAPTEXT lit leurs unités d’organisation (OU) enfants directes avec votre session Windows. Vérifiez le nombre d’OU lues et **Codes des lieux**. **Relire les OU** relance la recherche. Pour travailler hors ligne, choisissez **Fichiers seuls** avant l’import.
 3. Vérifiez **Codes rattachés** pour la préproduction, puis cliquez sur **Enregistrer dans ce dossier portable**. Les lieux, les codes, les services et les rattachements restent dans `WAPTEXT-Master.json` à côté de l’exécutable. Les réglages validés sont ensuite enregistrés automatiquement.
 
@@ -116,9 +116,15 @@ Pour créer une copie, choisissez **Exporter une copie ailleurs…** ou ouvrez *
 
 **Les fichiers de configuration sont privés et non chiffrés.** Gardez-les hors des dépôts et des téléchargements publics.
 
+### Vérifier la configuration et ouvrir un guide
+
+Dans **Tableau de bord → État de WAPTEXT**, repérez les lignes à vérifier. **Corriger** ouvre le réglage concerné. Dans **Configuration → Réglages et transferts**, [comparez les préréglages](docs/CONFIGURATION.md#choisir-les-fonctionnalités) ou [ajustez les seuils du parc](docs/CONFIGURATION.md#régler-les-seuils-du-parc) avec un aperçu des effectifs.
+
+Après extraction du ZIP entier, **Ctrl + K → Ouvrir le guide** propose l’aide de l’écran et les autres guides. Ils s’ouvrent dans le navigateur, sans connexion Internet.
+
 ## Fonctions de la console
 
-- **Configuration** réunit sept écrans. [Retrouver un client installé ailleurs](docs/CONFIGURATION.md#retrouver-un-client-installé-ailleurs).
+- **Configuration** réunit sept écrans sous cinq entrées. [Sites et codes](docs/CONFIGURATION.md#contrôler-les-sites-et-les-codes) regroupe les lieux, la configuration portable et les règles de l’entreprise. [Retrouver un client installé ailleurs](docs/CONFIGURATION.md#retrouver-un-client-installé-ailleurs).
 - [Postes](docs/POSTES.md) réunit la recherche, les vues enregistrées, l’aperçu et l’import de noms. Le menu se replie sans perdre la sélection. Les actions apparaissent quand des postes sont cochés.
 - [Sites et carte](docs/CARTE.md) affiche les sites et les actions en premier. La carte reste disponible à la demande.
 - [Codes rattachés](docs/CONFIGURATION.md#vérifier-le-site-métier) permet de regrouper des codes sous un même site et de contrôler le code du nom. Un filtre de site absent donne zéro résultat.

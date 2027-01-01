@@ -172,7 +172,7 @@
    }
    section('Gestes',acts,18);
    if(!link){
-    section('Outils',[...views(terms).map(view),...(window.wxApplications?.views(terms)||[]).map(v=>line({...v,image:'box'})),...(window.wxEchecs?.views(terms)||[]).map(line),...(window.wxDepot?.views(terms)||[]).map(line)]);
+    section('Outils',[...views(terms).map(view),...(window.wxAide.ready()&&match('ouvrir le guide aide documentation notice manuel',terms)?[line({title:'Ouvrir le guide',small:'Dans le navigateur, sans Internet',image:'book',run:()=>window.wxAide.open()})]:[]),...(window.wxLieux?.spots()||[]).filter(s=>match(fold([s.title,s.words,modeSet(s.page)?.title||pages[s.page][1]].join(' ')),terms)).map(s=>line({title:s.title,small:modeSet(s.page)?.modes[s.page]||pages[s.page][1],image:pages[s.page][2],run:()=>window.wxLieux.reach(s)})),...(window.wxEchecs?.views(terms)||[]).map(line),...(window.wxDepot?.views(terms)||[]).map(line),...(window.wxApplications?.views(terms)||[]).map(v=>line({...v,image:'box'}))]);
     section('Analyses du parc',(window.wxBilans?.list()||[]).filter(b=>match(fold(b.title),terms)).map(b=>line({title:b.title,small:'Analyse du parc',image:'wave',run:()=>window.wxBilans.open(b.id)})));
     // Un verbe suivi d’une cible a déjà dit ce qu’il cherche. Le reste de la phrase n’est pas un nom.
     const plain=!acts.length&&!further.length;

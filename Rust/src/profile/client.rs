@@ -8,11 +8,22 @@ use std::{
     sync::Mutex,
 };
 pub(super) const ABSENT: &str = "Aucun client détecté";
+#[cfg_attr(any(not(windows), test), allow(dead_code))]
+const SESSION: &str = "Sélection de la session";
 const DENIED: &str = "Accès refusé";
 const REFUSED: &str = "Chemin local non conforme";
 const CHANGED: &str =
     "Client modifié ou signature non vérifiable. Sélectionnez de nouveau le fichier.";
 type Detection = Result<(PathBuf, &'static str), &'static str>;
+/// Dernier contrôle de cette séance. Un fichier remplacé ensuite ne porte plus ce résultat.
+struct Check {
+    path: PathBuf,
+    mark: Mark,
+    caps: Result<Value, String>,
+    at: String,
+}
+type Mark = Option<(u64, Option<std::time::SystemTime>)>;
+static LAST: Mutex<Option<Check>> = Mutex::new(None);
 static CHOICE: Mutex<Option<(PathBuf, Vec<u8>)>> = Mutex::new(None);
 
 fn service_root(binary: &str) -> Option<&str> {
@@ -166,7 +177,7 @@ pub(crate) fn detect() -> Detection {
         if fingerprint(&path)? != hash {
             return Err(CHANGED);
         }
-        return Ok((path, "Sélection de la session"));
+        return Ok((path, SESSION));
     }
     let mut list = vec![];
     if let Some(binary) = crate::ops::local_wapt_binary() {
@@ -200,7 +211,7 @@ pub(crate) fn detect() -> Detection {
 
 pub(crate) fn run(input: &Value) -> Result<Value, String> {
     match input["op"].as_str() {
-        Some("open" | "check") => (),
+        Some("open" | "check" | "dates") => (),
         Some("auto") => *CHOICE.lock().map_err(|_| CHANGED)? = None,
         #[cfg(all(windows, not(test)))]
         Some("pick") => {
@@ -212,40 +223,61 @@ pub(crate) fn run(input: &Value) -> Result<Value, String> {
         _ => return Err("Choix de client invalide.".into()),
     }
     let found = detect();
-    let status = match &found {
-        Ok((_, origin)) => format!("Détecté · {origin}"),
-        Err(e) => e.to_string(),
-    };
-    let detail = if input["op"] == "check" {
-        let caps = crate::deploy::capabilities(&found.as_ref().map_err(|e| e.to_string())?.0)?;
-        let version = caps["version"]
-            .as_str()
-            .filter(|s| !s.is_empty())
-            .unwrap_or("inconnue");
-        let reason = if caps["available"] == true {
-            "Commandes trigger-action et list-hosts disponibles."
-        } else {
-            crate::string(&caps["reason"])
-        };
-        format!(
-            r#"<div class="ws-alert">Version {} · {}</div>"#,
-            crate::studio::escape(version),
-            crate::studio::escape(reason)
-        )
-    } else {
-        String::new()
-    };
+    if input["op"] == "check" {
+        let path = found.as_ref().map_err(|e| e.to_string())?.0.clone();
+        let mark = mark(&path);
+        let caps = crate::deploy::capabilities(&path);
+        let at = crate::ops::stamp(crate::clock::utc());
+        *LAST.lock().map_err(|_| CHANGED)? = Some(Check { path, mark, caps, at });
+    }
+    let last = LAST.lock().map_err(|_| CHANGED)?;
+    let client = describe(&found, last.as_ref());
     let verify = if found.is_ok() {
         r#"<button class="gradient" data-op="check">Vérifier la version et les commandes</button>"#
     } else {
         ""
     };
     let html = format!(
-        r#"<section class="card"><h2>wapt-get.exe</h2><p><strong>{status}</strong></p>{detail}<div class="actions">{verify}<button class="outline" data-op="open">Actualiser</button></div><p>La vérification lit la version et l’aide du client local. Elle ne lance aucun déploiement.</p></section>
+        r#"<section class="card client-card"><h2>wapt-get.exe</h2><div class="actions">{verify}<button class="outline" data-op="open">Actualiser</button></div><p>La vérification lit la version et l’aide du client local. Elle ne lance aucun déploiement.</p></section>
     <section class="card"><h2>Installation personnalisée</h2><p>La détection consulte le service WAPT, les deux vues du registre Windows puis les dossiers habituels. Si le client manque, choisissez son exécutable local signé. Ce choix vaut pour cette session et sert aussi aux journaux, au cache et à la détection du profil.</p>
     <div class="actions"><button class="gradient" data-op="pick">Choisir wapt-get.exe…</button><button class="outline" data-op="auto">Revenir à la détection</button></div></section>"#
     );
-    Ok(json!({"html":html}))
+    Ok(json!({"html":html,"client":client}))
+}
+fn mark(path: &Path) -> Mark {
+    let meta = fs::metadata(path).ok()?;
+    Some((meta.len(), meta.modified().ok()))
+}
+/// État du client pour l’écran. Une valeur non lue reste vide : la page affiche « – ».
+fn describe(found: &Detection, last: Option<&Check>) -> Value {
+    let (path, origin) = match found {
+        Ok((path, origin)) => (path, *origin),
+        Err(e) => return json!({"found":false,"state":"unknown","reason":e}),
+    };
+    let mut out = json!({"found":true,"path":path.to_string_lossy(),"origin":origin,
+        "session":origin == SESSION,"state":"unknown"});
+    let Some(last) = last.filter(|c| c.path == *path && c.mark.is_some() && c.mark == mark(path)) else {
+        return out;
+    };
+    out["at"] = json!(last.at);
+    match &last.caps {
+        Err(e) => out["reason"] = json!(e),
+        Ok(caps) => {
+            let version = crate::string(&caps["version"]);
+            let commands = &caps["commands"];
+            let whole = commands.as_array().is_some_and(|c| !c.is_empty() && c.iter().all(|c| c["found"] == true));
+            out["version"] = json!(version);
+            out["commands"] = commands.clone();
+            out["reason"] = caps["reason"].clone();
+            out["state"] = json!(match (version.is_empty(), whole, caps["available"] == true) {
+                (true, ..) => "version",
+                (_, false, _) => "commands",
+                (.., true) => "ready",
+                _ => "unknown",
+            });
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -268,6 +300,39 @@ mod tests {
         ] {
             assert_eq!(service_root(bad), None)
         }
+    }
+    #[test]
+    fn l_etat_du_client_dit_ce_qui_a_ete_lu() {
+        let dir = std::env::temp_dir().join(format!("wx etat client {}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("wapt-get.exe");
+        fs::write(&exe, b"MZfixture").unwrap();
+        let found: Detection = Ok((exe.clone(), "Dossier local"));
+        let check = |caps| Some(Check { path: exe.clone(), mark: mark(&exe), caps, at: "31/12/2026 08:00:00".into() });
+        let caps = |version: &str, list: bool, available: bool| Ok(json!({"version":version,"available":available,"reason":"",
+            "commands":[{"name":"trigger-action","found":true},{"name":"list-hosts","found":list}]}));
+        let state = |c: Option<Check>| describe(&found, c.as_ref());
+        let never = state(None);
+        assert_eq!((&never["state"], never.get("at"), never.get("version")), (&json!("unknown"), None, None));
+        for (c, expected) in [
+            (caps("2.7.0.19718", true, true), "ready"),
+            (caps("", true, false), "version"),
+            (caps("2.7.0.19718", false, false), "commands"),
+            (caps("2.4.0.1", true, false), "unknown"),
+            (Err("Lecture impossible".into()), "unknown"),
+        ] {
+            let seen = state(check(c));
+            assert_eq!((&seen["state"], &seen["at"]), (&json!(expected), &json!("31/12/2026 08:00:00")));
+        }
+        assert_eq!(describe(&Ok((exe.clone(), SESSION)), None)["session"], true);
+        assert_eq!(never["session"], false);
+        // Le même chemin, un autre fichier : l’ancien contrôle ne dit plus rien.
+        let old = check(caps("2.7.0.19718", true, true));
+        fs::write(&exe, b"MZfixture remplacee").unwrap();
+        assert_eq!((&state(old)["state"], state(None).get("at")), (&json!("unknown"), None));
+        let absent = describe(&Err(ABSENT), check(caps("2.7.0.19718", true, true)).as_ref());
+        assert_eq!((&absent["found"], &absent["state"], &absent["reason"]), (&json!(false), &json!("unknown"), &json!(ABSENT)));
+        fs::remove_dir_all(dir).unwrap();
     }
     #[test]
     fn custom_directory_fallback_and_priority() {

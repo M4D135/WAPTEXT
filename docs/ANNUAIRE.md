@@ -32,7 +32,7 @@ Depuis **Postes**, cliquez sur un utilisateur ou ouvrez **Vue du poste → Utili
 
 ## Choisir une unité
 
-1. Dans **Configuration → Entreprise**, vérifier la branche de lecture. En profil générique, choisir une OU située sous le domaine Windows actif. Si le profil vient de changer, rouvrir l’application.
+1. Dans **Configuration → Sites et codes → Entreprise**, vérifier la branche de lecture. En profil générique, choisir une OU située sous le domaine Windows actif. Si le profil vient de changer, rouvrir l’application.
 2. Dans **Explorateur AD**, utiliser **Charger les sous-unités** pour lire le premier niveau. Les lignes marquées **OU** sont des unités d’organisation. **CN** désigne ici un conteneur.
 3. Déplier un niveau avec la flèche. Le premier dépliage lit uniquement ses enfants directs. Replier puis rouvrir le même niveau réutilise le dernier relevé. Le nombre à droite compte les enfants lus. Un signe **+** signale une réponse partielle.
 4. Cliquer sur le nom pour choisir le périmètre. La sélection est indépendante du dépliage. Le fil d’Ariane permet de remonter aux parents. **Épingler cette unité** ajoute un raccourci de session au-dessus de l’arbre.

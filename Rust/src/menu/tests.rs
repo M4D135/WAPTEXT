@@ -318,7 +318,19 @@ fn preview_lists_changes_and_backups_without_writing() {
     assert_eq!(f.bytes(), before);
     assert_eq!(f.saved(), 0);
 
-    f.run("replace").unwrap();
+    // Le remplacement confirmé ne vaut que pour le menu comparé.
+    let seen = v["revision"].as_str().unwrap().to_owned();
+    let write = |seen: &str| {
+        operation(&f.root, &f.ini, "replace", None, f.ini.parent().unwrap(), false, Some(seen))
+    };
+    f.put(format!("[global]\nautre=1\ngrid_hosts_plugins={menu}\n"));
+    let moved = f.bytes();
+    assert_eq!(write(&seen).unwrap_err(), MOVED);
+    assert_eq!((f.bytes(), f.saved()), (moved, 0));
+    assert!(replace(&f.root, "").unwrap_err().contains("Comparez"));
+    f.put(&before);
+    assert!(v["target"].as_str().unwrap().ends_with("waptconsole.ini.menu-<date>.json"));
+    write(&seen).unwrap();
     let v = preview(&f.root, &f.ini).unwrap();
     assert_eq!(v["same"].as_array().unwrap().len(), 18);
     assert_eq!(

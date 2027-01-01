@@ -18,7 +18,7 @@
  const FROM={ambiguous:'shared',invalid:'invalid',offline:'offline',ready:''};
  const uid=r=>clean(r.uuid).toLowerCase();
  // `eligibility` : codes natifs, un par ligne et dans le même ordre. Un code absent reste inconnu.
- function reasons(rows,{eligibility,aside,now=Date.now(),staleDays=30}={}){
+ function reasons(rows,{eligibility,aside,now=Date.now(),staleDays=window.wxSeuils.inventory}={}){
   const out=new Map();
   list(rows).forEach((r,i)=>{
    const code=Object.hasOwn(FROM,list(eligibility)[i])?FROM[eligibility[i]]:'unknown';

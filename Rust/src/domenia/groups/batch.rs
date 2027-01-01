@@ -114,6 +114,9 @@ impl LinkBatch {
     }
 
     /// Le lien relu redevient un brouillon. Les autres gardent leur résultat.
+    pub(in crate::domenia) fn ready(&self) -> bool {
+        self.items.iter().any(|v| v.step == Step::Ready)
+    }
     pub(in crate::domenia) fn unready(&mut self) -> bool {
         let mut changed = false;
         for item in self.items.iter_mut().filter(|v| v.step == Step::Ready) {

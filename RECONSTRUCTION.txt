@@ -1,6 +1,6 @@
-WAPTEXT 3.5-32   |   Reconstruction de la version portable sous Windows x64
+WAPTEXT 3.5-33   |   Reconstruction de la version portable sous Windows x64
 
-La distribution tient dans WAPTEXT-3.5-32-Portable-x64.zip. Le workflow manuel .github/workflows/windows.yml définit les versions des dépendances, les contrôles de fabrication, les fichiers de l’archive et le calcul de SHA256.txt. Il ne publie pas de release et n’effectue aucun déploiement.
+La distribution tient dans WAPTEXT-3.5-33-Portable-x64.zip. Le workflow manuel .github/workflows/windows.yml définit les versions des dépendances, les contrôles de fabrication, les fichiers de l’archive et le calcul de SHA256.txt. Il ne publie pas de release et n’effectue aucun déploiement.
 
 1. Préparer une copie de construction
 
@@ -31,7 +31,7 @@ copy /Y target\release\waptext-cli.exe "%PACK%\waptext-cli.exe"
 cargo run --locked --bin assembler
 cargo run --locked --bin distribution -- --manifest
 
-Le fichier Rust\dist-manifest.json recense les huit fichiers de base. Le répertoire de construction peut contenir des composants de contrôle supplémentaires. Pour l’archive, ne prenez que les fichiers désignés à l’étape 5. Après chaque modification d’un fichier de base, recalculez le manifeste et les empreintes.
+La commande --manifest refait le dossier Aide à partir des sources désignées dans Rust\src\aide.rs. Le fichier Rust\dist-manifest.json recense les huit fichiers de base et les 23 pages HTML du dossier Aide. Le répertoire de construction peut contenir des composants de contrôle supplémentaires. Pour l’archive, ne prenez que les fichiers désignés à l’étape 5. Après chaque modification d’un fichier de base ou d’un guide, régénérez le manifeste et recompilez le gestionnaire avant de vérifier les empreintes.
 
 4. Vérifier le moteur et l’interface
 
@@ -61,11 +61,12 @@ Lancez le workflow Windows sans renseigner portable_run pour construire l’arch
 • Racine et ressources du manifeste
   WAPTEXT.exe, waptext-cli.exe, WebView2Loader.dll, Web\index.html,
   wapt_tools.json, Licences-Rust.txt, WebView2\LICENSE.txt et WebView2\NOTICE.txt.
+• Reprenez dans Aide les 23 pages HTML du manifeste, dont index.html. Conservez les noms et la casse exacts. Vérifiez la concordance avec Tests\verifier-portable.py et le workflow Windows.
 • À la racine, ajoutez WAPTEXT.portable contenant exactement WAPTEXT-Portable-1 suivi d’un saut de ligne LF, en ASCII sans marqueur d’encodage.
 • Config\WAPTEXT-Config.exe provient de Atelier\target\release\waptext-config.exe. Ajoutez Config\WebView2Loader.dll, identique au chargeur de la racine, et Config\README.md issu de Atelier\README.md. Reprenez cartographie.csv, parametres.txt et preferences.txt de Atelier\Exemples dans Config\Exemples.
 • Banc\Recettes reçoit les fichiers *.wx de Exemples\Recettes. Banc reçoit les trois mesures de la CLI en mode démonstration, bench-windows-x64.json, bench-windows-x64-2.json et bench-windows-x64-3.json.
 
-Le ZIP contient exactement trois exécutables, WAPTEXT.exe, waptext-cli.exe et Config\WAPTEXT-Config.exe. Aucun WAPTEXT-Master.json, export privé, paquet d’installation ou fichier de contrôle de construction ne doit y figurer. Placez directement les fichiers à la racine de l’archive, sans dossier parent. Relisez chaque entrée, comparez les octets aux sources prévues et vérifiez SHA256.txt sur le ZIP final. Conservez cette empreinte hors du ZIP. Le lien du README doit reprendre le nom et la version de l’archive.
+Le ZIP contient 57 fichiers, dont exactement trois exécutables, WAPTEXT.exe, waptext-cli.exe et Config\WAPTEXT-Config.exe. Aucun WAPTEXT-Master.json, export privé, paquet d’installation ou fichier de contrôle de construction ne doit y figurer. Placez directement les fichiers à la racine de l’archive, sans dossier parent. Relisez chaque entrée, comparez les octets aux sources prévues et vérifiez SHA256.txt sur le ZIP final. Conservez hors du ZIP le fichier SHA256.txt de la construction. Sa ligne contient les 64 chiffres hexadécimaux en minuscules, deux espaces, le nom exact du ZIP et un saut de ligne. Le lien du README doit reprendre le nom et la version de l’archive.
 
 Pour la recette Windows, relancez le workflow sur la même branche en indiquant dans portable_run le numéro de l’exécution de construction réussie. La tâche vérifie la provenance et l’empreinte du ZIP puis lance Tests\bureau-portable.ps1 sur un bureau éphémère. Le contrôle porte notamment sur le démarrage de WebView2, la sauvegarde automatique du thème et la relecture du fichier maître. Le scénario de rattachement vérifie les coordonnées, les services et le lien BB → AA après fusion de deux sources fictives. Il contrôle aussi l’absence de chemins d’annuaire dans le JSON.
 
@@ -124,14 +125,14 @@ un dossier de recette extérieur au dépôt. Le vérificateur utilise Python 3
 et la bibliothèque standard. Il ne lance pas les programmes de l’archive.
 
 python -B Tests\test_verifier_portable.py
-python -B Tests\verifier-portable.py ..\recette\WAPTEXT-3.5-32-Portable-x64.zip
+python -B Tests\verifier-portable.py ..\recette\WAPTEXT-3.5-33-Portable-x64.zip
 
 La recette suivante exige le HTML assemblé, les vues fictives générées par
 les tests Rust avec WX_FIXTURES et le chemin de Chrome ou Edge dans CHROME.
 Elle compare le HTML local à celui du ZIP, puis teste le rendu local avec
 des réponses simulées. Elle ne contacte aucun serveur WAPT.
 
-python -B Tests\recette-navigateur.py --zip ..\recette\WAPTEXT-3.5-32-Portable-x64.zip
+python -B Tests\recette-navigateur.py --zip ..\recette\WAPTEXT-3.5-33-Portable-x64.zip
 
 Ces contrôles s’ajoutent aux suites du workflow. Ils ne sont pas inclus dans
 le ZIP. Voir RELAIS-CLAUDE-CODE.md pour les commandes et les limites.

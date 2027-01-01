@@ -166,20 +166,20 @@ const suites={
   const t=await start(browser),{page}=t;await volet(t,etat(null));
   assert.equal(await page.locator('#wxKeptDays option:checked').textContent(),'Pas encore choisi');
   assert.deepEqual(await page.locator('#wxKeptDays option').allTextContents(),['Pas encore choisi','Ne rien garder','1 jour','7 jours','30 jours']);
-  const effacer=page.getByRole('button',{name:'Effacer tout ce qui est gardé sur ce PC'});
+  const effacer=page.getByRole('button',{name:'Effacer relevés, notes et fichiers gardés'});
   assert.deepEqual([await effacer.isDisabled(),await effacer.getAttribute('data-why')],[true,'Rien n’est gardé sur ce PC.']);
   await page.selectOption('#wxKeptDays','30');await t.answer('LocalKeep',etat(30,[parc,veille,vue],{kept:true}));await pret(t);
   assert.deepEqual(await page.locator('#wxKept tbody tr').evaluateAll(l=>l.map(r=>[...r.cells].map(c=>c.textContent.replace(/\s/g,' ')).join(' | '))),[
-   'Dernier relevé du parc | 11/10/2026 18:24 | 2 844 postes | 3,4 Mio',
-   'Relevé d’un jour précédent | 10/10/2026 17:02 | Illisible · 2 fichiers | 3,3 Mio',
-   'Dernière vue ouverte | 11/10/2026 18:30 | – | 412 octets']);
+   'Dernier relevé du parc | 11/10/2026 18:24 | 2 844 postes | 3,4 Mio | ',
+   'Relevé d’un jour précédent | 10/10/2026 17:02 | Illisible · 2 fichiers | 3,3 Mio | ',
+   'Dernière vue ouverte | 11/10/2026 18:30 | – | 412 octets | ']);
   await t.shot('conserve-reglages');
   // Un choix refusé revient à la durée en vigueur.
   await page.selectOption('#wxKeptDays','1');await t.answer('LocalKeep',undefined,{ok:false,data:undefined,error:'Le réglage n’a pas été enregistré.'});await pret(t);
   assert.equal(await page.inputValue('#wxKeptDays'),'30');
   // Annuler n’efface rien.
   await effacer.click();
-  assert.match(await t.text('#confirmFacts'),/Ce qui va se passer Effacer « Dernier relevé du parc », 11\/10\/2026 18:24\. Effacer « Relevé d’un jour précédent », 2 fichiers, le dernier du 10\/10\/2026 17:02\. .*Dernière vue ouverte.*Ce qui ne se fera pas Le relevé affiché reste à l’écran\..*La durée de 30 jours reste choisie/);
+  assert.match(await t.text('#confirmFacts'),/Ce qui va se passer Effacer « Dernier relevé du parc », 11\/10\/2026 18:24\. Effacer « Relevé d’un jour précédent », 2 fichiers, le dernier du 10\/10\/2026 17:02\. .*Dernière vue ouverte.*Ce qui ne se fera pas Le relevé affiché reste à l’écran\. Les reçus, le journal des interventions et le profil du générateur restent\..*La durée de 30 jours reste choisie/);
   assert.equal(await page.locator('#approve').isDisabled(),true);await t.shot('conserve-effacer');
   await t.click('#cancelConfirm');assert.equal((await t.calls('LocalErase')).length,0);
   await effacer.click();await page.check('#confirmReviewed');await t.click('#approve');
@@ -197,13 +197,55 @@ const suites={
   await t.end()
  },
 
+ // Une catégorie à la fois : aperçu de Rust, accord, puis liste relue.
+ async categories(browser){
+  const t=await start(browser,{viewport:{width:1366,height:768}}),{page}=t;
+  const notes={usage:'carnet',label:'Notes, étiquettes et rappels',bytes:900,files:1,written:STAMP,detail:'12 notes',erase:true};
+  const stores=[
+   {usage:'envois',label:'Reçus des envois directs',count:3,detail:'3 reçus',bytes:900,written:'11/10/2026 18:24',held:'1 reçu reste : son résultat n’est pas confirmé et une reprise en dépend.',erase:true},
+   {usage:'interventions',label:'Journal des interventions',count:0},
+   {usage:'recusCampagnes',label:'Reçus des campagnes',count:2,detail:'2 reçus',bytes:120,written:'11/10/2026 18:24',erase:false,why:'Chaque reçu empêche un second envoi.'},
+   {usage:'actions',label:'Reçus des modifications d’annuaire',problem:'Inaccessible',erase:false,why:'Le profil Windows refuse la lecture.'}];
+  await volet(t,etat(30,[notes],{stores}));
+  const lignes=()=>page.locator('#wxKept tbody tr').evaluateAll(l=>l.map(r=>[...r.cells].map(c=>c.textContent.replace(/\s/g,' ')).join(' | ')));
+  assert.deepEqual(await lignes(),[
+   'Notes, étiquettes et rappels | 11/10/2026 18:24 | 12 notes | 900 octets | Effacer…',
+   'Reçus des envois directs | 11/10/2026 18:24 | 3 reçus · 1 reçu reste : son résultat n’est pas confirmé et une reprise en dépend. | 900 octets | Effacer…',
+   'Journal des interventions | – | Aucun | – | ',
+   'Reçus des campagnes | 11/10/2026 18:24 | 2 reçus | 120 octets | Effacer…',
+   'Reçus des modifications d’annuaire | – | Inaccessible | – | Effacer…']);
+  const bouton=nom=>page.getByRole('button',{name:'Effacer '+nom,exact:true});
+  assert(await bouton('Reçus des campagnes').isDisabled()&&await bouton('Reçus des modifications d’annuaire').isDisabled());
+  assert.equal(await bouton('Reçus des campagnes').getAttribute('data-why'),'Chaque reçu empêche un second envoi.');
+  await page.locator('#wxKept').evaluate(n=>n.scrollIntoView());await t.shot('local-categories');
+  const apercu={part:'envois',label:'Reçus des envois directs',seal:'empreinte-1',effects:['Effacer « Reçus des envois directs » : 2 reçus.'],untouched:['1 reçu reste : son résultat n’est pas confirmé et une reprise en dépend.','Les autres catégories de la liste restent.']};
+  await bouton('Reçus des envois directs').focus();await page.keyboard.press('Enter');
+  assert.equal((await t.calls('LocalPreview')).at(-1).part,'envois');await t.answer('LocalPreview',apercu);
+  assert.match(await t.text('#confirmFacts'),/2 reçus\. Ce qui ne se fera pas 1 reçu reste.*Les autres catégories/);
+  assert(await page.locator('#approve').isDisabled());await t.shot('local-apercu');
+  await t.click('#cancelConfirm');assert.equal((await t.calls('LocalClear')).length,0);
+  await bouton('Reçus des envois directs').click();await t.answer('LocalPreview',apercu);await page.check('#confirmReviewed');await t.click('#approve');
+  let q=(await t.calls('LocalClear')).at(-1);assert.deepEqual([q.part,q.seal],['envois','empreinte-1']);
+  // Le contenu a changé depuis l’aperçu : rien n’est parti, la liste se relit.
+  await t.answer('LocalClear',undefined,{ok:false,data:undefined,error:'Ces données ont changé depuis l’aperçu. Rien n’a été effacé. Recommencez.'});
+  await t.answer('LocalState',etat(30,[notes],{stores}));await pret(t);assert.equal((await lignes()).length,5);
+  await bouton('Notes, étiquettes et rappels').click();await t.answer('LocalPreview',{part:'carnet',label:notes.label,seal:'e2',effects:['Effacer 12 notes.'],untouched:[]});
+  await page.evaluate(()=>addEventListener('wxLocalCleared',e=>{window.cleared=e.detail}));
+  await page.check('#confirmReviewed');await t.click('#approve');await t.answer('LocalClear',etat(30,[],{stores,cleared:notes.label}));await pret(t);
+  assert.deepEqual([await page.evaluate(()=>cleared),(await lignes()).length,(await t.calls('LocalErase')).length],['carnet',4,0]);
+  assert.equal(await t.status(),'« Notes, étiquettes et rappels » : données effacées de ce PC.');
+  // Coupée, la fonction retire les lignes du registre et leurs boutons.
+  await page.evaluate(()=>dispatchEvent(new CustomEvent('wxPrefs',{detail:{disabled:['localData']}})));
+  assert(await page.locator('#wxKept table').isHidden());await t.end()
+ },
+
  // Coupée, la fonction ne demande et ne propose rien. L’effacement reste possible.
  async coupee(browser){
   const t=await start(browser,{connect:false,profile:true,style:{disabled:['keepFleet']}}),{page}=t;
   await connecter(t,GARDE);assert.equal(await page.locator('.kp-offer:visible').count(),0);await page.keyboard.press('Escape');
   await volet(t,etat(7,[parc]));
   assert.deepEqual([await page.locator('#wxKeptDays').isDisabled(),await page.getAttribute('#wxKeptDays','data-why')],[true,'La fonction « Relevé du parc gardé sur ce PC » est désactivée.']);
-  assert.equal(await page.getByRole('button',{name:'Effacer tout ce qui est gardé sur ce PC'}).isEnabled(),true);
+  assert.equal(await page.getByRole('button',{name:'Effacer relevés, notes et fichiers gardés'}).isEnabled(),true);
   assert.equal(await page.evaluate(()=>wxSource.reopen({server:'',user:''})),false);
   await go(page,'Parc');await reprendre(t);
   await page.evaluate(()=>natif.emit({action:'Kept',ok:true,data:{ask:true}}));

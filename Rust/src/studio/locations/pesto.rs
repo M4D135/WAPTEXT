@@ -317,6 +317,27 @@ impl Catalog {
         !self.exact.is_empty() || !self.patterns.is_empty() || self.ad.has_codes()
     }
 
+    /// Règle qui a donné le code de ce lieu, pour la colonne Origine.
+    #[allow(dead_code)]
+    pub(super) fn origin(&self, row: &Value) -> Option<&'static str> {
+        let code = row["code"].as_str().filter(|c| valid_code(c))?;
+        let names = std::iter::once(&row["label"])
+            .chain(row["aliases"].as_array().into_iter().flatten())
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>();
+        if names.iter().any(|n| {
+            self.exact.get(&n.to_lowercase()).is_some_and(|c| c == code)
+                || self.close.get(&normalize(n)).is_some_and(|c| c.contains(code))
+        }) {
+            return Some("Explicite");
+        }
+        if names.iter().any(|n| self.ad.lookup(n).into_iter().flatten().any(|(_, c)| c.as_str() == code)) {
+            return Some("OU");
+        }
+        let pattern = |n: &&str| self.patterns.iter().any(|(p, c)| c == code && p.matches(n));
+        names.iter().any(pattern).then_some("Motif")
+    }
+
     fn keep_name(&mut self, name: &str, code: String) -> Option<String> {
         let key = normalize(name);
         if !key.is_empty() {

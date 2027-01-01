@@ -558,6 +558,12 @@ fn machine_identity(c: &dyn Cim, name: &str, hardware_only: bool) -> Res<(Row, R
     }
     Ok((os, pc))
 }
+// Sur le fil de la démonstration, l’essai doit échouer avant tout accès réel,
+// y compris lorsque la machine d’essai n’a pas WMI.
+#[cfg(test)]
+thread_local! {
+    pub(crate) static SANS_POSTE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 #[cfg(windows)]
 fn with_session<T>(
     name: &str,
@@ -566,6 +572,8 @@ fn with_session<T>(
     fleet: bool,
     f: impl FnOnce(&dyn Cim) -> Res<T>,
 ) -> Res<T> {
+    #[cfg(test)]
+    assert!(!SANS_POSTE.get(), "accès WMI interdit pendant la démonstration");
     let session = wmi::Session::connect(name, cred, stop, fleet)?;
     f(&session)
 }
@@ -577,10 +585,14 @@ fn with_session<T>(
     _: bool,
     _: impl FnOnce(&dyn Cim) -> Res<T>,
 ) -> Res<T> {
+    #[cfg(test)]
+    assert!(!SANS_POSTE.get(), "accès WMI interdit pendant la démonstration");
     Err(WINDOWS.into())
 }
 
 pub fn run(v: &Value, cred: Cred<'_>, stop: Stop<'_>, progress: Progress<'_>) -> Res<Value> {
+    #[cfg(test)]
+    assert!(!SANS_POSTE.get(), "outil Windows interdit pendant la démonstration");
     let field = |k: &str| v[k].as_str().unwrap_or("");
     let action = field("action");
     let many = many(action) || action == "PingBatch";

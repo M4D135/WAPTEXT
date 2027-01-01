@@ -239,13 +239,15 @@ fn trusted(view: &ICoreWebView2) -> bool {
 
 fn configure(
     web: &Path,
+    mode: Mode,
     controller: &ICoreWebView2Controller,
     incoming: Sender<String>,
 ) -> WinResult<ICoreWebView2> {
     unsafe {
         controller
             .cast::<ICoreWebView2Controller4>()?
-            .SetAllowExternalDrop(false)?;
+            // Un fichier de lieux peut être déposé. Toute navigation reste refusée plus bas.
+            .SetAllowExternalDrop(mode != Mode::Demonstration)?;
         let view = controller.CoreWebView2()?;
         let settings: ICoreWebView2Settings4 = view.Settings()?.cast()?;
         settings.SetAreDevToolsEnabled(false)?;
@@ -363,7 +365,9 @@ fn configure(
             &mut token,
         )?;
         // Fixée avant la première page, comme le thème : rien ne saute à l’écran.
-        let _ = controller.SetZoomFactor(crate::zoom::opening(&crate::prefs::appearance()));
+        if mode != Mode::Demonstration {
+            let _ = controller.SetZoomFactor(crate::zoom::opening(&crate::prefs::appearance()));
+        }
         view.Navigate(&HSTRING::from(PAGE))?;
         Ok(view)
     }
@@ -382,12 +386,20 @@ fn runtime_error(error: Error) -> String {
     format!("Microsoft Edge WebView2 indisponible ou incompatible (0x{:08X}). Vérifiez le runtime Evergreen et le profil Windows.", error.code().0)
 }
 
-pub fn run(
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Mode {
+    Console,
+    Verification,
+    Demonstration,
+}
+
+pub(crate) fn run(
     root: &Path,
-    verif: bool,
+    mode: Mode,
     mut handler: impl FnMut(String) + 'static,
     replies: Receiver<String>,
 ) -> Result<(), String> {
+    let verif = mode == Mode::Verification;
     let web = root.join("Web");
     if !web.join("index.html").is_file() {
         return Err("Page WAPTEXT introuvable. Réinstallez le pack.".into());
@@ -445,7 +457,7 @@ pub fn run(
                     let ctrl = result.map_err(runtime_error)?;
                     VIEW.set(Some(ctrl.clone()));
                     fit(hwnd, &ctrl).map_err(runtime_error)?;
-                    core = Some(configure(&web, &ctrl, incoming.clone()).map_err(runtime_error)?);
+                    core = Some(configure(&web, mode, &ctrl, incoming.clone()).map_err(runtime_error)?);
                     if !verif {
                         unsafe {
                             let _ = ShowWindow(hwnd, SW_SHOWNORMAL);
@@ -480,7 +492,9 @@ pub fn run(
             }
             // L’icône et la taille du texte appartiennent à la fenêtre. Le contrôleur
             // ne voit pas ces messages.
-            if let Some(factor) = crate::zoom::read(&request) {
+            if mode == Mode::Demonstration {
+                handler(request);
+            } else if let Some(factor) = crate::zoom::read(&request) {
                 enlarge(factor);
             } else if !taskbar.receive(&request) {
                 handler(request);
@@ -489,7 +503,9 @@ pub fn run(
         if verif {
             continue;
         }
-        taskbar.tick(hwnd);
+        if mode == Mode::Console {
+            taskbar.tick(hwnd);
+        }
         for _ in 0..32 {
             let reply = match replies.try_recv() {
                 Ok(line) if line == crate::END => return Ok(()),

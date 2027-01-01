@@ -204,6 +204,9 @@ fn select(html: &mut String, k: &str, title: &str, val: &str, items: &[(&str, &s
     html.push_str("</select></label>");
 }
 impl State {
+    pub(crate) fn waiting(&self) -> bool {
+        self.pending.is_some()
+    }
     /// L’aperçu à confirmer est à refaire.
     pub(crate) fn cancel(&mut self) -> bool {
         self.pending.take().is_some()
@@ -284,7 +287,11 @@ impl State {
         metric(
             &mut h,
             "OU observées dans le domaine",
-            &choices.len().to_string(),
+            &match choices.len() {
+                0 if hosts.is_empty() => "Relevé non chargé".to_owned(),
+                0 => "Aucune".to_owned(),
+                n => n.to_string(),
+            },
         );
         h.push_str(r#"</div><p>Le compte courant ouvre la session WAPT. Les comptes d’assistance sont indépendants. Les OU du relevé servent de suggestions et ne donnent aucun droit d’écriture.</p></section>"#);
         let _ = write!(h, "<p>{}</p>", crate::master::summary());

@@ -747,6 +747,7 @@
  window.addEventListener('wxExtended',()=>{if(snapshot){champs.refresh();fresh={keep:true};filters.refresh();tell({load:true})}});
  // La version de référence des agents a changé : seuls les retards se recomptent.
  window.addEventListener('wxReference',({detail})=>{champs.setReference(detail);if(snapshot){filters.refresh();tell({load:true})}});
+ window.addEventListener('wxThresholds',()=>{champs.setReference(champs.reference());if(snapshot){filters.refresh();tell({load:true})}});
  window.addEventListener('wxClear',forget);
  layoutChanged();forget();root.dataset.ready='1'
 })();

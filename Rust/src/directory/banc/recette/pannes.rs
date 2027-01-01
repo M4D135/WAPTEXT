@@ -339,6 +339,18 @@ fn un_apercu_ne_passe_jamais_d_un_compte_a_l_autre() {
         let r = c.dire(json!({"action":"Restart","target":POSTE,"follow":false}));
         assert_eq!((&r["ok"], &r["effect"]), (&json!(false), &json!("none")), "{op}");
         assert!(c.repondre(&question, false, "").is_err());
+        // Un aperçu prêt se nomme par type, sans la cible, avant de changer de compte.
+        let attente = c.dire(json!({"action":"UseAccount","id":"","preview":true}))["data"]["waiting"].take();
+        if attente != json!([]) {
+            assert!(attente.as_array().unwrap().iter().all(|t| !t.to_string().contains("PC")), "{attente}");
+            for abandon in [json!(null), json!([]), json!(["Autre"])] {
+                let r = c.dire(json!({"action":"UseAccount","id":"","abandon":abandon}));
+                assert_eq!(r["ok"], false, "{op}");
+                assert!(crate::string(&r["error"]).starts_with("Des aperçus sont en attente"), "{op}");
+            }
+            let encore = c.dire(json!({"action":"UseAccount","id":"","preview":true}));
+            assert_eq!(encore["data"]["waiting"], attente, "la question n’abandonne rien");
+        }
         c.compte(DELEGUE);
         assert!(c.demander(json!({"op":op})).is_err(), "{op}");
         assert_eq!(c.effet, "none", "{op}");
@@ -416,4 +428,28 @@ fn le_deplacement_d_un_poste_dit_ce_qui_est_parti() {
     assert_eq!(r["effect"], "none", "{r}");
     assert!(ecritures().is_empty() && la(&depart));
     assert!(recu(&mut c).contains(REFUSE));
+}
+
+#[test]
+fn un_profil_ne_se_supprime_qu_avec_un_apercu_encore_vrai() {
+    let mut c = Console::ouvrir();
+    c.compte(DELEGUE);
+    let vu = |c: &mut Console, id: &serde_json::Value| c.dire(json!({"action":"DeleteAccount","id":id,"preview":true}))["data"].take();
+    let comptes = |c: &mut Console| c.dire(json!({"action":"UseAccount","id":""}))["data"]["accounts"].take();
+    let id = comptes(&mut c).as_array().unwrap().iter().find(|a| a["user"] == DELEGUE).unwrap()["id"].clone();
+    let avant = comptes(&mut c);
+    let premier = vu(&mut c, &id);
+    assert_eq!(comptes(&mut c), avant, "l’aperçu ne supprime rien");
+    for seal in [json!(null), json!(""), json!("autre")] {
+        assert_eq!(c.dire(json!({"action":"DeleteAccount","id":id,"seal":seal}))["ok"], false);
+    }
+    // Un usage affecté après l’aperçu n’y figurait pas : rien ne part.
+    assert_eq!(c.dire(json!({"action":"UseAccount","id":id,"scope":"laps"}))["ok"], true);
+    let r = c.dire(json!({"action":"DeleteAccount","id":id,"seal":premier["seal"]}));
+    assert!(crate::string(&r["error"]).starts_with("Les comptes ont changé depuis l’aperçu"), "{r}");
+    let second = vu(&mut c, &id);
+    assert!(second["usages"].as_array().unwrap().iter().any(|u| u["name"] == "Windows LAPS"), "{second}");
+    let r = c.dire(json!({"action":"DeleteAccount","id":id,"seal":second["seal"]}));
+    assert_eq!(r["ok"], true, "{r}");
+    assert!(!r["data"]["accounts"].as_array().unwrap().iter().any(|a| a["id"] == id));
 }

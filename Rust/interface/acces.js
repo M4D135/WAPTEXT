@@ -30,6 +30,7 @@
  '#accessPrivileges .ac-facts>div{display:grid;gap:3px}#accessPrivileges small,#accessScopes details p,#accessWaptRights small{font-size:12px;color:var(--secondary)}',
  '#accessScopes details,#accessWaptRights{margin-top:7px}#accessScopes summary,#accessWaptRights summary{color:var(--wx-accent);font-weight:550;cursor:pointer}',
  '#accessScopes summary:focus-visible,#accessWaptRights summary:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:4px}',
+ '#accessScopes .ac-title{display:flex;align-items:center;gap:8px}#accessWho p{font-size:12.5px;color:var(--secondary)}',
  '#accessScopes .ac-assignment:has(details[open]){border-top-color:var(--wx-accent)}',
  '#accessScopes .ac-blocked,#accessBar .ac-blocked{color:var(--danger)}',
  '#accessWaptRights .ac-list{max-height:36vh;overflow:auto;scrollbar-width:thin;margin-block:8px;overscroll-behavior:contain}',
@@ -38,31 +39,53 @@
  '#accessWaptRights .ac-item b{font-weight:550}#accessWaptRights small{display:block;margin-block:5px}',
  '#accessBar button#accessRights{padding:7px;min-width:33px;color:var(--wx-accent);border-radius:10px;background:var(--wx-hover)}#accessRights span{display:none}'
  ].join('\n')));
+ // Changer de compte abandonne les aperçus prêts à confirmer. Rust les nomme par type et
+ // refuse le changement si la liste a bougé entre la question et l’accord.
+ function guard(action,params,run,ask){
+  send(action,{...params,preview:true},{direct:true,preview:true,prompt:'Recherche des aperçus en attente…',reply(r){
+   notice();
+   if(!r.ok){notice(r.error||'Vérification impossible. Rien n’a changé.','error');return}
+   const waiting=arr(r.data?.waiting),go=()=>run(waiting.length?{abandon:waiting}:{});
+   if(ask)ask(r.data||{},waiting,go);
+   else if(!waiting.length)go();
+   else confirmBox('Changer de compte ?','Des aperçus attendent votre accord. Le changement de compte les abandonne.','Changer de compte',go,true,'',
+    {effects:waiting.map(w=>'Abandonner : '+w+'.'),untouched:['Rien n’est envoyé à WAPT ni à l’annuaire.','Annuler garde le compte et ces aperçus.']})
+  }})
+ }
+ const change=(action,params)=>guard(action,params,more=>send(action,{...params,...more}));
+ const remove=a=>guard('DeleteAccount',{id:a.id},()=>{},(seen,waiting)=>{
+  const usages=arr(seen.usages);
+  confirmBox('Supprimer le profil ?','« '+(a.label||a.user)+' » sera retiré de WAPTEXT.'+(usages.length?'':' Aucun usage ne l’emploie.'),'Supprimer',
+   ()=>send('DeleteAccount',{id:a.id,seal:seen.seal,...(waiting.length?{abandon:waiting}:{})}),true,'',
+   {effects:[...usages.map(u=>u.name+' : '+u.kind.toLowerCase()+' retiré. Remplacé par : '+u.next+'.'),
+     ...seen.default?['Plus aucun profil par défaut au prochain lancement.']:[],'Le mot de passe enregistré sur ce PC est effacé.',...waiting.map(w=>'Abandonner l’aperçu : '+w+'.')],
+    untouched:['Le compte du domaine et son mot de passe ne changent pas.','La connexion au serveur WAPT reste ouverte.']})
+ });
  const head=el('h3'),hint=el('small','ac-hint'),error=node('div','accessError');error.setAttribute('role','alert');error.hidden=true;
  const select=node('select','accessSelect');select.setAttribute('aria-label','Profil Windows pour les outils distants');
  const use=cmd('accessUse','Utiliser','ok','outline',()=>{
   const id=select.value;
-  if(assignment(scope())){send('UseAccount',{id,scope:scope()});return}
+  if(assignment(scope())){change('UseAccount',{id,scope:scope()});return}
   if(id==='session')return;
-  send('UseAccount',{id,...($('accessDefault').checked?{makeDefault:true}:{})})
+  change('UseAccount',{id,...($('accessDefault').checked?{makeDefault:true}:{})})
  });
  const defaultLabel=tick('accessDefault','Par défaut au lancement');
  const manage=cmd('accessProfiles','Gérer','settings','link',()=>show('Compte'));
  const login=cmd('accessLogin','Se connecter','user','gradient',begin);
  const controls=box('ac-choose',select,defaultLabel,use,login,manage);
- const assignments=box('card',box('title-row',box('icon-box',icon('shield')),el('h2','','Comptes par usage')),el('p','','Un compte dédié remplace le compte commun pour les tâches choisies, y compris au prochain lancement. La connexion au serveur WAPT reste indépendante.'));
- assignments.id='accessScopes';$('profiles').before(assignments);
+ const assignments=box('card',box('title-row',box('icon-box',icon('shield')),el('h2','','Usages Windows d’assistance')),el('p','','Un compte dédié remplace le compte commun pour les tâches choisies, y compris au prochain lancement. La connexion au serveur WAPT reste indépendante.'));
+ assignments.id='accessScopes';$('apiAccount').closest('.card').after(assignments);
  // Le jeton du processus local ne décrit jamais les autorisations d’un
  // profil d’assistance, même si les deux noms d’utilisateur coïncident.
  let token={};
  const privileges=node('section','accessPrivileges');
- privileges.setAttribute('aria-label','Privilèges locaux');assignments.append(privileges);
+ privileges.setAttribute('aria-label','Privilèges locaux');
  const requirements={
   remote:'Vérifiez sur le poste les autorisations utiles à l’opération choisie. L’accès à un partage, la lecture WMI, le pilotage du service et le redémarrage sont distincts.',
   directory:'Vérifiez la délégation sur l’objet et les unités concernés. Consulter une fiche ne confirme pas le droit de déplacer, de renommer ou de dépanner un compte.',
   laps:'Vérifiez la délégation de lecture du mot de passe géré sur le poste concerné. Elle dépend du périmètre défini dans l’annuaire.'
  };
- const picks={},usageDetails={};
+ const picks={},usageDetails={},stateTags={};
  const blocked=usage=>token.bookUnreadable===true?'Carnet de comptes illisible':
   !assignment(usage)&&token.commonBlocked===true?'Profil commun indisponible':'';
  const commonName=()=>accounts.find(a=>a.id===active)?.user||
@@ -83,6 +106,26 @@
   if(token.bookUnreadable===true||token.commonBlocked===true)privileges.append(el('strong','ac-blocked',
    token.bookUnreadable===true?'Carnet illisible. Les trois usages Windows sont bloqués.':'Profil commun indisponible. Les usages sans profil dédié sont bloqués.'))
  }
+ // Qui fait quoi : un usage par ligne, avec le compte qui servira et ce qui le bloque déjà.
+ const whoCard=box('card');whoCard.id='accessWho';assignments.after(whoCard);
+ // Vérifications de mot de passe faites dans cette fenêtre, par profil. Tout changement de profil ou d’usage les efface.
+ const tests=new Map();
+ function renderWho(){
+  const snap=window.wxSource?.current(),alive=snap&&!window.wxCoupure?.stale();
+  const rows=[{use:'Serveur WAPT',user:snap?.user||'–',kind:'Session WAPT',
+   issue:snap?(alive?'Aucun connu':'Hors session. Consultation seule.'):'Non connecté'}];
+  for(const [usage,[label]] of Object.entries(scopes)){
+   const own=assignment(usage),issue=blocked(usage),id=own?.id??active,at=tests.get(id);
+   rows.push({use:label,user:issue&&!own?'–':own?.user||(active?commonName():token.user||'–'),
+    kind:own?'Dédié':active==='session'?'Temporaire':active?'Commun':'Session Windows',issue:issue||'Aucun connu',at})
+  }
+  rows.push({use:'WAPTEXT sur ce PC',user:token.user||'–',kind:'Session Windows',issue:'Aucun connu'});
+  whoCard.replaceChildren(el('h2','','Qui fait quoi'),
+   el('p','','« Aucun connu » ne prouve pas un droit : chaque accès se vérifie sur la ressource visée.'),
+   window.wxPanneau.list({caption:'Compte employé par usage',rows,columns:[{title:'Usage',cell:r=>r.use},{title:'Compte',cell:r=>r.user},{title:'Type',cell:r=>r.kind},
+    {title:'Blocage connu',cell:r=>r.issue},{title:'Mot de passe vérifié',cell:r=>r.at?window.wxFormat.readNode(r.at):'–'}]}))
+ }
+ for(const event of ['wxData','wxClear','wxLogout','wxStale'])window.addEventListener(event,()=>queueMicrotask(renderWho));
  const waptRights=node('details','accessWaptRights');
  $('apiAccount').closest('.card').append(waptRights);
  function renderWapt(snapshot){
@@ -111,12 +154,14 @@
  renderWapt(null);
  for(const [usage,[label,info]] of Object.entries(scopes)){
   const pick=node('select','accessFor-'+usage);pick.setAttribute('aria-label','Compte dédié · '+label);
-  const apply=cmd('accessApply-'+usage,'Appliquer','ok','soft',()=>send('UseAccount',{id:pick.value,scope:usage}));
+  const state=el('span','tag');state.dataset.usage=usage;stateTags[usage]=state;
+  const apply=cmd('accessApply-'+usage,'Appliquer','ok','soft',()=>change('UseAccount',{id:pick.value,scope:usage}));
   pick.onchange=()=>{apply.disabled=pick.value===(assignment(usage)?.id||'')};
   const details=node('details','accessUsage-'+usage);
   details.append(el('summary'),el('p','',requirements[usage]));usageDetails[usage]=details;
-  assignments.append(box('ac-assignment',box('fill',el('h3','',label),el('p','',info),details),pick,apply));picks[usage]=[pick,apply]
+  assignments.append(box('ac-assignment',box('fill',box('ac-title',el('h3','',label),state),el('p','',info),details),pick,apply));picks[usage]=[pick,apply]
  }
+ assignments.append(privileges);
  function renderAssignments(){
   renderToken();
   for(const [usage,[pick,apply]] of Object.entries(picks)){
@@ -124,10 +169,15 @@
    const origin=assigned?'Compte dédié':active==='session'?'Compte temporaire':active?'Profil commun':'Session Windows';
    summary.textContent=issue||[origin,assigned?.user||(active?commonName():token.user),'Droits non vérifiés'].filter(Boolean).join(' · ');
    summary.classList.toggle('ac-blocked',!!issue);
+   // Dédié : profil propre à cet usage. Par défaut : profil commun retenu au lancement.
+   const common=!assigned&&!issue&&accounts.find(a=>a.id===active&&a.default),tag=stateTags[usage];
+   tag.textContent=assigned?'Dédié':common?'Par défaut':'–';tag.className='tag'+(assigned?' ok':common?' blue':'');
+   tag.setAttribute('aria-label','État : '+(assigned?'profil dédié':common?'profil par défaut':'aucun profil retenu'));
    pick.replaceChildren(new Option('Compte commun · '+(token.commonBlocked===true?'Indisponible':commonName()),''));
    for(const a of accounts)pick.add(new Option(a.label===a.user?a.label:a.label+' · '+a.user,a.id));
    pick.value=assignment(usage)?.id||'';pick.disabled=!accounts.length;apply.disabled=true
   }
+  renderWho()
  }
  const rights=cmd('accessRights','Voir les privilèges','shield','link',()=>{
   const details=usageDetails[scope()];
@@ -188,12 +238,15 @@
   if(save&&existing.length){
    password.value='';fail('Ce compte est déjà enregistré. Sélectionnez son profil ou modifiez son mot de passe dans Comptes.');return
   }
-  pendingName=name;
-  const request={user:name,password:password.value};
-  password.value='';
-  if(save)Object.assign(request,{id:'',label:name,isDefault:!usageChoice.value,...(usageChoice.value?{scope:usageChoice.value}:{})});
-  try{if(!send(save?'SaveAccount':'SessionAccount',request))fail('La demande n’a pas pu être envoyée.')}
-  finally{request.password=''}
+  guard(save?'SaveAccount':'SessionAccount',{},abandon=>{
+   if(!dialog.open||!password.value)return;
+   pendingName=name;
+   const request={user:name,password:password.value,...abandon};
+   password.value='';
+   if(save)Object.assign(request,{id:'',label:name,isDefault:!usageChoice.value,...(usageChoice.value?{scope:usageChoice.value}:{})});
+   try{if(!send(save?'SaveAccount':'SessionAccount',request))fail('La demande n’a pas pu être envoyée.')}
+   finally{request.password=''}
+  })
  }
  dialog.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('input:not([type=checkbox])')){e.preventDefault();authorize()}});
  dialog.oncancel=e=>{if(locked())e.preventDefault();else clear()};
@@ -235,12 +288,15 @@
   if(root.firstElementChild!==bar)root.prepend(bar);
   describe()
  }
- function result(action,r){
+ function result(action,r,asked){
+  if(asked?.context.preview)return;
+  if(r.ok&&action==='TestAccount'&&asked?.context.profile)tests.set(asked.context.profile,Date.now());
+  if(r.ok&&['UseAccount','SaveAccount','DeleteAccount'].includes(action))tests.clear();
   if(r.ok&&['Init','UseAccount','SaveAccount','SessionAccount','DeleteAccount','TestAccount'].includes(action)){
    const t=r.data?.windowsToken;
    token={user:typeof t?.user==='string'?t.user:'',elevated:t?.elevated,localAdmin:t?.localAdmin,adminEnabled:t?.adminEnabled,
     bookUnreadable:t?.bookUnreadable,commonBlocked:t?.commonBlocked};
-   if(action==='TestAccount')renderToken()
+   if(action==='TestAccount'){renderToken();renderWho()}
   }
   if(!dialog.open&&action==='SessionAccount'&&r.ok)temporary=$('user').value.trim();
   if(dialog.open&&['SessionAccount','SaveAccount'].includes(action)){
@@ -269,6 +325,6 @@
    setTimeout(()=>{if(!locked()&&!document.querySelector('dialog[open]')&&window.wxSource?.current())begin()},0)
   }
  });
- window.wxAccess={pageChanged:place,profiles,result,identity};
+ window.wxAccess={pageChanged:place,profiles,result,identity,guard,change,remove};
  place()
 })();

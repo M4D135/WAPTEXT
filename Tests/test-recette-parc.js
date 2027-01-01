@@ -548,7 +548,7 @@ const scenarios={
   await page.locator('#cart-keep').click();await s.apres(()=>page.locator('#approve').click());
   assert.match(await s.lire('#cart'),/Campagne gardée sur ce PC/);
   // Tout effacer vaut aussi pour la campagne ouverte : elle peut être gardée de nouveau.
-  await s.vers('Reglages');await page.locator('#wxKept summary').click();await page.getByRole('button',{name:'Effacer tout ce qui est gardé sur ce PC'}).click();
+  await s.vers('Reglages');await page.locator('#wxKept summary').click();await page.getByRole('button',{name:'Effacer relevés, notes et fichiers gardés'}).click();
   if(await page.locator('#confirmReviewed').isVisible())await page.locator('#confirmReviewed').check();
   await s.apres(()=>page.locator('#approve').click());await s.calme();
   await s.vers('Lots');assert.equal(await page.locator('#cart-keep').isVisible(),true);

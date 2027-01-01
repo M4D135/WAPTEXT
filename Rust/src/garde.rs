@@ -45,7 +45,14 @@ const ACTIONS: &[&str] = &[
     "Convert",
     "Waves",
     "Link",
+    // État de WAPTEXT et dossier du fichier maître refusé, sur ce PC seulement.
+    "AppState",
+    "OpenMaster",
+    // Guide du dossier Aide, et version dont les nouveautés ont été lues.
+    "OpenGuide",
+    "NewsSeen",
     "SupervisionDemo",
+    "Demonstration",
     "RefreshAdMetrics",
     "LiveHardware",
     "DirectoryCard",
@@ -53,6 +60,8 @@ const ACTIONS: &[&str] = &[
     "KeptFleet",
     // Résumés, repères et notes de courbe : des nombres gardés sur ce PC.
     "Summaries",
+    // Menu actuel, menu proposé et sauvegardes présentes. Rien n’est écrit.
+    "PreviewMenu",
     "Fleet",
     "Names",
     "Network",
@@ -139,6 +148,8 @@ const ADMIN: &[&str] = &[
     "LocalState",
     "LocalKeep",
     "LocalErase",
+    "LocalPreview",
+    "LocalClear",
     "CheckPersonal",
     "Certificate",
     "PersonalCertificate",
@@ -280,7 +291,7 @@ const STUDIO: &[(&str, &[&str])] = &[
             "open", "cancel", "export", "import", "defaults", "preset", "apply",
         ],
     ),
-    ("ClientWapt", &["open", "check", "auto", "pick"]),
+    ("ClientWapt", &["open", "check", "auto", "pick", "dates"]),
     // Configuration, règles et lieux. Les aperçus et les exports restent
     // possibles, l’enregistrement est refusé.
     (
@@ -293,6 +304,9 @@ const STUDIO: &[(&str, &[&str])] = &[
             "clearRules",
             "readUnits",
             "filesOnly",
+            "compareMaster",
+            "copyMaster",
+            "undoMaster",
             "exportPortable",
             "preview",
             "save",
@@ -310,6 +324,9 @@ const STUDIO: &[(&str, &[&str])] = &[
             "restorePlaces",
             "defaultPlaces",
             "linkPreprod",
+            "dropPlaces",
+            "mapPlaces",
+            "mergePlaces",
             "copyPlace",
             "deletePlace",
             "editPlace",

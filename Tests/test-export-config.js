@@ -24,13 +24,13 @@ function mock(){
    const data={module,revision,html:pages[module]};
    if(form.op==='open')return reply(data);
    if(form.op==='importPlaces')return reply({...data,html:data.html.replace('<tbody>','<tbody><tr><td>Atelier</td></tr>')});
-   if(form.op==='preview')return reply({...data,html:'<button data-op="save" data-key="1">Créer le ZIP</button>'});
+   if(['preview','exportPortable'].includes(form.op)){window.kind=form.op;return reply({...data,html:data.html+'<button data-op="save" data-key="1">Créer</button>'})}
    if(form.op==='applyPortable')return reply({...data,message:'Configuration mise à jour.',html:'<div class="ws-alert">Configuration mise à jour.</div>'+data.html});
    const outcome=window.outcome;
    if(outcome==='cancel')return reply(null,'Sélection annulée.');
    if(outcome==='fail')return reply(null,'Écriture impossible. <img src=x>');
    if(form.op==='revealExport')return reply({module,revision,revealed:outcome==='ok',message:'Dossier ouvert.'});
-   const filename={exportPortable:'WAPTEXT-Master.json',save:'WAPTEXT-Configuration.zip',export:'WAPTEXT-Affichage.json',exportPlaces:'WAPTEXT-Sites.json'}[form.op];
+   const filename={save:window.kind==='preview'?'WAPTEXT-Configuration.zip':'WAPTEXT-Master.json',export:'WAPTEXT-Affichage.json',exportPlaces:'WAPTEXT-Sites.json'}[form.op];
    const receipt={path:'C:\\Données test & essais\\'+filename,bytes:12345};
    data.message='Export enregistré.';
    if(outcome==='stale')data.revision++;
@@ -77,21 +77,23 @@ function mock(){
    assert.equal(await page.getAttribute('#footer','data-kind'),'error');
    assert.doesNotMatch(await current.innerText(),/FAUX SUCCÈS/)
   };
+  // Le contenu s’affiche d’abord. Seule sa confirmation écrit un fichier.
+  const copy=async outcome=>{await run('exportPortable');assert.equal(await receipt.count(),0);await run('save',outcome)};
   await page.goto(url);await op('exportPortable').waitFor();
-  await run('exportPortable');await check('WAPTEXT-Master.json');
+  await copy();await check('WAPTEXT-Master.json');
   await run('revealExport');await check('WAPTEXT-Master.json');
   assert.deepEqual(await page.evaluate(()=>window.calls.at(-1).form),{op:'revealExport'});
   assert.equal(await page.evaluate(()=>JSON.stringify(window.calls.at(-1)).includes('Données test')),false);
   await run('revealExport','invalid');assert(await error.isVisible());assert(await receipt.isVisible());
-  await run('exportPortable','hold');
+  await copy('hold');
   await page.waitForFunction(()=>typeof window.release==='function');
   assert.equal(await receipt.count(),0);assert.equal(await error.count(),0);
   await page.evaluate(()=>window.release());await ready();await rejected(/annulée/);
   for(const [outcome,pattern] of [['fail',/Écriture/],['missing',/non confirmé/],['zero',/non confirmé/],['invalid',/non confirmé/],['stale',/modifié/]]){
-   await run('exportPortable',outcome);await rejected(pattern)
+   await copy(outcome);await rejected(pattern)
   }
   await run('applyPortable');assert.equal(await receipt.count(),0);assert.equal(await error.count(),0);
-  await run('exportPortable','cancel');await rejected(/annulée/);
+  await copy('cancel');await rejected(/annulée/);
   assert.doesNotMatch(await current.innerText(),/Configuration mise à jour/);
   await run('preview');await run('save');await check('WAPTEXT-Configuration.zip');
   await run('loadMap','cancel');await rejected(/annulée/);

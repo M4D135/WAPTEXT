@@ -6,6 +6,8 @@ pub(crate) use pesto::{attach, linked_codes, restore_preprod, unassigned_preprod
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
+mod controle;
+mod depot;
 mod glpi;
 mod maps;
 #[cfg(any(not(windows), test))]
@@ -38,7 +40,7 @@ pub struct Place {
     pub town: String,
     pub coords: Option<(f64, f64)>,
 }
-fn normalize(s: &str) -> String {
+pub(crate) fn normalize(s: &str) -> String {
     s.chars()
         .flat_map(char::to_lowercase)
         .filter(|c| c.is_alphanumeric())
@@ -357,6 +359,17 @@ fn resolve(cfg: &Value, hosts: &[Value]) -> (Places, String) {
 fn reference() -> Data {
     prefs::site_data().and_then(|v| current(v.as_deref()))
 }
+/// Lieux enregistrés, puis ceux qui n’ont aucun code. La préproduction et les codes désactivés n’en attendent pas.
+pub(crate) fn uncoded(hosts: &[Value]) -> Result<(usize, usize), String> {
+    let cfg = reference()?;
+    let rows = cfg["places"].as_array().ok_or(INVALID)?;
+    let missing = rows
+        .iter()
+        .zip(bindings(&cfg, hosts))
+        .filter(|(p, b)| b.code.is_empty() && p["code"] != "-" && !is_preprod(p))
+        .count();
+    Ok((rows.len(), missing))
+}
 pub fn load(hosts: &[Value]) -> (Places, String) {
     match reference() {
         Ok(ref cfg) => resolve(cfg, hosts),
@@ -520,6 +533,22 @@ pub struct State {
     next_codes: Option<Option<Codes>>,
     /// Lieu dont la suppression attend sa confirmation.
     closing: Option<usize>,
+    // Origine des codes posés dans cette session. La liste enregistrée ne la garde pas.
+    origins: BTreeMap<String, &'static str>,
+    next_origins: Option<BTreeMap<String, &'static str>>,
+    // Tableau déposé, en attente de sa correspondance de colonnes.
+    dropped: Option<depot::Table>,
+}
+/// Vrai si le fichier a un format connu. Sinon ses colonnes restent à faire valider.
+fn structured(text: &str) -> bool {
+    let body = text.trim_start_matches('\u{feff}').trim_start();
+    if body.starts_with('{') {
+        return serde_json::from_str::<Value>(body).is_ok_and(|v| {
+            v.get("format").is_some() || v.get("kind").is_some() || pesto::recognizes(&v) || glpi::recognizes(&v)
+        });
+    }
+    let first = body.lines().next().unwrap_or_default();
+    first.split(';').any(|head| normalize(head) == "villeid")
 }
 // Codes importés avant les lieux et liste obtenue avec eux. Les motifs et les
 // chemins d’annuaire restent en mémoire, hors du référentiel enregistré.
@@ -771,11 +800,17 @@ pub(crate) fn changes(html: &mut String, before: &Value, after: &Value) {
     for row in old.values() {
         let _ = write!(details, "<li>Retrait · {}</li>", esc(string(&row["label"])));
     }
-    let _ = write!(
-        html,
-        r#"<div class="ws-alert">Aperçu des lieux · Ajouts {added} · Modifications {changed} · Retraits {} · Inchangés {unchanged}</div>"#,
-        old.len()
-    );
+    let counts = [("Ajouts", added), ("Modifications", changed), ("Retraits", old.len())]
+        .iter()
+        .filter(|c| c.1 > 0)
+        .map(|(name, n)| format!("{name} {n} · "))
+        .collect::<String>();
+    let _ = match (counts.is_empty(), unchanged) {
+        (true, 0) => write!(html, r#"<div class="ws-alert">Aucun lieu avant, aucun lieu après.</div>"#),
+        (true, n) => write!(html, r#"<div class="ws-alert">Aperçu des lieux · Aucun changement · Inchangés {n}</div>"#),
+        (false, 0) => write!(html, r#"<div class="ws-alert">Aperçu des lieux · {}</div>"#, counts.trim_end_matches(" · ")),
+        (false, n) => write!(html, r#"<div class="ws-alert">Aperçu des lieux · {counts}Inchangés {n}</div>"#),
+    };
     // Afficher le sens de chaque rattachement, y compris si un code change
     // de destination ou si une fiche disparaît du nouveau référentiel.
     if let (Ok(previous), Ok(next)) = (linked_codes(before), linked_codes(after)) {
@@ -975,10 +1010,15 @@ fn preprod_notice(
         return Ok(());
     }
     let options = preprod_choice(cfg, bindings, None)?;
-    let count = counts.get(source).copied().unwrap_or_default();
+    // Aucun poste lu : l’effectif est inconnu, pas nul.
+    let count = if counts.is_empty() {
+        "effectif inconnu".to_owned()
+    } else {
+        format!("{} postes", counts.get(source).copied().unwrap_or_default())
+    };
     let _ = write!(
         html,
-        r#"<div class="ws-alert"><strong>Préproduction {source} détectée · {count} postes</strong><p>Aucun site de destination ni coordonnées propres. Le code seul ne permet pas de localiser ces postes.</p>"#
+        r#"<div class="ws-alert"><strong>Préproduction {source} détectée · {count}</strong><p>Aucun site de destination ni coordonnées propres. Le code seul ne permet pas de localiser ces postes.</p>"#
     );
     if let Some(list) = options.as_str().filter(|v| !v.is_empty()) {
         let _ = write!(
@@ -993,9 +1033,11 @@ fn preprod_notice(
 }
 
 impl State {
+    pub(crate) fn waiting(&self) -> bool {
+        self.pending.is_some()
+    }
     /// Prépare l’aperçu d’un fichier de Sites et lieux. Des codes importés avant
     /// les lieux s’appliquent au premier fichier de lieux de la même session.
-    #[cfg(any(windows, test))]
     fn import(
         &mut self,
         cfg: &Value,
@@ -1044,16 +1086,19 @@ impl State {
             }
         }
         let applied = joined.is_some();
+        let mut single = [source.clone()];
         let (mut next, offer) = match joined {
             Some(value) => value,
-            None => merge::assemble(cfg, &mut [source.clone()], mode, &mut directory)?,
+            None => merge::assemble(cfg, &mut single, mode, &mut directory)?,
         };
+        let mut guessed = None;
         // Sans les codes attendus, ne rien déduire du nom du siège.
         if offer && (applied || kept.is_none()) {
             if let Some(code) = join_preprod(cfg, &mut next, hosts)? {
                 notes.push(format!(
                     "Code {code} déduit du nom du siège. Vérifiez-le avant de confirmer."
                 ));
+                guessed = Some(code);
             }
         }
         if early {
@@ -1093,6 +1138,13 @@ impl State {
                 self.codes = codes;
             }
         } else {
+            let rules = [Some(&single[0].catalog), kept.map(|codes| &codes.source.catalog)];
+            self.next_origins = Some(controle::sources(cfg, &next, &self.origins, |p| {
+                if guessed.as_deref() == p["code"].as_str() {
+                    return "Préfixe";
+                }
+                rules.iter().flatten().find_map(|c| c.origin(p)).unwrap_or("Explicite")
+            }));
             self.pending = Some((cfg.clone(), next));
             self.next_codes = codes;
         }
@@ -1102,6 +1154,7 @@ impl State {
     pub(crate) fn cancel(&mut self) -> bool {
         self.next_codes = None;
         self.closing = None;
+        self.next_origins = None;
         self.pending.take().is_some()
     }
     pub fn run(&mut self, input: &Value, hosts: &[Value]) -> Data {
@@ -1114,6 +1167,8 @@ impl State {
         let pending = self.pending.take();
         let next_codes = self.next_codes.take();
         let closing = self.closing.take();
+        let next_origins = self.next_origins.take();
+        let dropped = self.dropped.take();
         let raw = prefs::site_data()?;
         let mut cfg = current(raw.as_deref())?;
         if self
@@ -1125,7 +1180,7 @@ impl State {
         }
         if matches!(
             op,
-            "copyPlace" | "deletePlace" | "editPlace" | "linkPreprod"
+            "copyPlace" | "deletePlace" | "editPlace" | "linkPreprod" | "mergePlaces"
         ) && self.shown.as_ref().is_some_and(|shown| shown != &cfg)
         {
             return Err(
@@ -1135,6 +1190,8 @@ impl State {
         let mut copy = None;
         let mut note = String::new();
         let mut result = json!({});
+        let mut choice: Option<([Option<usize>; 6], Vec<String>)> = None;
+        let mut point = None;
         match op {
             "open" | "cancelPlaces" => self.pending = None,
             "exportPlaces" => {
@@ -1144,10 +1201,68 @@ impl State {
                 #[cfg(any(windows, test))]
                 {
                     let mode = input["mode"].as_str().unwrap_or("complete");
-                    note = self.import(&cfg, &choose()?, mode, hosts, read_units)?;
+                    let text = choose()?;
+                    match depot::read("Fichier choisi", &text) {
+                        // Un tableau aux colonnes inconnues se règle à l’écran au lieu d’être refusé.
+                        // L’ancienne lecture ignore une colonne de codes : elle passe aussi par là.
+                        Ok(table)
+                            if !structured(&text)
+                                && (depot::guess(&table.heads)[2].is_some() || project(&text).is_err()) =>
+                        {
+                            choice = Some((depot::guess(&table.heads), Vec::new()));
+                            self.dropped = Some(table);
+                        }
+                        _ => note = self.import(&cfg, &text, mode, hosts, read_units)?,
+                    }
                 }
                 #[cfg(not(any(windows, test)))]
                 return Err("Import réservé à Windows.".into());
+            }
+            "dropPlaces" => {
+                use base64::{engine::general_purpose::STANDARD, Engine};
+                let raw = STANDARD
+                    .decode(string(&input["data"]))
+                    .map_err(|_| "Fichier déposé illisible.")?;
+                let text = crate::desktop::decode(&raw)?;
+                if structured(&text) {
+                    note = self.import(&cfg, &text, "complete", hosts, read_units)?;
+                } else {
+                    let table = depot::read(string(&input["name"]), &text)?;
+                    choice = Some((depot::guess(&table.heads), Vec::new()));
+                    self.dropped = Some(table);
+                }
+            }
+            "mapPlaces" => {
+                let table = dropped.ok_or("Déposez de nouveau le fichier.")?;
+                let mut cols = [None; 6];
+                for (col, (key, _, _)) in cols.iter_mut().zip(depot::FIELDS) {
+                    let raw = string(&input[key]);
+                    if !raw.is_empty() {
+                        *col = Some(raw.parse::<usize>().map_err(|_| "Colonne inconnue.")?);
+                    }
+                }
+                let read = depot::places(&table, &cols).and_then(|places| {
+                    self.import(&cfg, &places.to_string(), "complete", hosts, read_units)
+                        .map_err(|e| vec![e])
+                });
+                match read {
+                    Ok(text) => note = text,
+                    Err(errors) => {
+                        choice = Some((cols, errors));
+                        self.dropped = Some(table);
+                    }
+                }
+            }
+            "mergePlaces" => {
+                let rows = cfg["places"].as_array().ok_or(INVALID)?;
+                let keep = index(input, rows.len())?;
+                let drop = index(&json!({"key":input["other"]}), rows.len())?;
+                let next = controle::fuse(&cfg, keep, drop, &bindings(&cfg, hosts))?;
+                note = format!(
+                    "Fusion de « {} » dans « {} ». Le premier nom devient un alias du second. Aucun poste ni compte n’est modifié.",
+                    string(&rows[drop]["label"]), string(&rows[keep]["label"])
+                );
+                self.pending = Some((cfg.clone(), next));
             }
             "restorePlaces" => {
                 self.pending = Some(
@@ -1192,7 +1307,17 @@ impl State {
                     self.pending = Some((cfg.clone(), after));
                 }
             }
-            "editPlace" => self.pending = Some((cfg.clone(), edited(cfg.clone(), input)?)),
+            "editPlace" => {
+                let next = edited(cfg.clone(), input)?;
+                let at = |v: &Value| {
+                    let rows = v["places"].as_array()?;
+                    let i = string(&input["key"]).parse().unwrap_or(rows.len() - 1);
+                    coords(rows.get(i)?)
+                };
+                let old = if input["key"] == "new" { None } else { at(&cfg) };
+                point = at(&next).map(|p| (p, old));
+                self.pending = Some((cfg.clone(), next));
+            }
             "applyPlaces" => {
                 let (before, after) = pending.ok_or("Prévisualisez le changement.")?;
                 if before != cfg {
@@ -1219,12 +1344,14 @@ impl State {
                     self.pending = Some((before, after));
                     self.next_codes = next_codes;
                     self.closing = closing;
+                    self.next_origins = next_origins;
                     return Err(e);
                 }
                 self.previous = Some((after.clone(), before));
                 if let Some(codes) = next_codes {
                     self.codes = codes;
                 }
+                self.origins = next_origins.unwrap_or_default();
                 cfg = after;
                 result["savedSites"] = cfg.clone();
                 note = if crate::master::writable() {
@@ -1243,6 +1370,13 @@ impl State {
             }
             _ => return Err("Action sites inconnue.".into()),
         }
+        if self.next_origins.is_none() {
+            let typed = matches!(op, "editPlace" | "mergePlaces" | "linkPreprod");
+            self.next_origins = self.pending.as_ref().map(|(before, after)| {
+                controle::sources(before, after, &self.origins, |_| if typed { "Manuel" } else { "Explicite" })
+            });
+        }
+        let origins = self.next_origins.as_ref().unwrap_or(&self.origins);
         let preview = self.pending.as_ref().map(|(_, after)| after);
         let shown = preview.unwrap_or(&cfg);
         let places = shown["places"].as_array().ok_or(INVALID)?;
@@ -1270,15 +1404,20 @@ impl State {
         }
         if preview.is_some() {
             changes(&mut html, &cfg, shown);
-            let confirm = if op == "deletePlace" {
-                "Confirmer la suppression"
-            } else {
-                "Confirmer les changements"
+            if let Some((at, old)) = point {
+                super::terrain::mini(&mut html, at, old);
+            }
+            let confirm = match op {
+                "deletePlace" => "Confirmer la suppression",
+                "mergePlaces" => "Confirmer la fusion",
+                _ => "Confirmer les changements",
             };
             let _ = write!(
                 html,
                 r#"<div class="actions"><button class="gradient" data-op="applyPlaces">{confirm}</button><button class="outline" data-op="cancelPlaces">Annuler</button></div>"#
             );
+        } else if let (Some(table), Some((cols, errors))) = (&self.dropped, &choice) {
+            html.push_str(&depot::screen(table, cols, errors));
         } else {
             preprod_notice(&mut html, shown, &bindings, &counts)?;
             if self.previous.is_some() {
@@ -1292,22 +1431,57 @@ impl State {
                     r#"<button class="outline" data-op="cancelPlaces">Annuler la copie</button>"#,
                 );
             } else {
-                html.push_str("<details><summary>Ajouter un lieu</summary>");
+                html.push_str(r#"<details class="lx-new"><summary>Ajouter un lieu</summary>"#);
                 editor(&mut html, &Value::Null, "new");
             }
             html.push_str("</details>");
         }
+        // Sans relevé chargé, un effectif est inconnu. Il ne vaut pas zéro.
+        let unread = hosts.is_empty();
+        if preview.is_none() {
+            let effective = bindings.iter().map(|b| b.code.clone()).collect::<Vec<_>>();
+            let posts = effective
+                .iter()
+                .map(|c| (!unread).then(|| if c.is_empty() { 0 } else { counts.get(c.as_str()).copied().unwrap_or(0) }))
+                .collect::<Vec<_>>();
+            result["places"] = places
+                .iter()
+                .zip(&bindings)
+                .zip(&posts)
+                .map(|((p, b), n)| {
+                    let linked = destinations.contains_key(b.code.as_str())
+                        || p["linkedCodes"].as_array().is_some_and(|l| !l.is_empty());
+                    let own = destinations.contains_key(b.code.as_str()).then(|| {
+                        (!unread).then(|| transferred.get(&b.code).copied().unwrap_or(0))
+                    });
+                    json!({"code":!b.code.is_empty(),"point":coords(p).is_some(),"linked":linked,
+                        "preprod":is_preprod(p),"posts":own.unwrap_or(*n)})
+                })
+                .collect();
+            result["doublons"] = controle::duplicates(shown, &effective, &posts);
+            result["controle"] = controle::links(shown, hosts, &bindings)?;
+        }
+        if places.is_empty() {
+            html.push_str("<p>Aucun lieu enregistré. Ajoutez un lieu ou importez un fichier pour relier les codes du parc à la carte.</p>");
+        } else if unread {
+            html.push_str("<p>Le relevé WAPT n’est pas chargé. Les postes de chaque lieu sont inconnus.</p>");
+        }
         html.push_str(r#"</section><section class="card"><div class="ws-scroll"><table data-places><thead><tr><th>Site</th><th>Commune</th><th>Code site</th><th>Origine</th><th>Postes</th><th>Latitude · Longitude</th><th>Rattachements</th><th>Règle</th></tr></thead><tbody>"#);
         for (i, (p, b)) in places.iter().zip(&bindings).enumerate() {
-            let n = if b.code.is_empty() {
-                0
+            let n = if unread {
+                missing.remove(b.code.as_str());
+                "–".to_owned()
+            } else if b.code.is_empty() {
+                "0".to_owned()
             } else {
                 if coords(p).is_some() {
                     missing.remove(b.code.as_str()).unwrap_or(0)
                 } else {
                     counts.get(b.code.as_str()).copied().unwrap_or(0)
                 }
+                .to_string()
             };
+            let from = controle::origin(b, origins.get(&normalize(string(&p["label"]))));
             let target = destinations.get(b.code.as_str()).copied();
             let point = match target {
                 Some(to) => points.get(to).copied(),
@@ -1323,9 +1497,9 @@ impl State {
             title.retain(|v| !v.is_empty());
             let object = super::target(&json!({
                 "on": "site", "code": target.unwrap_or(&b.code), "name": title.join(" · "),
-                "place": preview.is_none().then(|| i.to_string()), "held": n,
+                "place": preview.is_none().then(|| i.to_string()), "held": n.parse::<usize>().ok(),
             }));
-            let _=write!(html,"<tr{object}><td><strong>{}</strong></td><td>{}</td><td>{}</td><td>{}</td><td>{n}</td><td>{display}</td><td>",esc(string(&p["label"])),esc(string(&p["town"])),if b.code.is_empty(){"–"}else{&b.code},b.why);
+            let _=write!(html,"<tr{object}><td><strong>{}</strong></td><td>{}</td><td>{}</td><td>{}</td><td>{n}</td><td>{display}</td><td>",esc(string(&p["label"])),esc(string(&p["town"])),if b.code.is_empty(){"–"}else{&b.code},from);
             let links = joined(&p["linkedCodes"]);
             if is_preprod(p) {
                 html.push_str("<strong>Préproduction</strong>");
@@ -1407,6 +1581,20 @@ mod tests {
     const CODES: &str = r#"{"CONF":[{"PreprodSite":"004"}],
         "TAGS":[{"Site":"004_PREPROD","Tag":"ZX"},{"Site":"Rivage *","Tag":"QZ"}],
         "NameCatalogue":[{"Site":"QZ","Service":"024"}]}"#;
+
+    #[test]
+    fn un_code_desactive_ou_une_preproduction_ne_manque_pas() {
+        let place = |label: &str, code: &str| json!({"label":label,"town":"Village","code":code,"lat":null,"lon":null,"aliases":[]});
+        let mut preprod = place("Labo", "");
+        preprod["preprod"] = json!(true);
+        let rows = [place("Lilas", ""), place("Rivage", "QZ"), place("Alpage", "-"), preprod];
+        let all = rows.len();
+        prefs::memory_sites(&json!({"format":FMT,"places":rows}));
+        assert_eq!(uncoded(&[]).unwrap(), (all, 1));
+        // Le nom de l’unité donne le code manquant.
+        let hosts = [json!({"ouSite":"VA","siteLabelOU":"Lilas"})];
+        assert_eq!(uncoded(&hosts).unwrap(), (all, 0));
+    }
 
     /// Sites et lieux ouvert sur une liste vide, comme au premier lancement.
     struct Screen {
@@ -1576,6 +1764,76 @@ mod tests {
         assert_eq!(screen.codes()["Atelier Ouest"][0], "QZ");
     }
 
+    fn go(screen: &mut Screen, input: Value, hosts: &[Value]) -> Result<Value, String> {
+        let r = screen.state.run(&input, hosts);
+        if r.is_err() && input["op"] == "dropPlaces" {
+            assert!(screen.state.pending.is_none());
+        }
+        r
+    }
+    fn dropped(text: &str) -> Value {
+        use base64::{engine::general_purpose::STANDARD, Engine};
+        json!({"op":"dropPlaces","name":"lieux.tsv","data":STANDARD.encode(text)})
+    }
+    #[test]
+    fn deposer_verifier_confirmer_puis_recalculer() {
+        let mut screen = Screen::open();
+        let before = screen.list();
+        let seen = go(&mut screen, dropped("Endroit\tSigle\nAtelier\tQZ\nDépôt\tZX"), &[]).unwrap();
+        assert!(string(&seen["html"]).contains("Rien n’est encore importé"));
+        // Une colonne manquante, puis un code refusé : rien n’est importé, la correspondance reste.
+        for (cols, why) in [(json!({"op":"mapPlaces"}), "colonne du nom"), (json!({"op":"mapPlaces","label":"0","code":"0"}), "un seul champ")] {
+            let html = go(&mut screen, cols, &[]).unwrap();
+            assert!(string(&html["html"]).contains(why) && screen.state.pending.is_none());
+        }
+        assert_eq!(screen.list(), before);
+        let html = go(&mut screen, json!({"op":"mapPlaces","label":"0","code":"1"}), &[]).unwrap();
+        assert!(string(&html["html"]).contains("Confirmer les changements"));
+        assert_eq!(screen.list(), before);
+        let hosts = [json!({"businessSite":"QZ"}), json!({"businessSite":"QZ"})];
+        let out = go(&mut screen, json!({"op":"applyPlaces"}), &hosts).unwrap();
+        assert!(string(&out["html"]).contains("<td>QZ</td><td>Explicite</td><td>2</td>"), "{}", out["html"]);
+        assert_eq!(screen.codes()["Atelier"][0], "QZ");
+        // Un fichier refusé dit sa cause et laisse la liste en place.
+        let before = screen.list();
+        for text in ["", "{", "Nom;Code\nUn"] {
+            assert!(go(&mut screen, dropped(text), &[]).is_err());
+        }
+        assert!(go(&mut screen, json!({"op":"mapPlaces","label":"0"}), &[]).is_err());
+        assert_eq!(screen.list(), before);
+    }
+    #[test]
+    fn fusion_origine_et_effectifs_inconnus() {
+        let mut screen = Screen::open();
+        // Le sélecteur propose la même correspondance que le dépôt quand le fichier a des codes.
+        assert!(screen.preview("Site;Alias;Code site\nCampus;Fac;AA\nCampus Nord;;BB\nVide;;").contains("Vérifiez la colonne"));
+        go(&mut screen, json!({"op":"mapPlaces","label":"0","aliases":"1","code":"2"}), &[]).unwrap();
+        go(&mut screen, json!({"op":"applyPlaces"}), &[]).unwrap();
+        let hosts = [json!({"businessSite":"AA"}), json!({"businessSite":"BB"})];
+        let seen = go(&mut screen, json!({"op":"open"}), &[]).unwrap();
+        // Sans relevé, aucun effectif n’est inventé.
+        assert!(seen["places"].as_array().unwrap().iter().all(|p| p["posts"].is_null()));
+        assert!(!string(&seen["html"]).contains("<td>0</td>"));
+        let seen = go(&mut screen, json!({"op":"open"}), &hosts).unwrap();
+        let find = |name: &str, seen: &Value| {
+            let list = screen.list();
+            let i = list["places"].as_array().unwrap().iter().position(|p| p["label"] == name).unwrap();
+            (i.to_string(), seen["places"][i].clone())
+        };
+        let ((a, one), (b, _), (_, none)) = (find("Campus", &seen), find("Campus Nord", &seen), find("Vide", &seen));
+        assert_eq!((&one["posts"], &one["code"], &none["posts"], &none["code"]), (&json!(1), &json!(true), &json!(0), &json!(false)));
+        let html = go(&mut screen, json!({"op":"mergePlaces","key":a,"other":b}), &hosts).unwrap();
+        assert!(string(&html["html"]).contains("Confirmer la fusion") && string(&html["html"]).contains("Fusion de « Campus Nord » dans « Campus »"));
+        assert_eq!(screen.codes().len(), 3);
+        // Annuler ne change rien. Confirmer garde les postes des deux codes.
+        go(&mut screen, json!({"op":"cancelPlaces"}), &hosts).unwrap();
+        assert!(go(&mut screen, json!({"op":"applyPlaces"}), &hosts).is_err());
+        go(&mut screen, json!({"op":"mergePlaces","key":a,"other":b}), &hosts).unwrap();
+        let out = go(&mut screen, json!({"op":"applyPlaces"}), &hosts).unwrap();
+        assert_eq!(screen.codes()["Campus"], json!(["AA", null, ["BB"]]));
+        assert_eq!(out["controle"][0]["posts"], 1);
+        assert!(out["doublons"]["total"] == 0);
+    }
     #[test]
     fn un_mauvais_fichier_de_lieux_ne_perd_pas_les_codes() {
         let mut screen = Screen::open();
@@ -1695,7 +1953,7 @@ mod tests {
         state.previous = Some((defaults(), earlier));
         let out = state.run(&json!({"op":"restorePlaces"}), &[]).unwrap();
         assert!(
-            string(&out["html"]).contains("Ajouts 0 · Modifications 1 · Retraits 1 · Inchangés 24")
+            string(&out["html"]).contains("Modifications 1 · Retraits 1 · Inchangés 24")
         );
         assert!(state
             .run(
@@ -1839,7 +2097,7 @@ mod tests {
         let preview = state.run(&json!({"op":"restorePlaces"}), &hosts).unwrap();
         let html = string(&preview["html"]);
         assert!(html.contains("2 postes sans coordonnées associées"));
-        assert!(html.contains("<td>AA</td><td>Manuel</td><td>3</td>"));
+        assert!(html.contains("<td>AA</td><td>Explicite</td><td>3</td>"));
         assert!(!html.contains("BB · 2"));
         assert_eq!(hosts, initial);
         assert_eq!(unmapped(&cfg, &hosts), [3, 4]);

@@ -35,7 +35,7 @@ def report():
         {"text": f"{label} · médiane 0.025 ms · p95 0.047 ms"} for label, _ in verifier.CASES
     ]
     data = {
-        "version": "3.5.32",
+        "version": "3.5.33",
         "os": "windows",
         "arch": "x86_64",
         "debug": False,
@@ -76,6 +76,14 @@ class PortableTests(unittest.TestCase):
         self.addCleanup(mock_loader.stop)
         self.parts.update(dict.fromkeys(verifier.REPORTS, json.dumps(report()).encode()))
         self.assertEqual(len(self.parts), 34)
+        guide = (
+            '<!DOCTYPE html>\n<meta name="waptext" content="3.5-33">'
+            '<meta http-equiv="Content-Security-Policy" '
+            "content=\"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\">"
+            '<a href="index.html">Sommaire</a><footer>WAPTEXT 3.5-33 · guides du 01/01/2027</footer>'
+        ).encode()
+        self.parts.update(dict.fromkeys(verifier.GUIDES, guide))
+        self.assertEqual(set(self.parts), verifier.EXPECTED)
         self.manifest.write_text(
             json.dumps({k: hashlib.sha256(self.parts[k]).hexdigest() for k in verifier.MANIFEST}),
             encoding="ascii",
@@ -114,18 +122,32 @@ class PortableTests(unittest.TestCase):
         self.web.unlink()
         self.assertIn("comparaison HTML omise", self.run_check(0))
 
+    def test_guides_without_scripts_or_external_links(self):
+        name = "Aide/index.html"
+        guide = self.parts[name]
+        for extra in (
+            b"<script></script>", b'<a href="https://exemple.invalid/">Lien</a>',
+            b'<a href="ailleurs.html">Lien</a>', b"<ScRiPt></ScRiPt>",
+            b"<a HREF='ailleurs.html'>Lien</a>", b"<p ONCLICK = 'renvoi()'>Texte</p>",
+            b"<meta http-equiv=refresh content=0>", b"<a href=index.html href=autre.html>Lien</a>",
+        ):
+            self.parts[name] = guide + extra
+            self.archive()
+            self.assertIn("Guide non conforme", self.run_check())
+
     def test_checksum_missing_wrong_name_wrong_digest_or_multiple_records(self):
         self.archive()
         valid = self.sha.read_bytes()
         self.sha.unlink()
         self.run_check()
-        for bad in (valid.replace(b"3.5-32", b"3.5-31"), b"0" * 64 + valid[64:], valid + valid):
+        for bad in (valid.replace(b"3.5-33", b"3.5-32"), b"0" * 64 + valid[64:], valid + valid):
             self.sha.write_bytes(bad)
             self.run_check()
 
     def test_unexpected_configuration_duplicate_or_unsafe_member(self):
         for name in (
             "WAPTEXT-Master.json",
+            "WAPTEXT-Master-20261231-235959.json",
             "Config/exemple-masque.ini",
             "WAPTEXT.exe",
             "../exemple-masque",

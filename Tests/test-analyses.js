@@ -3,6 +3,7 @@ process.env.TZ='Europe/Paris';
 // Node seul : les listes calculées sur un parc fictif.
 const path=require('node:path'),assert=require('node:assert/strict'),{under}=require('./mesure.js');
 global.window={};
+require(path.resolve(__dirname,'../Rust/interface/seuils.js'));
 require(path.resolve(__dirname,'../Rust/interface/analyses.js'));
 const {agents,silent,restarts,hardware,models,twins,subnets}=window.wxAnalyses;
 const NOW=new Date(2026,11,30,18,24).getTime(),HOUR=3600000,DAY=24*HOUR,GIB=1024**3,YEAR=365.25*DAY;
@@ -84,4 +85,6 @@ const big=new Map(fleet.map((f,i)=>[f.uuid.toLowerCase(),{serial:'SN'+i%9995,boo
 for(const [name,run] of Object.entries({agents:()=>agents(fleet,'2.7.0.0'),silent:()=>silent(fleet,30,NOW),restarts:()=>restarts(fleet,big,30,NOW),hardware:()=>hardware(fleet,big,{},NOW),models:()=>models(fleet,big),twins:()=>twins(fleet,big,NOW),subnets:()=>subnets(fleet)})){
  under(600,run,name)
 }
+// Écart toléré, choisi dans « Seuils du parc ».
+for(const [parts,late] of [[4,3],[3,2],[2,1]])assert.equal(agents(['2.6.1.9','2.6.0.1','2.5.9.9','2.6.1.17'].map(version=>({version})),'2.6.1.17',parts).late.length,late,String(parts));
 console.log('Analyses OK · agents, silencieux, redémarrages, matériel, modèles, doublons, réseaux · 10 000 postes');

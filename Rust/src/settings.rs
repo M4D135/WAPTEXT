@@ -1,6 +1,7 @@
 //! Réglages d’affichage transférables. Le navigateur ne fournit ni chemin
 //! ni contenu de fichier. Le modèle proposé reste en mémoire jusqu’au choix
 //! explicite de l’opérateur, puis le registre est relu sous verrou.
+mod compare;
 pub(crate) mod pack;
 use crate::{prefs, studio::escape as e};
 use serde_json::{json, Value};
@@ -487,7 +488,7 @@ pub(crate) fn preserve_switches(current: &Value, next: &mut Value) {
     }
     for key in [
         "disabled", "enabled", "readOnly", "mask", "tables", "density", "text", "contrast",
-        "palette", "cacheLimit",
+        "palette", "cacheLimit", "software", "thresholds",
     ] {
         if next.get(key).is_none() {
             if let Some(value) = current.get(key) {
@@ -630,6 +631,9 @@ pub struct State {
     changed: bool,
 }
 impl State {
+    pub(crate) fn waiting(&self) -> bool {
+        self.pending.is_some()
+    }
     /// L’aperçu à confirmer est à refaire.
     pub(crate) fn cancel(&mut self) -> bool {
         self.pending.take().is_some()
@@ -798,6 +802,13 @@ fn summary(v: &Value) -> String {
     }
     if let Some(limit) = s["cacheLimit"].as_u64() {
         let _ = write!(out, " · Cache WAPT à vérifier au-delà de {limit} Gio");
+    }
+    match s["thresholds"].as_object().map_or(0, |t| t.len()) {
+        0 => (),
+        1 => out.push_str(" · 1 seuil du parc changé"),
+        count => {
+            let _ = write!(out, " · {count} seuils du parc changés");
+        }
     }
     match s["mask"].as_u64() {
         Some(0) => out.push_str(" · Sans masquage automatique"),

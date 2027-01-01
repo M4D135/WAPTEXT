@@ -74,6 +74,7 @@ pub(crate) const POSTE: &[&str] = &[
     "PingBatch",
     // Résumés par jour, gardés sur ce PC. Rien ne part ailleurs.
     "Summaries",
+    "AppState",
 ];
 /// Écritures de l’annuaire. Chacune ouvre une confirmation.
 pub(crate) const CONFIRMATIONS: &[&str] = &[
@@ -189,7 +190,7 @@ mod tests {
         }
         assert!(POSTE.iter().all(|a| voie(&json!({"action":a})) == Voie::Poste));
         for action in [
-            "Init", "Decision", "ApiLogout", "Admin", "UseAccount", "SaveAccount", "Laps", "BitLocker", "BitLockerKey", "CopyBitLocker",
+            "Init", "Demonstration", "Decision", "ApiLogout", "Admin", "UseAccount", "SaveAccount", "Laps", "BitLocker", "BitLockerKey", "CopyBitLocker",
             "CopyLaps", "FindOU", "Move", "Rename", "Restart", "StartService", "RestartService",
             "SaveStyle", "LastView", "OpenLogs", "OpenCache", "Share", "Console", "ExportFleet", "Autre",
             "RemoteDesktop", "PurgeCache",

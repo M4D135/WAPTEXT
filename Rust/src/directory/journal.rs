@@ -13,9 +13,6 @@ const SNAPSHOT_BYTES: usize = 85_000;
 const SNAPSHOT_LIMIT: usize = 30;
 const LIFE: i64 = 30 * 86400;
 
-#[cfg(any(test, not(windows)))]
-thread_local! { static LOCAL: std::cell::RefCell<Vec<Value>>=const{std::cell::RefCell::new(Vec::new())}; }
-
 enum Access {
     Read,
     Remove,
@@ -100,26 +97,30 @@ fn edit(owner: &str, access: Access, f: impl FnOnce(&mut Vec<Value>, i64) -> Dat
         }
         Ok(data)
     };
-    #[cfg(all(windows, not(test)))]
-    {
-        crate::prefs::update_directory(apply).map_err(|msg| {
-            if matches!(msg.as_str(), FULL | SNAPSHOTS_FULL | EXPIRED) {
-                msg
-            } else {
-                UNAVAILABLE.into()
-            }
-        })
+    // Le motif précis vient d’ici. Un refus du registre ou de Windows garde le motif général.
+    let mut own = None;
+    crate::prefs::update_directory(|book| apply(book).inspect_err(|e| own = Some(e.clone())))
+        .map_err(|_| own.unwrap_or_else(|| UNAVAILABLE.into()))
+}
+/// Contenu pour les données locales, tous comptes de ce profil réunis. `actions` choisit les
+/// reçus, sinon les relevés. Un reçu sans issue connue reste : l’annulation et la reprise le lisent.
+#[cfg(any(windows, test))]
+pub(crate) fn stock(text: &str, actions: bool) -> Option<crate::local::Stock> {
+    let mut book: Vec<Value> = serde_json::from_str(text).ok()?;
+    if book.iter().any(|r| r["time"].as_i64().is_none()) {
+        return None;
     }
-    #[cfg(any(test, not(windows)))]
-    {
-        // Les tests ne doivent jamais ouvrir les relevés du technicien.
-        LOCAL.with(|cell| {
-            let mut rows = cell.borrow().clone();
-            let out = apply(&mut rows)?;
-            *cell.borrow_mut() = rows;
-            Ok(out)
-        })
-    }
+    let limit = crate::clock::utc().unix_timestamp() - LIFE;
+    book.retain(|r| r["time"].as_i64().unwrap_or_default() > limit);
+    let mine = |r: &Value| (r["type"] == "action") == actions;
+    let settled = |r: &Value| {
+        !actions || r["state"] == "verified" || r["state"] == "refused" || r["confirmedAt"].is_i64()
+    };
+    let last = book.iter().filter(|r| mine(r)).filter_map(|r| r["time"].as_u64()).max();
+    let count = book.iter().filter(|r| mine(r) && settled(r)).count();
+    let held = book.iter().filter(|r| mine(r) && !settled(r)).count();
+    book.retain(|r| !mine(r) || !settled(r));
+    Some(crate::local::Stock { count, held, last, rest: serde_json::to_string(&book).ok()? })
 }
 fn laps(record: &Value) -> bool {
     matches!(field(record, "operation"), "lapsRead" | "lapsCopy")
@@ -522,7 +523,7 @@ mod tests {
         assert!(partial_rename("A", &token, name).is_err());
     }
     fn reset() {
-        LOCAL.with(|cell| cell.borrow_mut().clear());
+        crate::prefs::memory::put(crate::prefs::Sealed::Directory, None);
     }
 
     #[test]
@@ -610,13 +611,11 @@ mod tests {
     fn legacy_overflow_can_be_read_and_reduced_incrementally() {
         reset();
         let now = crate::clock::utc().unix_timestamp();
-        LOCAL.with(|cell| {
-            for (owner, token) in [("a", "one"), ("a", "two"), ("b", "three"), ("b", "four")] {
-                cell.borrow_mut()
-                    .push(json!({"owner":owner,"time":now,"token":token,
-                    "type":"card","data":"x".repeat(40_000)}));
-            }
+        let old = [("a", "one"), ("a", "two"), ("b", "three"), ("b", "four")].map(|(owner, token)| {
+            json!({"owner":owner,"time":now,"token":token,"type":"card","data":"x".repeat(29_500)})
         });
+        let text = serde_json::to_string(&old).unwrap();
+        crate::prefs::memory::put(crate::prefs::Sealed::Directory, Some(Some(&text)));
         let read = json!({"op":"read"});
         let remove = |id| json!({"op":"remove","token":id});
         assert_eq!(snapshot("b", &read).unwrap().as_array().unwrap().len(), 2);

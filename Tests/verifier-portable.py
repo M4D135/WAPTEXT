@@ -1,7 +1,7 @@
-"""Contrôle hors ligne de la livraison portable Windows x64 WAPTEXT 3.5-32.
+"""Contrôle hors ligne de la livraison portable Windows x64 WAPTEXT 3.5-33.
 
 Commande à exécuter depuis le dépôt de la version avec les deux fichiers de la même publication
-  python3 -B Tests/verifier-portable.py WAPTEXT-3.5-32-Portable-x64.zip SHA256.txt
+  python3 -B Tests/verifier-portable.py WAPTEXT-3.5-33-Portable-x64.zip SHA256.txt
 
 Le manifeste facultatif doit provenir de la construction exacte du ZIP. Le
 script ne décompresse rien sur disque, ne lance aucun binaire et ne contacte
@@ -15,13 +15,14 @@ import hashlib
 import io
 import json
 from pathlib import Path
+from html.parser import HTMLParser
 import stat
 import struct
 import sys
 import zipfile
 
 
-NAME = "WAPTEXT-3.5-32-Portable-x64.zip"
+NAME = "WAPTEXT-3.5-33-Portable-x64.zip"
 # Microsoft.Web.WebView2 1.0.3856.49 x64, identique au contrôle du workflow Windows.
 LOADER_HASH = "eb5335edeaa6f2122c044e82aab2351dc8c9b4e0fe5e578c71922fb61be285e7"
 EXE = {"WAPTEXT.exe", "waptext-cli.exe", "Config/WAPTEXT-Config.exe"}
@@ -34,7 +35,36 @@ RESOURCES = {
     "WebView2/NOTICE.txt",
     "wapt_tools.json",
 }
-MANIFEST = RESOURCES | {"WAPTEXT.exe", "waptext-cli.exe", "WebView2Loader.dll"}
+# Guides du dossier Aide, même liste que Rust/src/aide.rs.
+GUIDES = {
+    "Aide/" + name + ".html"
+    for name in (
+        "index",
+        "GUIDE",
+        "CONSOLE",
+        "RECHERCHE-ET-LIENS",
+        "TABLEAU-DE-BORD",
+        "SUPERVISION",
+        "SUIVRE-ET-PRESENTER",
+        "POSTES",
+        "FICHE-DU-POSTE",
+        "AGIR-SUR-LE-POSTE",
+        "CONNAITRE-LE-PARC",
+        "CARTE",
+        "CAMPAGNES",
+        "DEPLOYER",
+        "SUIVI-REQUETES",
+        "ANNUAIRE",
+        "ANNUAIRE-AU-QUOTIDIEN",
+        "COMPTES-AD",
+        "APPARTENANCES-AD",
+        "COPIES-AD",
+        "MIGRATION-HORS-LIGNE",
+        "CONFIGURATION",
+        "LIGNE-DE-COMMANDE",
+    )
+}
+MANIFEST = RESOURCES | GUIDES | {"WAPTEXT.exe", "waptext-cli.exe", "WebView2Loader.dll"}
 WORKSHOP = {
     "Config/README.md",
     "Config/Exemples/cartographie.csv",
@@ -63,7 +93,7 @@ RECIPES = {
     )
 }
 REPORTS = tuple("Banc/bench-windows-x64" + suffix + ".json" for suffix in ("", "-2", "-3"))
-EXPECTED = EXE | DLL | RESOURCES | WORKSHOP | RECIPES | set(REPORTS) | {"WAPTEXT.portable"}
+EXPECTED = EXE | DLL | RESOURCES | GUIDES | WORKSHOP | RECIPES | set(REPORTS) | {"WAPTEXT.portable"}
 # Commandes du jeu fictif de Rust/src/terminal.rs.
 CASES = (
     ("Filtre cumulatif", 'hosts.count("status","ERROR","site","VA");'),
@@ -105,7 +135,7 @@ def benchmark(raw):
     data = report["data"]
     check(report == {"ok": True, "error": None, "data": data} and report["ok"] is True, error)
     header = {
-        "version": "3.5.32",
+        "version": "3.5.33",
         "os": "windows",
         "arch": "x86_64",
         "debug": False,
@@ -155,13 +185,59 @@ def public_files(root):
     files = {name: pack / name for name in RESOURCES}
     if not files[WEB].exists():
         del files[WEB]
+    guides = {name: pack / name for name in GUIDES}
+    if any(path.exists() for path in guides.values()):
+        files.update(guides)
     files.update({name: root / "Atelier" / name[len("Config/") :] for name in WORKSHOP})
     files.update({name: root / "Exemples/Recettes" / Path(name).name for name in RECIPES})
     return files
 
 
+class GuideHTML(HTMLParser):
+    """Accepte uniquement les éléments et attributs émis par distribution/guides.rs."""
+
+    elements = set("html head meta title style body header main footer a nav div strong em code pre "
+                   "table tr td th br hr h1 h2 h3 h4 h5 h6 blockquote p ul ol li".split())
+    attrs = {"html": {"lang"}, "a": {"href"}, "nav": {"class", "aria-label"}, "div": {"class"},
+             "meta": {"charset", "name", "content", "http-equiv"}}
+    policy = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+
+    def __init__(self):
+        super().__init__()
+        self.policies = 0
+
+    def handle_starttag(self, tag, attrs):
+        info = dict(attrs)
+        allowed = {"id"} if tag in {"h1", "h2", "h3", "h4", "h5", "h6"} else self.attrs.get(tag, set())
+        check(tag in self.elements and len(attrs) == len(info) and info.keys() <= allowed
+              and None not in info.values(), "Guide non conforme.")
+        if tag == "a":
+            target = info.get("href", "")
+            page = target.partition("#")[0]
+            check(bool(target) and (not page or "Aide/" + page in GUIDES), "Guide non conforme.")
+        if tag == "meta" and "http-equiv" in info:
+            check(info == {"http-equiv": "Content-Security-Policy", "content": self.policy},
+                  "Guide non conforme.")
+            self.policies += 1
+
+
+def check_guides(blobs):
+    for name in GUIDES:
+        text = blobs[name].decode("utf-8")
+        page = GuideHTML()
+        page.feed(text)
+        page.close()
+        check(
+            text.startswith("<!DOCTYPE html>\n")
+            and text.count('<meta name="waptext" content="3.5-33">') == 1
+            and page.policies == 1
+            and "WAPTEXT 3.5-33 · guides du " in text,
+            "Guide non conforme.",
+        )
+
+
 def check_directory(raw):
-    # La liste de 34 chemins ASCII a une longueur fixe. La contrôler avant
+    # La liste de chemins ASCII a une longueur fixe. La contrôler avant
     # l’ouverture évite de charger un répertoire arbitrairement volumineux.
     size = sum(46 + len(name) for name in EXPECTED)
     trailer = struct.pack(
@@ -252,8 +328,9 @@ def verify(path, checksum, root, manifest=None):
     if manifest is not None:
         table = json.loads(read(manifest, 16384).decode("utf-8"), object_pairs_hook=unique_object)
         check(table == {k: sha(blobs[k]) for k in MANIFEST}, "Manifeste de construction différent.")
+    check_guides(blobs)
     reports = [benchmark(blobs[name]) for name in REPORTS]
-    print(f"ZIP portable 3.5-32 conforme aux contrôles. {len(EXPECTED)} fichiers, 16 recettes.")
+    print(f"ZIP portable 3.5-33 conforme aux contrôles. {len(EXPECTED)} fichiers, {len(GUIDES)} pages d’aide, 16 recettes.")
     print(
         "Interface comparée."
         if WEB in files

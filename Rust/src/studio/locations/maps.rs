@@ -41,41 +41,10 @@ fn search_url(raw: &str) -> Result<String, String> {
 
 pub(super) fn search(query: &str) -> Result<(), String> {
     let url = search_url(query)?;
-    #[cfg(all(windows, not(test)))]
-    {
-        use windows::core::{w, HSTRING, PCWSTR};
-        use windows::Win32::{
-            System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED},
-            UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL},
-        };
-        const FAILED: &str = "Impossible d’ouvrir la recherche dans le navigateur par défaut.";
-        let target = HSTRING::from(url.as_str());
-        // Le contrôleur s'exécute en dehors du thread de la fenêtre.
-        let result = unsafe {
-            CoInitializeEx(None, COINIT_APARTMENTTHREADED)
-                .ok()
-                .map_err(|_| FAILED)?;
-            let result = ShellExecuteW(
-                None,
-                w!("open"),
-                &target,
-                PCWSTR::null(),
-                PCWSTR::null(),
-                SW_SHOWNORMAL,
-            );
-            CoUninitialize();
-            result.0 as isize
-        };
-        if result <= 32 {
-            return Err(FAILED.into());
-        }
-        Ok(())
-    }
-    #[cfg(any(not(windows), test))]
-    {
-        let _ = url;
-        Err("Ouverture du navigateur indisponible dans cet environnement.".into())
-    }
+    crate::desktop::launch(
+        url.as_ref(),
+        "Impossible d’ouvrir la recherche dans le navigateur par défaut.",
+    )
 }
 
 #[cfg(test)]
@@ -103,7 +72,8 @@ mod tests {
             assert!(!url.contains('#'));
         }
         // Même sous Windows, un test n'ouvre jamais de navigateur.
-        assert!(search("Atelier").is_err());
+        search("Atelier").unwrap();
+        crate::desktop::LAUNCHED.with_borrow(|url| assert_eq!(*url, *format!("{BASE}Atelier")));
     }
 
     #[test]

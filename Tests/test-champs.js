@@ -4,7 +4,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const folder=['../Rust/interface','../../v333/interface'].map(p=>path.resolve(__dirname,p)).find(p=>fs.existsSync(path.join(p,'champs.js')));
 assert.ok(folder,'Le module champs.js est absent de la distribution.');
 global.window=global;
-for(const name of ['formats','recherche','analyses','champs'])require(path.join(folder,name+'.js'));
+for(const name of ['formats','recherche','seuils','analyses','champs'])require(path.join(folder,name+'.js'));
 const {parc,code}=require('./parc-postes.js'),{create,columns,conflict,followQuery,followReason,time}=window.wxChamps;
 const NOW=new Date(2026,11,30,18,24).getTime(),DAY=86400000,now=()=>NOW;
 const hosts=parc(2844,NOW),champs=create({now}),rows=champs.load(hosts);

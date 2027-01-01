@@ -121,7 +121,7 @@ fn local() -> io::Result<PathBuf> {
         .map(PathBuf::from)
         .ok_or_else(invalid)
 }
-fn reparse(md: &fs::Metadata) -> bool {
+pub(crate) fn reparse(md: &fs::Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
@@ -417,7 +417,7 @@ fn copy_text(dir: &Path, now: OffsetDateTime) -> io::Result<PathBuf> {
         let path = dir.join(format!("{prefix}-{i:03}.txt"));
         match fresh(&path) {
             Ok(mut file) => {
-                file.write_all(b"WAPTEXT 3.5-32 | Windows x64 | Heure locale et decalage UTC, etape, statut, duree, code\r\n")?;
+                file.write_all(b"WAPTEXT 3.5-33 | Windows x64 | Heure locale et decalage UTC, etape, statut, duree, code\r\n")?;
                 file.write_all(text.as_bytes())?;
                 file.sync_all()?;
                 return Ok(path);

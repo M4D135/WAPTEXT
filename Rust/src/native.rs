@@ -117,7 +117,7 @@ pub(crate) use win::{seal_bytes, unseal_bytes};
 #[cfg(windows)]
 pub(crate) use win::{seal_directory, unseal_directory};
 #[cfg(all(windows, not(test)))]
-pub(crate) use win::{seal_receipts, seal_text, unseal_receipts, unseal_text, Presence};
+pub(crate) use win::{seal_text, unseal_text, Presence};
 #[cfg(windows)]
 mod win {
     use super::*;
@@ -291,15 +291,6 @@ mod win {
     pub(crate) fn unseal_directory(data: &str) -> Result<String, String> {
         unprotect(data)?
             .strip_prefix("WAPTEXT-Directory-1\n")
-            .map(str::to_owned)
-            .ok_or_else(|| INVALID.into())
-    }
-    pub(crate) fn seal_receipts(data: &str) -> Result<String, String> {
-        protect_with_limit(&format!("WAPTEXT-Campaign-1\n{data}"), 120_000)
-    }
-    pub(crate) fn unseal_receipts(data: &str) -> Result<String, String> {
-        unprotect(data)?
-            .strip_prefix("WAPTEXT-Campaign-1\n")
             .map(str::to_owned)
             .ok_or_else(|| INVALID.into())
     }
@@ -868,11 +859,11 @@ mod tests {
     #[test]
     fn protected_campaign_roundtrip_without_registry() {
         let marker = "DONNEE-FICTIVE".repeat(7800);
-        let sealed = win::seal_receipts(&marker).unwrap();
+        let sealed = win::seal_text("Campaign", &marker).unwrap();
         assert!(!sealed.contains("DONNEE-FICTIVE"));
         assert!((sealed.len() + 1) * 2 <= LIMIT);
-        assert!(win::unseal_receipts(&sealed).is_ok_and(|s| s == marker));
-        assert!(win::unseal_receipts("not-a-receipt").is_err());
+        assert!(win::unseal_text("Campaign", &sealed).is_ok_and(|s| s == marker));
+        assert!(win::unseal_text("Campaign", "not-a-receipt").is_err());
         let full = "x".repeat(crate::prefs::SEALED_MAX);
         let sealed = win::seal_text("Interventions", &full).unwrap();
         assert!((sealed.len() + 1) * 2 <= LIMIT);

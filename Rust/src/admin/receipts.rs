@@ -27,21 +27,25 @@ fn edit<T>(f: impl FnOnce(&mut Book, u64) -> Result<T, String>) -> Result<T, Str
         .duration_since(UNIX_EPOCH)
         .map_err(|_| ERROR)?
         .as_nanos() as u64;
-    let update = |book: &mut Book| {
+    crate::prefs::update_receipts(|book| {
         prune(book, now);
         f(book, now)
-    };
-    #[cfg(all(windows, not(test)))]
-    {
-        crate::prefs::update_receipts(update).map_err(|_| ERROR.into())
-    }
-    #[cfg(test)]
-    {
-        thread_local! {
-            static BOOK:std::cell::RefCell<Book> = std::cell::RefCell::new(Book::new());
-        }
-        BOOK.with(|book| update(&mut book.borrow_mut()))
-    } // Jamais d'accès aux préférences réelles pendant la recette.
+    })
+    .map_err(|_| ERROR.into())
+}
+/// Contenu de ces reçus pour les données locales. Chacun attend une relecture :
+/// aucun ne s’efface à la main, il part relu dans WAPT ou au bout de sept jours.
+#[cfg(any(windows, test))]
+pub(crate) fn stock(text: &str) -> Option<crate::local::Stock> {
+    let mut book: Book = serde_json::from_str(text).ok()?;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_nanos() as u64;
+    prune(&mut book, now);
+    Some(crate::local::Stock {
+        held: book.len(),
+        last: book.values().max().map(|t| t / 1_000_000_000),
+        rest: serde_json::to_string(&book).ok()?,
+        ..Default::default()
+    })
 }
 
 fn prune(book: &mut Book, now: u64) {

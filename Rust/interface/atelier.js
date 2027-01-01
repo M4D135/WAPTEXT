@@ -478,7 +478,8 @@
  }
  const raw=area('at-csv','Collez l’en-tête et les lignes du tableau, ou ouvrez le fichier exporté.');
  const open=node('input');open.type='file';open.accept='.csv,.tsv,.txt';open.hidden=true;
- const days=node('input','at-days');days.type='number';days.min='1';days.max='3650';days.value='30';
+ const days=node('input','at-days');days.type='number';days.min='1';days.max='3650';days.value=String(window.wxSeuils.contact);
+ window.addEventListener('wxThresholds',({detail})=>{if(Number(days.value)===detail.contact){days.value=String(window.wxSeuils.contact);days.onchange?.()}});
  days.setAttribute('aria-label','Seuil d’ancienneté en jours');
  const ageLabel=node('label','row small');ageLabel.append('Ancienneté',days,'jours');
  const issue=box('note warning');issue.hidden=true;

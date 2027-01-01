@@ -193,8 +193,14 @@ impl Console {
     }
     /// Enregistrer un compte technicien puis l’utiliser, comme dans Profils.
     pub(crate) fn compte(&mut self, compte: &str) {
-        let r = self.dire(json!({"action":"SaveAccount","user":compte,"label":compte,
-            "password":crate::directory::system::SESAME}));
+        // Comme la page : demander ce qui serait abandonné, puis le nommer.
+        let attente = self.dire(json!({"action":"SaveAccount","preview":true}))["data"]["waiting"].take();
+        let mut v = json!({"action":"SaveAccount","user":compte,"label":compte,
+            "password":crate::directory::system::SESAME});
+        if attente.as_array().is_some_and(|a| !a.is_empty()) {
+            v["abandon"] = attente;
+        }
+        let r = self.dire(v);
         assert_eq!(r["ok"], true, "{r}");
         let comptes = r["data"]["accounts"].as_array().expect("carnet");
         let id = comptes.iter().find(|c| c["user"] == compte).expect("profil")["id"].clone();

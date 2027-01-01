@@ -101,6 +101,21 @@ impl Studio {
     }
     /// Changement de compte, nouvelle connexion ou session perdue. Le suivi ne
     /// contient ni poste ni compte. Il garde les résultats à revoir.
+    /// Aperçus que `change_context` abandonne, par type.
+    pub(crate) fn waiting(&self) -> Vec<&'static str> {
+        let mut out = self.directory.waiting();
+        for (on, name) in [
+            (self.settings.waiting(), "Import de réglages"),
+            (self.pack.waiting(), "Import de configuration"),
+            (self.company.waiting(), "Profil de l’entreprise"),
+            (self.places.waiting(), "Modification des sites"),
+        ] {
+            if on {
+                out.push(name);
+            }
+        }
+        out
+    }
     pub fn change_context(&mut self) {
         let book = std::mem::take(&mut self.book);
         *self = Self { book, ..Self::default() }
@@ -303,10 +318,15 @@ mod tests {
             ("Terrain", json!({"op":"batch","key":"signals"})),
             ("Terrain", json!({"op":"batchGo","key":""})),
             ("Lieux", json!({"op":"deletePlace","key":vide})),
+            ("Lieux", json!({"op":"editPlace","key":"0","label":"Astral","town":"Ville","code":"VA","lat":"44.2","lon":"4.6","aliases":"","linkedCodes":""})),
+            ("Lieux", json!({"op":"mergePlaces","key":"0","other":"1"})),
+            ("Lieux", json!({"op":"dropPlaces","name":"essai.csv","data":"Tm9tO0NvZGUKVW47QUEKRGV1eDtBQQo="})),
+            ("Lieux", json!({"op":"mapPlaces","label":"0","code":"1"})),
             ("Lieux", json!({"op":"cancelPlaces"})),
             ("Entreprise", json!({"op":"open"})),
             ("ClientWapt", json!({"op":"open"})),
             ("Pack", json!({"op":"open"})),
+            ("Pack", json!({"op":"exportPortable","sites":"1","display":"1","rules":"1"})),
             ("Pack", json!({"op":"loadMap"})),
             ("Pack", json!({"op":"loadRules"})),
             (

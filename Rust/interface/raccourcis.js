@@ -122,12 +122,13 @@
  const sheet=el('dialog'),content=el('div','dialog-content stack'),head=el('div','between'),title=el('h2','','Raccourcis clavier'),zones=el('div','ky-zones');
  const shut=button('Fermer','','link',()=>sheet.close());
  sheet.id='wxKeys';title.id='wxKeysTitle';shut.type='button';sheet.setAttribute('aria-labelledby',title.id);
- head.append(title,shut);content.append(head,zones);sheet.append(content);document.body.append(sheet);
+ const guide=button('Ouvrir le guide','','outline',()=>{sheet.close();window.wxAide.open()}),ends=el('div','actions');
+ ends.append(guide,shut);head.append(title,ends);content.append(head,zones);sheet.append(content);document.body.append(sheet);
  function open(){
   if(!can('keys')||document.querySelector('dialog[open]'))return;
   const modes=modeSet(page),name=modes?modes.title+' · '+modes.modes[page]:pages[page][1];
   zones.replaceChildren(section('Cet écran · '+name,lines(page)),section('Partout dans WAPTEXT',lines('')));
-  sheet.showModal();content.scrollTop=0;shut.focus()
+  guide.hidden=!window.wxAide.ready();sheet.showModal();content.scrollTop=0;shut.focus()
  }
  const typing=n=>!!n?.closest?.('input:not([type=checkbox],[type=radio],[type=range],[type=button],[type=submit]),textarea,select,[contenteditable=true]');
  document.addEventListener('keydown',e=>{

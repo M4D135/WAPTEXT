@@ -43,6 +43,9 @@ impl Selection {
     }
 
     /// Le compte relu redevient à relire. La série garde sa place et son suivi.
+    pub(super) fn ready(&self) -> bool {
+        self.series.iter().flat_map(|s| &s.items).any(|(_, step)| *step == Step::Ready)
+    }
     pub(super) fn unready(&mut self) -> bool {
         let steps = self.series.iter_mut().flat_map(|s| &mut s.items);
         let mut changed = false;

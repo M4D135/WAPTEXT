@@ -193,7 +193,7 @@
   host.append(card,box('card jr-card',el('h2','','Relevés gardés'),grid.root),pair)
  }
 
- // --- Durée, dans « Données gardées sur ce PC »
+ // --- Durée, dans « Données locales de ce profil »
  const field=el('label','field'),days=el('select');days.id='wxSummaryDays';
  field.append(el('span','','Garder un résumé du parc par jour, sans nom de poste'),days);
  document.querySelector('#wxKept .field')?.after(field);

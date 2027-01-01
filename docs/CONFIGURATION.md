@@ -120,12 +120,76 @@ Un premier 401 sur `session_account` peut donc être suivi d’une connexion ré
 
 La connexion à la console ne déverrouille pas les écritures directes des ACL ou des attentes WADS. Le contrôle de version correspondant reste limité aux serveurs déjà validés. Pour la configuration du serveur, consultez les [méthodes d’authentification WAPT](https://www.wapt.fr/fr/doc-2.7/wapt-security-configuration-console.html).
 
+## Vérifier cette installation
+
+Dans **Tableau de bord → État de WAPTEXT**, commencez par les lignes **À vérifier**. La carte résume le dossier local, le serveur, le client WAPT, le fichier maître, les sites et codes, les certificats et les fonctionnalités. Un tiret indique qu’une donnée manque ou qu’il n’y a rien à contrôler.
+
+- **Corriger** ouvre l’écran concerné. Vérifiez les valeurs avant toute modification.
+- **Actualiser** relit le bilan. Si la lecture échoue, l’ancien résultat et la cause restent visibles.
+- **Copier le bilan** copie les états et les effectifs sans nom, code de site, adresse ou chemin. Si le fichier maître est refusé, utilisez **Copier le diagnostic** dans le bandeau, corrigez le fichier puis relancez WAPTEXT.
+- Dans **Configuration → Client WAPT → Dates de fin des certificats**, contrôlez l’autorité du serveur et le certificat personnel de signature. À moins de trente jours de l’échéance, la ligne devient orange. Si un autre certificat d’autorité reste valable, le panneau l’indique.
+
+## Lire les guides sans Internet
+
+Ouvrez **Configuration → Réglages et transferts → Aide et nouveautés**. **Ouvrir le guide** propose l’aide de la page, les autres titres et le sommaire. Le même bouton figure dans **Raccourcis de cet écran**. Vous pouvez aussi le rechercher avec **Ctrl + K**.
+
+Le navigateur lit les fichiers du dossier `Aide` à côté du programme. Une version différente ou un fichier manquant demande une nouvelle extraction du ZIP entier. **Voir les nouveautés** retrouve les annonces de la version même après fermeture de la carte.
+
+## Régler les seuils du parc
+
+Dans **Configuration → Réglages et transferts → Seuils du parc**, comparez les effectifs avant et après chaque choix. Sans relevé suffisant, le nombre reste inconnu. Pour le disque, chargez le relevé étendu. Pour l’agent, vérifiez la version de référence.
+
+| Liste | Valeur de départ | Choix |
+| --- | --- | --- |
+| Contact ancien | 30 jours | De 1 à 3 650 jours |
+| Inventaire ancien | 30 jours | De 1 à 3 650 jours |
+| Disque presque plein | 10 % ou 10 Gio libres | De 1 à 50 % et de 1 à 500 Gio |
+| Agent en retard | Tout écart | Tout écart, version corrective ou version mineure |
+
+Le contact devient grave au-delà de trois fois le délai. Une recherche enregistrée avec une durée précise la conserve. Masquer les réglages de seuils laisse les valeurs enregistrées en vigueur.
+
+## Vérifier les comptes et les données locales
+
+Dans **Configuration → Comptes → Qui fait quoi**, vérifiez le compte retenu pour chaque usage. **Aucun connu** dans la colonne des blocages ne prouve aucun droit sur la ressource. La date de vérification du mot de passe vaut pour cette fenêtre. Un changement de profil ou d’usage l’efface. Avant de retirer un profil, relisez la liste des opérations qui changeront de compte. Si des aperçus attendent une décision, **Annuler** conserve le compte et les aperçus.
+
+Dans **Réglages et transferts → Données locales de ce profil**, choisissez **Effacer…** sur une ligne. Contrôlez les éléments concernés avant de confirmer. Un reçu qui protège contre un second envoi reste en place. **Effacer relevés, notes et fichiers gardés** agit pour tous les comptes WAPT de la session Windows. Les reçus, le journal des interventions et le profil du générateur restent en place. Si vous avez choisi une durée de conservation, WAPTEXT gardera à nouveau le prochain relevé complet.
+
+## Contrôler les sites et les codes
+
+Ouvrez **Configuration → Sites et codes**. Le premier mode disponible s’ouvre. Choisissez **Sites et lieux** pour contrôler les codes, **Configuration portable** pour le fichier maître ou **Entreprise** pour les règles de détection.
+
+1. Chargez le parc puis filtrez par code, coordonnées ou rattachement. Sans parc, le tiret remplace les effectifs et **Sans poste** reste grisé. **Enregistrer en CSV…** reprend les lignes affichées.
+2. Contrôlez le code source, la destination et ses coordonnées. Vérifiez aussi les codes du relevé sans lieu. L’origine d’un code déterminé pendant la session peut devenir **Explicite** une fois la liste enregistrée puis rouverte.
+3. Examinez les doublons proposés par nom, alias, code ou proximité géographique. Deux points distants de 200 mètres au plus peuvent correspondre à deux sites distincts. Avant de confirmer une fusion, vérifiez la fiche à garder et les codes qui lui seront rattachés.
+4. Pour reprendre une liste, déposez un seul CSV, TSV ou JSON dans la zone prévue. La limite est de 250 lieux et 1,5 Mio. Associez les colonnes, lisez les refus et contrôlez l’aperçu. Une ligne refusée bloque tout le fichier. Corrigez la source puis réessayez.
+
+### Comparer un fichier maître ou revenir en arrière
+
+Dans **Configuration portable**, **Comparer un fichier…** permet de choisir les rubriques à reprendre. Une rubrique absente reste inchangée. La lecture seule locale ne s’importe pas. Le serveur, les règles de codes et la supervision repris s’appliquent à la prochaine ouverture.
+
+Avant un remplacement, WAPTEXT essaie de créer une copie datée dans le dossier portable. Il en garde dix au plus, dont les cinq plus récentes. **Comparer et revenir…** ou **Annuler le dernier réglage…** montre les différences avant confirmation. Si la copie préalable échoue, un retour en arrière est bloqué. Pour un réglage ordinaire, l’avertissement indique que la copie manque.
+
+### Contrôler le menu WAPT
+
+Dans **Configuration → Menu WAPT**, **Comparer** et **Vérifier les sauvegardes** n’écrivent rien. Avant de confirmer **Remplacer le menu**, relisez la liste des commandes retirées. Si le menu a changé entre-temps, recommencez la comparaison.
+
 ## Choisir les fonctionnalités
+
+Choisissez un préréglage pour remplir les cases. Comparez les listes **En attente** avant de cliquer sur **Appliquer**. **Annuler** retrouve les choix précédents.
+
+| Préréglage | Effet |
+| --- | --- |
+| Lecture seule | Décoche les fonctions de modification. Le journal et les reçus restent consultables. Pour bloquer une écriture dans la fenêtre en cours, utilisez aussi la lecture seule de la barre d’outils. |
+| Terrain | Garde les postes, la carte, les comptes et les envois sur une sélection. Masque notamment les campagnes, le dépôt, les droits du serveur et la supervision. |
+| Supervision | Garde les tableaux, les cartes, les analyses et les lectures. Coupe les écritures et les actions sur les postes. |
+| Tout activé | Rétablit les fonctions courantes. Une fonction livrée éteinte demande toujours sa propre case. |
+
+Une case indique aussi les fonctions qu’elle masque. Rétablissez la fonction qui les commande pour les retrouver. **Copier les fonctions désactivées** copie leurs libellés sans les données du parc.
 
 Ouvrez **Configuration → Réglages et transferts → Fonctionnalités**. Utilisez la recherche, puis décochez les fonctions à masquer. Le choix en tête de rubrique s’applique uniquement aux lignes qui correspondent à votre recherche. Effacez le filtre pour agir sur toute la rubrique. Les modifications restent en attente jusqu’à **Appliquer**. Elles prennent alors effet dans toutes les vues ouvertes, dans la **Console** et sur les appels qui contournent le bouton masqué.
 
 - Les modes **Un poste**, **Par lot** et **Rangement OU** restent indépendants. La rubrique **Renommage** ouvre le premier mode disponible. Le même principe s’applique à **Maintenance**.
-- **Retrait d’une fiche WAPT** et **Vidage du cache WAPT** sont éteints au départ. Seule leur propre case les allume. **Tout réactiver** les laisse éteints, comme une configuration commune plus ancienne. Voir [Agir sur un poste](AGIR-SUR-LE-POSTE.md#réglages).
+- **Retrait d’une fiche WAPT**, **Vidage du cache WAPT** et **Annuler une tâche de l’agent** sont éteints au départ. Seule leur propre case les allume. **Tout activé** les laisse éteints, comme une configuration commune plus ancienne. Voir [Agir sur un poste](AGIR-SUR-LE-POSTE.md#réglages).
 - Pour conserver une vue sans son action sensible, désactivez l’action seule. Par exemple, laissez **Explorateur AD** coché et retirez **Déverrouiller un utilisateur**.
 - Dans **Annuaire**, activez indépendamment la recherche LDAP avancée, l’ajout et le retrait d’un membre, le changement de mot de passe et la réinitialisation. Les trois options **Créer un groupe**, **Supprimer un groupe vide** et **Historique de session dans les fiches** sont indépendantes. Vous pouvez conserver la lecture des appartenances tout en désactivant les écritures. Voir les [contrôles avant intervention](ANNUAIRE.md#modifier-une-appartenance-directe).
 - Dans **Annuaire**, réglez séparément **Groupes et membres imbriqués**, **Diagnostic des verrouillages** et **Relevés et interventions de l’annuaire**. Le dernier choix masque les consultations et les sauvegardes volontaires. Il ne supprime pas les reçus de contrôle exigés avant une écriture. **Détail des privilèges** contrôle aussi les indications de délégation sur la fiche.
@@ -133,7 +197,7 @@ Ouvrez **Configuration → Réglages et transferts → Fonctionnalités**. Utili
 - Dans **Déploiement**, vous pouvez couper séparément **Installer**, **Désinstaller**, **Auditer un paquet**, **Auditer les postes**, **Actualiser l’index** et **Mettre à niveau**. Pour conserver le suivi sans permettre la préparation des envois, décochez **Envoi des actions WAPT**.
 - Si une vue est désactivée, les raccourcis vers cette vue laissent la cible et le lot en place. Désactiver **Déplacement dans l’annuaire** écarte aussi le déplacement associé à un renommage.
 - **Animations** laisse la priorité au réglage de réduction des mouvements de Windows. Les raccourcis **Vues récentes et retour** ne conservent que les identifiants des vues de cette session.
-- **Annuler** écarte les changements en attente. **Tout réactiver** puis **Appliquer** annule les choix enregistrés. L’accès aux réglages reste disponible. En cas d’échec de l’écriture, contrôlez le message et le retour aux préférences précédentes.
+- **Annuler** écarte les changements en attente. **Tout activé** puis **Appliquer** annule les choix enregistrés. L’accès aux réglages reste disponible. En cas d’échec de l’écriture, contrôlez le message et le retour aux préférences précédentes.
 
 En mode portable, la console sauvegarde le tableau des identifiants désactivés dans `appearance.display.disabled` du fichier maître. Les packs complets JSON et ZIP le conservent avec l’affichage. Une ancienne source sans cette liste préserve le choix existant lors d’une fusion. La réinitialisation de l’affichage fournit une liste vide. Le format initial du préparateur distinct reste limité aux sites et au thème.
 
@@ -147,11 +211,23 @@ Ces options incluent les contrôles de services et de réplication, le renforcem
 
 Ces options concernent les fonctions répertoriées de l’interface. Elles ne constituent pas une politique de sécurité. Les données utilisées par plusieurs vues peuvent rester chargées. La CLI autonome, les autorisations du serveur et les délégations d’annuaire restent indépendantes. Les confirmations sensibles restent obligatoires.
 
+## Essayer la console sans serveur
+
+Dans **Configuration → Réglages et transferts**, choisissez **Ouvrir la démonstration**. Enregistrez d’abord votre travail et terminez les opérations en cours. Après confirmation, WAPTEXT ferme votre session et ouvre une nouvelle fenêtre. Attendez le bandeau **Données fictives, rien ne part** avant de commencer.
+
+- Dans **Postes**, dépliez **Exercices guidés**. Filtrez les 2 844 postes fictifs puis vérifiez les lignes cochées dans **Lot**.
+- Dans **Lot**, préparez des vagues ou choisissez **Voir les postes à mettre à jour**. Cochez de 1 à 50 postes, revenez dans **Lot** puis choisissez **Simuler la mise à jour**. Contrôlez les noms et le nombre de postes avant de confirmer.
+- Dans **Annuaire**, cherchez **demo-0001** puis choisissez **Modifier**. Saisissez quatre chiffres fictifs. Vérifiez le numéro précédent et le nouveau dans l’aperçu. Essayez d’annuler, puis recommencez et confirmez. Contrôlez le numéro relu dans la fiche.
+
+Les simulations portent sur la mise à jour du lot et le téléphone des comptes fictifs. La fenêtre travaille en mémoire, sans accès à WAPT, à votre domaine ni aux postes distants. Elle ne modifie ni le journal, ni les reçus, ni le coffre. **Quitter la démonstration** ferme WAPTEXT et efface les exercices. Relancez le programme pour reprendre votre travail.
+
+Dans **Fonctionnalités → Interface**, décochez **Démonstration sans serveur** pour retirer cet accès. L’ouverture demande aussi **Postes**, **Lots** et **Annuaire**. La lecture seule interdit les deux simulations. Les réglages de planification des vagues, de mise à niveau et de correction des champs de la fiche restent respectés.
+
 ## Enregistrer dans le dossier portable
 
-1. Lancez `WAPTEXT.exe` et ouvrez **Configuration → Configuration portable**. Dans **Sites et communes**, importez votre CSV ou le JSON de lieux compatible. Dans **Codes et préproduction**, importez le fichier JSON ou TXT. L’ordre est libre. Réunissez les deux fichiers dans le même aperçu avant de sauvegarder ou d’exporter.
+1. Lancez `WAPTEXT.exe` et ouvrez **Configuration → Sites et codes → Configuration portable**. Dans **Sites et communes**, importez votre CSV ou le JSON de lieux compatible. Dans **Codes et préproduction**, importez le fichier JSON ou TXT. L’ordre est libre. Réunissez les deux fichiers dans le même aperçu avant de sauvegarder ou d’exporter.
 2. Contrôlez le [bilan de lecture de l’annuaire](#compléter-les-codes-depuis-active-directory) et **Codes des lieux**. Le bilan compte les lieux du fichier géographique qui ont un code valide. Les fiches ajoutées uniquement par la configuration restent hors du calcul. Un code vide ou désactivé (`-`) compte parmi les lieux sans code.
-3. Vérifiez la colonne **Codes rattachés** et les éventuelles suppressions. Si votre dossier connaît déjà la destination, laissez le champ **Rattacher la préproduction au site** vide. Pour la changer, indiquez un autre code. **Enregistrer dans ce dossier portable** remplace la liste des sites, avec les exceptions décrites ci-dessous. Pour enrichir la liste sans retirer les autres lieux, utilisez **Configuration → Sites et lieux → Importer des sites** en mode **Compléter les champs vides et les alias**.
+3. Vérifiez la colonne **Codes rattachés** et les éventuelles suppressions. Si votre dossier connaît déjà la destination, laissez le champ **Rattacher la préproduction au site** vide. Pour la changer, indiquez un autre code. **Enregistrer dans ce dossier portable** remplace la liste des sites, avec les exceptions décrites ci-dessous. Pour enrichir la liste sans retirer les autres lieux, utilisez **Configuration → Sites et codes → Sites et lieux → Importer des sites** en mode **Compléter les champs vides et les alias**.
 4. Le fichier actif est `WAPTEXT-Master.json`, à côté de `WAPTEXT.exe`. La console y enregistre ensuite chaque réglage portable validé, sans réexport. Même sans import initial, le premier réglage validé crée le fichier. Le bouton d’enregistrement direct sert aux sites importés et, sur choix explicite, au serveur HTTPS actif. Les autres cases du volet de configuration servent uniquement aux copies exportées.
 5. Vérifiez les rattachements sur le relevé courant. Pour distribuer la configuration, fermez la console et copiez le dossier complet sur un canal privé autorisé. Conservez les fichiers sources séparément.
 
@@ -291,7 +367,7 @@ Dans **Vérification**, cliquez sur le nombre de lieux **sans code** pour examin
 
 Dans l’aperçu, **Avec rattachements** affiche les destinations. La recherche accepte aussi un code rattaché. Après un choix manuel, relancez **Analyser la sélection** avant l’export. Pour corriger la destination, modifiez le code ou cliquez sur **Retirer le choix**, puis relancez l’analyse. L’atelier contrôle les sources et les choix avant chaque export.
 
-Le JSON et le ZIP de l’atelier contiennent le même fichier **WAPTEXT-Master-1**, avec les sites, leurs rattachements, les services, la préproduction et le thème choisi. La console prend aussi en charge les formats 2 et 3. Pour conserver les règles de lecture, les widgets et les tableaux de supervision d’une configuration avancée, utilisez **Configuration → Configuration portable** dans la console. Si vous voulez aussi garder les lieux absents du nouvel import, utilisez **Configuration → Sites et lieux → Importer des sites → Compléter les champs vides et les alias**. Sauvegardez toujours le fichier actif avant de le remplacer par une configuration préparée séparément.
+Le JSON et le ZIP de l’atelier contiennent le même fichier **WAPTEXT-Master-1**, avec les sites, leurs rattachements, les services, la préproduction et le thème choisi. La console prend aussi en charge les formats 2 et 3. Pour conserver les règles de lecture, les widgets et les tableaux de supervision d’une configuration avancée, utilisez **Configuration → Sites et codes → Configuration portable** dans la console. Si vous voulez aussi garder les lieux absents du nouvel import, utilisez **Configuration → Sites et codes → Sites et lieux → Importer des sites → Compléter les champs vides et les alias**. Sauvegardez toujours le fichier actif avant de le remplacer par une configuration préparée séparément.
 
 ## Vérifier le chargement
 
@@ -310,9 +386,9 @@ La recherche s’arrête au premier fichier présent, y compris si sa validation
 
 ## Vérifier le site métier
 
-En mode automatique, un nom court formé de P, S ou V, six chiffres, deux lettres de site, trois caractères alphanumériques de service et trois chiffres de série fournit le site. Un nom court et un nom DNS contradictoires invalident cette lecture. L’unité et le site AD restent des sources de repli. **Configuration → Entreprise** permet de choisir une autre règle. Les contrôles d’écriture de l’annuaire restent séparés.
+En mode automatique, un nom court formé de P, S ou V, six chiffres, deux lettres de site, trois caractères alphanumériques de service et trois chiffres de série fournit le site. Un nom court et un nom DNS contradictoires invalident cette lecture. L’unité et le site AD restent des sources de repli. **Configuration → Sites et codes → Entreprise** permet de choisir une autre règle. Les contrôles d’écriture de l’annuaire restent séparés.
 
-**Pour regrouper des codes**, ouvrez **Configuration → Sites et lieux**, puis **Modifier** sur le site de destination. Renseignez **Code site**, puis les **Codes rattachés à ce site**, séparés par des espaces ou des barres verticales. Vérifiez l’aperçu et confirmez. Le relevé courant est mis à jour immédiatement. Chaque code comprend 1 à 8 lettres ou chiffres. Un site accepte jusqu’à 32 codes sources. Un code source peut conserver sa propre fiche géographique. Pour reprendre ces règles depuis un fichier de sites, choisissez **Compléter les champs vides et les alias** avant **Importer des sites**. Les coordonnées déjà renseignées sont conservées.
+**Pour regrouper des codes**, ouvrez **Configuration → Sites et codes → Sites et lieux**, puis **Modifier** sur le site de destination. Renseignez **Code site**, puis les **Codes rattachés à ce site**, séparés par des espaces ou des barres verticales. Vérifiez l’aperçu et confirmez. Le relevé courant est mis à jour immédiatement. Chaque code comprend 1 à 8 lettres ou chiffres. Un site accepte jusqu’à 32 codes sources. Un code source peut conserver sa propre fiche géographique. Pour reprendre ces règles depuis un fichier de sites, choisissez **Compléter les champs vides et les alias** avant **Importer des sites**. Les coordonnées déjà renseignées sont conservées.
 
 Exemple fictif d’une règle ajoutée dans un fichier de sites.
 
@@ -352,7 +428,7 @@ La recherche utilise une [URL Google Maps](https://developers.google.com/maps/do
 
 WAPTEXT distingue la détection du code et la localisation. La mention **Préproduction** indique que le rôle du site est reconnu. Un lieu sans coordonnées propres a besoin d’une destination géolocalisée pour placer ses postes.
 
-1. Ouvrez **Configuration → Sites et lieux**. Pour une ancienne configuration sans destination, le panneau propose les sites qui ont un code et des coordonnées. Un siège unique reconnu est présélectionné. Si l’OU fournit son code, celui-ci est utilisé en priorité. Vérifiez le nom du lieu.
+1. Ouvrez **Configuration → Sites et codes → Sites et lieux**. Pour une ancienne configuration sans destination, le panneau propose les sites qui ont un code et des coordonnées. Un siège unique reconnu est présélectionné. Si l’OU fournit son code, celui-ci est utilisé en priorité. Vérifiez le nom du lieu.
 2. Cliquez sur **Vérifier le rattachement**. Lisez les effectifs proposés et la liste hors carte. Le fichier reste intact pendant cette vérification.
 3. Choisissez **Confirmer les changements**. Le lien rejoint les autres codes de la destination dans le fichier portable. Aucune ressaisie des coordonnées ni réimportation nécessaire.
 
@@ -374,7 +450,7 @@ Dépliez **Autres réglages et export ZIP** pour ajuster les rubriques. L’appa
 
 Dans [**Parc → Supervision**](SUPERVISION.md), la validation d’un tableau et l’enregistrement de sa présentation mettent à jour la rubrique `supervision` du fichier maître au format 3. Les personnes qui utilisent le même dossier portable retrouvent la même composition. Chacune consulte les données accessibles à son compte. Hors mode portable, la console conserve les tableaux dans le profil Windows, séparément pour chaque serveur et chaque compte WAPT.
 
-1. Dans **Configuration → Configuration portable**, dépliez **Autres réglages et export ZIP**. La case **Supervision et présentations, titres inclus, sans relevés** apparaît cochée quand une composition est enregistrée. Décochez-la pour exclure les tableaux de la copie.
+1. Dans **Configuration → Sites et codes → Configuration portable**, dépliez **Autres réglages et export ZIP**. La case **Supervision et présentations, titres inclus, sans relevés** apparaît cochée quand une composition est enregistrée. Décochez-la pour exclure les tableaux de la copie.
 2. Si un tableau utilise des épingles, connectez-vous au compte concerné et cochez aussi **Widgets transférables** quand la case est proposée. La composition conserve une référence à chaque épingle. Sur le poste destinataire, vérifiez les sources dans **Tableau de bord → Mes widgets** et rechargez les rapports nécessaires.
 3. Créez la copie JSON ou le ZIP. Dans les deux cas, les compositions se trouvent dans `WAPTEXT-Master.json`. Le fichier d’affichage séparé ne suffit pas à les transférer. Pour les retrouver, placez le fichier maître à la racine du dossier portable de destination après avoir sauvegardé son éventuelle configuration.
 
