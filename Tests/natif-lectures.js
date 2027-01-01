@@ -52,6 +52,10 @@ function bridge(options){
  window.chrome.webview={
   addEventListener(event,fn){if(event==='message')listeners.push(fn)},
   postMessage(message){
+   if(typeof message==='string'&&message.startsWith('WAPTEXT_')){
+    (natif.activations??=[]).push(message);
+    wxDocuments.get(message.slice(8))?.defaultView?.focus();return
+   }
    const q=structuredClone(message),later=data=>setTimeout(()=>natif.reply(q,data),4);
    natif.calls.push(q);
    if(q.action==='Init')return later({api:true,page:options.page||'Parc',views:options.views||[],pins:options.pins||[],accounts:options.accounts||[],active:'',local:'POSTE-ADMIN',target:options.target||'',

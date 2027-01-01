@@ -20,6 +20,7 @@ fn ajuster(h: HWND, liste: HWND) -> WinResult<()> {
 extern "system" fn procedure(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
         match msg {
+            WM_INITMENUPOPUP => super::placement::preparer(h, wp),
             WM_SYSCOMMAND if super::placement::commande(h, wp) => return LRESULT(0),
             WM_CLOSE => {
                 // Invalider le suivi dans la pompe de messages principale.

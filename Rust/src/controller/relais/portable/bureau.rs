@@ -164,6 +164,7 @@ impl Page {
                     "sortir" => role == UIA_ButtonControlTypeId && nom == "Détacher cet onglet",
                     "retour" => role == UIA_ButtonControlTypeId && nom == "Rattacher",
                     "inventaire" => role == UIA_ButtonControlTypeId && nom == "Inventaire",
+                    "fiche" => role == UIA_ButtonControlTypeId && nom == "Fiche du poste",
                     _ => false,
                 };
                 if correspond {
@@ -536,6 +537,71 @@ fn onglets() {
     };
     secondaire.element("retour");
     page.bouton("inventaire");
+    page.element("machineQuery");
+    page.bouton("deskArrange");
+    page.bouton("sortir");
+    let inventaire = app.fenetre(w!("WAPTEXT.Onglet"), w!("WAPTEXT · Inventaire"));
+    assert_ne!(fiche, inventaire);
+    let flottant = unsafe {
+        Page {
+            racine: ui.ElementFromHandle(inventaire).unwrap(),
+            tout: ui.CreateTrueCondition().unwrap(),
+        }
+    };
+    flottant.element("machineQuery");
+    println!("Deux fenêtres distinctes et interactives");
+    unsafe {
+        use windows::Win32::Foundation::{LPARAM, WPARAM};
+        let menu = GetSystemMenu(inventaire, false);
+        let liste = GetSubMenu(menu, GetMenuItemCount(Some(menu)) - 1);
+        assert_eq!(GetMenuItemID(liste, 0), 0x6000);
+        let _ = SendMessageW(
+            inventaire,
+            WM_INITMENUPOPUP,
+            Some(WPARAM(liste.0 as usize)),
+            Some(LPARAM(0)),
+        );
+        let n = GetMenuItemCount(Some(liste));
+        assert!(n > 0);
+        assert!((0..n).any(|i| GetMenuState(liste, i as u32, MF_BYPOSITION) & MF_CHECKED.0 != 0));
+        println!("Sélecteur d’écran du cadre, {n} entrée(s), écran courant coché");
+    }
+    for (rang, (id, cible)) in [
+        ("fiche", fiche),
+        ("inventaire", inventaire),
+        ("inventaire", inventaire),
+        ("fiche", fiche),
+        ("inventaire", inventaire),
+        ("fiche", fiche),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        unsafe {
+            assert!(IsWindow(Some(inventaire)).as_bool() && IsWindow(Some(fiche)).as_bool());
+            if rang == 2 || rang == 3 {
+                let _ = ShowWindow(cible, SW_MINIMIZE);
+                assert!(IsIconic(cible).as_bool());
+            }
+            let _ = SetForegroundWindow(h);
+            page.element(id).SetFocus().unwrap();
+        }
+        attendre("console au premier plan", || unsafe {
+            (GetForegroundWindow() == h).then_some(())
+        });
+        page.bouton(id);
+        attendre("cadre exact au premier plan", || unsafe {
+            (GetForegroundWindow() == cible && !IsIconic(cible).as_bool()).then_some(())
+        });
+        thread::sleep(Duration::from_millis(250));
+        assert_eq!(unsafe { GetForegroundWindow() }, cible);
+        println!("Premier plan Windows vérifié sur {id}, étape {}", rang + 1);
+    }
+    page.bouton("inventaire");
+    flottant.bouton("retour");
+    attendre("retour de l’inventaire seul", || unsafe {
+        (!IsWindow(Some(inventaire)).as_bool() && IsWindow(Some(fiche)).as_bool()).then_some(())
+    });
     let recherche = page.element("machineQuery");
     let au_clavier = || unsafe {
         GetForegroundWindow() == h && recherche.CurrentHasKeyboardFocus().unwrap().as_bool()
