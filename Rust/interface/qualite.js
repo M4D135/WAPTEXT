@@ -212,6 +212,13 @@
  }
  window.addEventListener('wxData',e=>render(e.detail));
  // Relevé étendu lu, ou fonction coupée : les mêmes fiches, un contrôle de plus ou de moins.
+ // Le même contrôle pour Supervision. `same` vaut null quand les doublons de matériel n’ont pas été cherchés.
+ let last=null;
+ window.wxQualite=Object.freeze({checks:[...checks,...twins].map(([key,title])=>[key,title]),audit(snapshot){
+  const at=wide()?.at||0;if(last?.snapshot===snapshot&&last.at===at)return last.found;
+  const same=pairs(snapshot),found={...audit(snapshot.hosts,window.wxUuid.audit(snapshot),same),serial:!!same?.serial};
+  last={snapshot,at,found};return found
+ }});
  let shown=true;
  const again=()=>{const s=window.wxSource?.current?.();if(s)render(s)};
  window.addEventListener('wxExtended',again);

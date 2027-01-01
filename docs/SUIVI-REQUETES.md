@@ -49,7 +49,7 @@ La case **Journal des interventions** (Fonctionnalités, section Déploiement) c
 
 ## Trouver une opération ou un rapport
 
-Dans **Analyse → Requêtes WAPT**, ouvrez **Répertoire**.
+Dans **Analyse du parc → Requêtes serveur**, ouvrez **Répertoire**. Le changement d’onglet ne lance aucune lecture.
 
 - Les cinq lectures du tableau sont Inventaire, Catalogue, Déploiement, Par poste et Rapport. Choisir une source prépare ses paramètres. **Exécuter** lance la lecture.
 - Après authentification, la console demande une fois les titres et identifiants accessibles avec ce compte. **Rapport**, **Ajouter un widget** et les indicateurs épinglés de **Supervision** partagent le même répertoire. Il est effacé à la déconnexion. Une actualisation du parc ne relance pas les rapports.

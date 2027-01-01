@@ -50,6 +50,7 @@
  '.pa-panel .pa-trend{grid-column:1/-1}.pa-trend .pa-reading{font-weight:700;color:var(--ink);font-size:20px}',
  // Courbe : le tracé s’étire, les points et leurs textes gardent leur forme.
  '.pa-line{position:relative;height:150px;margin:20px 34px 30px}.pa-panel .pa-line svg{position:absolute;inset:0;width:100%;height:100%;max-width:none;overflow:visible;stroke:none;fill:none}.pa-line span{position:absolute;width:26px;height:26px;margin:-13px;display:grid;place-items:center;border-radius:50%;cursor:help}',
+ '.pa-line .pa-limit{width:auto;height:auto;margin:0;left:auto;right:-30px;display:block;transform:translateY(-120%);white-space:nowrap;font-size:11px;font-weight:650;color:var(--danger);background:var(--surface);padding:0 3px}',
  '.pa-line i{width:9px;height:9px;border-radius:50%;background:var(--tone);box-shadow:0 0 0 2px var(--surface)}.pa-line [data-partial] i{background:var(--surface);box-shadow:0 0 0 2px var(--wx-warn)}.pa-line b,.pa-line time{position:absolute;white-space:nowrap;font-size:11.5px;font-variant-numeric:tabular-nums}.pa-line b{bottom:24px;color:var(--ink)}.pa-line time{color:var(--secondary);font-size:11px;top:calc(var(--floor) + 20px)}',
  '.pa-tag{display:inline-block;padding:1px 8px;border-radius:9px;border:1px solid currentColor;font-size:11.5px;font-weight:600;color:var(--wx-warn);white-space:nowrap}.pa-tag.one{color:var(--wx-accent)}',
  '.pa-panel button.pa-task{height:auto;min-width:0;white-space:normal;display:grid;grid-template-columns:1fr auto;align-items:center;text-align:left;gap:3px 12px;border:0;border-bottom:1px solid var(--line);border-radius:0;color:var(--ink);background:none;box-shadow:none;padding:10px}.pa-task small{font-size:12px;font-weight:400}.pa-task strong{font-size:21px;line-height:1.1;color:var(--blue);text-align:right}.pa-task .pa-reach{text-align:right;color:var(--secondary)}',
@@ -193,12 +194,17 @@
   const now=last===releves.at(-1);
   if(last)card.append(nx('pa-top',el('div','pa-reading',(now?fmt(last[metric]):'–')+' · '+mesures[metric]),now?badge(last):el('small','','Donnée absente du dernier relevé WAPT.')));
   if(series.length<2){card.append(el('small','',!last&&releves.length?base.absent:'Actualisez le parc pour comparer deux relevés réels.'),read);return card}
-  const high=Math.max(1,...series.map(p=>p[metric])),points=series.map((p,i)=>[100*i/(series.length-1),100-100*p[metric]/high]),line=points.map(p=>p.join(',')).join(' ');
+  const limits=window.wxSupervision?.limits(metric==='audit'?'auditError':metric)||[],high=Math.max(1,...series.map(p=>p[metric]),...limits.map(l=>l.value)),points=series.map((p,i)=>[100*i/(series.length-1),100-100*p[metric]/high]),line=points.map(p=>p.join(',')).join(' ');
   const plot=nx('pa-line'),draws=svg('svg',{viewBox:'0 0 100 100',preserveAspectRatio:'none','aria-hidden':'true'});
   plot.style.setProperty('--tone',color(0));plot.setAttribute('role','group');plot.setAttribute('aria-label',mesures[metric]+', '+series.length+' derniers relevés');
   for(const y of [0,50,100])draws.append(svg('line',{x1:0,x2:100,y1:y,y2:y,stroke:'var(--wx-grid)','stroke-width':1,'vector-effect':'non-scaling-stroke'}));
   draws.append(svg('polygon',{points:'0,100 '+line+' 100,100',fill:color(0),opacity:.09}),svg('polyline',{points:line,stroke:color(0),'stroke-width':2,'vector-effect':'non-scaling-stroke','stroke-linejoin':'round'}));
   plot.append(draws);
+  // Les seuils posés dans Supervision, avec leur nombre.
+  for(const l of limits){
+   const y=100-100*l.value/high,tag=el('span','pa-limit','Seuil '+fmt(l.value));
+   draws.append(svg('line',{x1:0,x2:100,y1:y,y2:y,stroke:'var(--danger)','stroke-width':1.5,'stroke-dasharray':'5 4','vector-effect':'non-scaling-stroke'}));tag.title=l.title;tag.style.top=y+'%';plot.append(tag)
+  }
   series.forEach((p,i)=>{
    const [x,y]=points[i],pt=el('span'),when=new Date(p.time).toLocaleString('fr-FR');
    pt.style.left=x+'%';pt.style.top=y+'%';pt.style.setProperty('--floor',150*(100-y)/100+'px');pt.tabIndex=0;pt.toggleAttribute('data-partial',!!p.partial);

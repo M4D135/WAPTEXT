@@ -56,7 +56,7 @@ function bridge(){
    await goToPage(page,id);await ready();
    assert.equal(await cards(id).count(),1,id);
    assert.equal(await title(id),absent,id);
-   assert.deepEqual(await labels(id),['Charger le parc',demo],id);
+   assert.deepEqual(await labels(id),['Charger le parc',...(id==='Supervision'?['Préparer la réunion']:[]),demo],id);
    assert.equal(await at(id).getByRole('button',{name:'Charger le parc'}).count(),1,id+' ne propose qu’un chargement');
    assert.doesNotMatch(await at(id).innerText(),/(?:^|\D)0\s/,id+' n’affiche aucun zéro');
    await shot('Vide-'+id)
@@ -200,7 +200,7 @@ function bridge(){
   if(await page.isVisible('#apiDialog'))await page.keyboard.press('Escape');
   for(const id of ['Postes','Parc','Supervision']){
    await goToPage(page,id);await ready();assert.equal(await title(id),absent,id);
-   assert.deepEqual(await labels(id),['Charger le parc',demo],id+' retrouve son bouton')
+   assert.deepEqual(await labels(id),['Charger le parc',...(id==='Supervision'?['Préparer la réunion']:[]),demo],id+' retrouve son bouton')
   }
   assert.deepEqual(await page.evaluate(()=>window.faults),[]);assert.deepEqual(faults,[]);
   console.log('Écrans vides · relevé absent, relevé à zéro, filtres, groupe fermé et UUID.')

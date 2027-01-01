@@ -94,7 +94,9 @@ L’offre n’apparaît que pour le même serveur et le même compte, dans deux 
 
 Un relevé partiel ou périmé n’est jamais gardé. Le dernier relevé d’un jour précédent reste à côté du dernier, pour comparer d’un jour à l’autre.
 
-**Configuration → Réglages et transferts → Données gardées sur ce PC** montre ce qui est gardé, sa date et sa taille. La durée se choisit : ne rien garder, 1, 7 ou 30 jours. Un relevé plus ancien n’est plus proposé. Il s’efface au relevé complet suivant, à la prochaine connexion sans réponse ou à l’ouverture de ce volet. **Effacer tout ce qui est gardé sur ce PC** agit après confirmation, pour tous les serveurs et tous les comptes de la session Windows.
+**Configuration → Réglages et transferts → Données gardées sur ce PC** montre ce qui est gardé, sa date et sa taille. Pour le relevé complet, choisissez de ne rien garder ou de le conserver 1, 7 ou 30 jours. Un relevé plus ancien n’est plus proposé. Il s’efface au relevé complet suivant, à la prochaine connexion sans réponse ou à l’ouverture de ce volet. **Effacer tout ce qui est gardé sur ce PC** agit après confirmation, pour tous les serveurs et tous les comptes de la session Windows.
+
+**Depuis hier** utilise un relevé complet d’un jour précédent. Les [résumés de Tendances](SUIVRE-ET-PRESENTER.md#choisir-ce-qui-reste-sur-le-pc) ont leur propre réglage de conservation, avec un choix de 30, 90 ou 365 jours. Ils contiennent les effectifs, les noms et les codes des sites, sans les fiches des postes.
 
 Le relevé contient les noms des postes, leurs adresses et les comptes observés. Windows le chiffre pour votre compte. Une autre personne connectée à ce PC ne peut pas l’ouvrir, un administrateur qui prend votre session le peut.
 
@@ -293,8 +295,8 @@ Un clic droit sur un compte, un groupe, une unité, un site ou un paquet propose
 | Lien entre un compte et un groupe | Explorateur AD : groupes d’un compte, membres d’un groupe | Retirer le compte de ce groupe, ou retirer ce membre du groupe |
 | Unité | Explorateur AD : arborescence, favoris, recensement. Serveur WAPT : Unités d’organisation. Répartitions du tableau de bord, de Supervision et de l’analyse du parc | Afficher le contenu, charger les sous-unités, voir les postes, favori, créer une sous-unité ou un groupe, examiner avant retrait |
 | Site | Sites et carte : tableau et repères. Configuration → Sites et lieux. Serveur WAPT : Sites AD. Les mêmes répartitions | Voir dans Postes, examiner les signaux, préparer un lot, voir dans Sites et carte, imprimer la fiche, modifier, dupliquer ou supprimer le lieu |
-| Paquet | Dépôt, Requêtes WAPT | Installations, suivre cette version, préparer une installation |
-| Paquet d’un poste | Vue du poste : Paquets. Requêtes WAPT, quand la ligne cite un poste du relevé | File et journal du paquet, débloquer ce paquet |
+| Paquet | Dépôt, Analyse du parc → Requêtes serveur | Installations, suivre cette version, préparer une installation |
+| Paquet d’un poste | Vue du poste : Paquets. Analyse du parc → Requêtes serveur, quand la ligne cite un poste du relevé | File et journal du paquet, débloquer ce paquet |
 
 Chaque objet se copie aussi : nom, identifiant, chemin ou version.
 
@@ -342,7 +344,7 @@ Les colonnes de l’annuaire, des lieux, du journal et du bilan Windows sont ret
 
 ### Les écrans concernés
 
-- Requêtes WAPT : rapports et résultats.
+- Analyse du parc → Requêtes serveur : rapports et résultats.
 - Fiche d’un poste : paquets, logiciels, correctifs Windows.
 - Annuaire : résultats et contenu d’une unité, membres et groupes, objets déjà lus, copie hors connexion, autorisations, attributs techniques.
 - Dépôt, WADS, lots et revue des droits.
@@ -367,7 +369,7 @@ Une liste de l’annuaire ou du suivi de moins de dix lignes reste un tableau si
 | À imprimer | Où |
 | --- | --- |
 | Liste des postes | Postes → **Imprimer** : les postes cochés, sinon toute la liste filtrée, avec les colonnes et le tri affichés |
-| Résultat d’une requête | Requêtes WAPT → **Imprimer** : toutes les pages du filtre |
+| Résultat d’une requête | Analyse du parc → Requêtes serveur → **Imprimer** : toutes les pages du filtre |
 | Tableau de supervision | Supervision → **Imprimer**, ou **Imprimer** dans le détail agrandi d’un widget |
 | Fiche de poste | Vue du poste → bouton **Imprimer** à côté du nom, ou clic droit sur un poste |
 | Fiche de site | Sites et carte → Site actif → **Imprimer la fiche**, ou clic droit sur un site ou un lieu |

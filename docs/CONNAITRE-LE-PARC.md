@@ -91,6 +91,8 @@ En **Supervision**, ajoutez le widget **Logiciels · Écarts à la liste**. Avan
 
 Tapez un numéro (KB) ou des mots du titre. La console montre les postes par état.
 
+Dans **Analyse du parc → Logiciels et correctifs → Correctifs**, cochez jusqu’à vingt correctifs, même en plusieurs recherches. **Copier les identifiants** reprend le numéro KB, l’identifiant WAPT et le titre. Cette sélection ne déclenche aucune installation. Une nouvelle lecture du parc efface la sélection.
+
 | État | Sens |
 | --- | --- |
 | Installé, Manquant, En erreur, Écarté | Réponse de WAPT pour ce poste |

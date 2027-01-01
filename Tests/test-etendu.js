@@ -147,10 +147,10 @@ const scenarios={
   const none=await open(browser,{serverVersion:'inconnue'});assert.deepEqual(await none.page.evaluate(()=>[wxParc.reference().version,wxParc.read('agent:[retard]').rows]),['',null]);
   await none.page.fill('#machineQuery','agent:[retard]');assert.match(await none.text('#machineQueryHint'),/Aucune version de référence/);await none.end()
  },
- // Écran Analyse : cinq cartes, chaque nombre ouvre exactement ces postes.
+ // Écran Analyse : six cartes, chaque nombre ouvre exactement ces postes.
  async analyses(browser){
   const t=await open(browser),{page}=t;
-  await t.click('#machineBilans');await t.answer('Studio',{html:'<p>Explorateur</p>'});assert.equal(await t.on(),'Analyse');assert.equal(await page.locator('#bilans .bl-card').count(),5);assert(await page.locator('#bilansDetail').isVisible(),'Postes ouvre les silencieux par site');
+  await t.click('#machineBilans');await t.answer('Studio',{html:'<p>Explorateur</p>'});assert.equal(await t.on(),'Analyse');assert.equal(await page.locator('#bilans .bl-card').count(),6);assert(await page.locator('#bilansDetail').isVisible(),'Postes ouvre les silencieux par site');
   for(const text of ['Disque','Mémoire','Âge estimé'])assert.equal(digits(await line(page,'materiel',text).locator('b').innerText()),'–',text+' : inconnu tant que rien n’est lu');
   assert.equal(await line(page,'materiel','Batterie').locator('b').innerText(),'–');assert.equal(await calls(t),0);
   await lire(t);

@@ -232,7 +232,24 @@ function Find-WaptextButton([string]$name) {
             Select-Object -First 1
     }
 }
-function Set-WaptextFile([string]$buttonName, [string]$file) {
+# La demonstration peut proposer une verification avant le dialogue natif
+# ou la projection. L'accord porte sur la fenetre de demonstration seule.
+function Confirm-WaptextSlideCheck([string]$action) {
+    $label = 'Continuer malgr' + [char]233 + ' tout'
+    $condition = [System.Windows.Automation.PropertyCondition]::new($ui::NameProperty, $label)
+    $choice = $window.FindAll($scope, $condition) |
+        Where-Object { $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::CheckBox -and $_.Current.IsEnabled } |
+        Select-Object -First 1
+    if (!$choice) { return $false }
+    $toggle = $choice.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
+    if ($toggle.Current.ToggleState -ne [System.Windows.Automation.ToggleState]::Off) {
+        throw 'Accord deja coche dans le controle des diapositives.'
+    }
+    $toggle.Toggle()
+    $null = Use-WaptextControl (Find-WaptextButton ($action + ' malgr? tout'))
+    return $true
+}
+function Set-WaptextFile([string]$buttonName, [string]$file, [switch]$SlideCheck) {
     $button = Find-WaptextButton $buttonName
     Write-Output "Action $buttonName"
     $children = @($app.Id)
@@ -241,9 +258,13 @@ function Set-WaptextFile([string]$buttonName, [string]$file) {
     Start-Sleep -Milliseconds 500
     Use-WaptextControl $button
     $dialog = [IntPtr]::Zero
+    $checked = $false
     for ($i=0; $i -lt 100; $i++) {
         $dialog = [WxTest]::Dialog($handle, [int[]]$children)
         if ($dialog -ne [IntPtr]::Zero) { break }
+        if ($SlideCheck -and !$checked) {
+            $checked = Confirm-WaptextSlideCheck 'Exporter'
+        }
         if ($i -eq 25 -and $buttonName -eq 'Fichiers') {
             # Certains moteurs exigent une activation clavier pour input file.
             Add-Type -AssemblyName System.Windows.Forms
@@ -484,7 +505,7 @@ try {
     Use-WaptextControl (Find-WaptextButton 'Pr?senter')
     $null = Find-WaptextButton 'Composer automatiquement'
     $pageFile = Join-Path $copies 'WAPTEXT-Supervision.html'
-    Set-WaptextFile 'Exporter' $pageFile
+    Set-WaptextFile 'Exporter' $pageFile -SlideCheck
     $null = Wait-WaptextControl 'export des diapositives' {
         if (Test-Path -LiteralPath $pageFile -PathType Leaf) {
             $body = [IO.File]::ReadAllText($pageFile)
@@ -493,7 +514,13 @@ try {
     }
     if ([IO.File]::ReadAllText($pageFile) -match 'POSTE-|P990001|demo-\d{4}|192\.0\.2\.|00000000-0000-4000-8000-|example\.invalid|<script') { throw 'Contenu inattendu.' }
     Use-WaptextControl (Find-WaptextButton 'Pr?senter')
-    $null = Find-WaptextButton 'Revenir ? la pr?paration'
+    # Le panneau de controle a lui aussi un bouton Revenir. Attendre
+    # Suivant pour distinguer la projection et ne jamais renvoyer l'accord.
+    $next = [System.Windows.Automation.PropertyCondition]::new($ui::NameProperty, 'Suivant')
+    $null = Wait-WaptextControl 'projection ou controle des diapositives' {
+        if (Confirm-WaptextSlideCheck 'Pr?senter') { return $true }
+        $window.FindFirst($scope, $next)
+    }
     Use-WaptextControl (Find-WaptextButton 'Suivant')
     $null = Find-WaptextButton 'Pr?c?dent'
     Use-WaptextControl (Find-WaptextButton 'Revenir ? la pr?paration')

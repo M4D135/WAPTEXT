@@ -80,7 +80,7 @@ Dans **Tableau de bord**, cliquez sur **Hors ligne** ou **À vérifier**. Si un 
 
 **Renommage** réunit **Un poste**, **Par lot** et **Rangement OU**. **Agent WAPT → Maintenance** réunit le service, le cache et les journaux. Utilisez **Ctrl + K** pour retrouver un outil et **Alt + ←** pour revenir à la vue précédente. La recherche rapide retrouve aussi les vues récentes de la session. Les jauges indiquent les proportions du relevé. Survolez la légende ou parcourez-la au clavier pour repérer une catégorie sur le graphique. Vous pouvez couper les animations dans la console ou dans Windows.
 
-Après la connexion WAPT, **Requêtes WAPT → Rapport** et **Tableau de bord → Ajouter un widget** affichent les titres disponibles pour votre compte. Cherchez un nom ou tapez `#24` dans le catalogue des widgets pour viser le numéro 24. Cette lecture ne lance aucun rapport. [Utiliser les rapports dans Supervision](https://github.com/M4D135/WAPTEXT/blob/v3.5-31/docs/SUPERVISION.md#choisir-les-sources-et-actualiser-les-chiffres)
+Après la connexion WAPT, **Analyse du parc → Requêtes serveur → Rapport** et **Tableau de bord → Ajouter un widget** affichent les titres disponibles pour votre compte. Cherchez un nom ou tapez `#24` dans le catalogue des widgets pour viser le numéro 24. Cette lecture ne lance aucun rapport. [Utiliser les rapports dans Supervision](https://github.com/M4D135/WAPTEXT/blob/v3.5-31/docs/SUPERVISION.md#choisir-les-sources-et-actualiser-les-chiffres)
 
 ### Dépannage des comptes
 
@@ -125,7 +125,8 @@ Pour créer une copie, choisissez **Exporter une copie ailleurs…** ou ouvrez *
 - [Codes rattachés](docs/CONFIGURATION.md#vérifier-le-site-métier) permet de regrouper des codes sous un même site et de contrôler le code du nom. Un filtre de site absent donne zéro résultat.
 - [Explorateur AD](docs/ANNUAIRE.md) avec arborescence, recherche, comparaison de groupes et dépannage ciblé des comptes.
 - [File et journaux](docs/SUIVI-REQUETES.md) avec date et sortie du dernier audit par paquet, selon les données disponibles.
-- [Requêtes WAPT](docs/SUIVI-REQUETES.md) avec catalogue de référence et assistant de préparation.
+- [Analyse du parc → Requêtes serveur](docs/SUIVI-REQUETES.md) avec catalogue de référence et assistant de préparation.
+- [Suivre le parc et préparer une réunion](docs/SUIVRE-ET-PRESENTER.md) avec les changements depuis hier, les règles de conformité et le contrôle avant projection.
 
 ## Par où commencer
 

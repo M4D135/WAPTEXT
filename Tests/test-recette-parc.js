@@ -860,6 +860,33 @@ const scenarios={
   await page.waitForFunction(()=>/Annulées · 1/.test(document.querySelector('#trackStamp').textContent)&&!wxBusy());
   const parties=await s.wapt('journal');assert.equal(parties.length,1,JSON.stringify(parties));
   assert.match(await s.lire('#trackStamp'),/En cours · 0/)
+ },
+
+ // Widgets de conformité : le paquet et les erreurs viennent du serveur, sur un clic, et se comparent à lui.
+ async conformite(s){
+  const {page}=s,carte=id=>page.locator('#Supervision [data-wid='+id+']'),valeur=async id=>Number((await carte(id).locator('.sv-number').innerText()).replace(/\D/g,''));
+  await s.connexion();await s.vers('Supervision');await s.calme();
+  const ajouter=async(metric,champs={})=>{
+   if(await page.locator('#sv-edit').getAttribute('aria-pressed')!=='true')await page.locator('#sv-edit').click();
+   await page.locator('#Supervision button',{hasText:'Ajouter un widget'}).first().click();const d=page.locator('dialog.sv-modal');
+   await d.getByLabel('Indicateur',{exact:true}).selectOption(metric);await d.getByLabel('Représentation').selectOption('number');
+   for(const [nom,v] of Object.entries(champs))await d.getByLabel(nom).fill(v);
+   await d.locator('button[type=submit]').click();await d.waitFor({state:'detached'});await s.calme();
+   const id=await page.locator('#Supervision .sv-card').last().getAttribute('data-wid');await page.locator('#sv-edit').click();return id
+  };
+  await s.wapt('demandes');const paquet=await ajouter('conf-package',{'Paquet attendu':'demo-socle'}),erreurs=await ajouter('conf-errors');
+  assert.match(await carte(paquet).innerText(),/non lues sur ce relevé/);assert.match(await carte(erreurs).innerText(),/Relevé étendu non lu/);
+  assert.deepEqual(await s.wapt('demandes'),[],'Ajouter un widget ne lit rien');
+  await s.apres(()=>carte(paquet).locator('.sv-read-package').click());await carte(paquet).locator('.sv-number').waitFor();
+  const recues=await s.wapt('demandes');assert.equal(recues.length,1,JSON.stringify(recues));assert.match(JSON.stringify(recues[0]),/hosts_for_package/);
+  await s.apres(()=>carte(erreurs).getByRole('button',{name:'Lire le relevé étendu'}).click());await page.waitForFunction(()=>wxEtendu.at);await s.calme();
+  assert.match(JSON.stringify(await s.wapt('demandes')),/last_update_status/);
+  // Un poste en erreur selon WAPT a un paquet en erreur, et l’inverse.
+  const attendus=await page.evaluate(()=>wxSource.current().hosts.filter(h=>h.status==='ERROR').length);
+  assert(attendus>0);assert.equal(await valeur(erreurs),attendus);
+  const n=await valeur(paquet);await s.vue('conformite');await carte(paquet).locator('.sv-frame').click();
+  assert.equal(Number(await page.locator('#machineCount').getAttribute('data-count')),n);assert.equal(await page.evaluate(()=>wxPostes.selected().length),0);
+  assert.deepEqual(await s.wapt('journal'),[])
  }
 };
 if(require.main===module)jouer('Recette du parc',scenarios,parc).catch(error=>{console.error(error);process.exit(1)});

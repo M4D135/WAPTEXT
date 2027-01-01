@@ -2,6 +2,8 @@
 // WAPTEXT • Hôte WebView2 et contrôleur. Aucun serveur HTTP local.
 #[cfg(any(windows, test))]
 mod carnet;
+#[cfg(any(windows, test))]
+mod tableaux;
 mod clock;
 #[cfg(any(windows, test))]
 mod coffre;
@@ -45,6 +47,8 @@ mod profile;
 mod queries;
 #[cfg(any(windows, test))]
 mod releves;
+#[cfg(any(windows, test))]
+mod resumes;
 mod repair;
 #[cfg(any(windows, test))]
 mod reprise;
@@ -306,7 +310,7 @@ fn route(raw: &str) -> Route {
             return reject(op, "Demande inconnue pour une solution.")
         }
         "Notes" | "Warranties" | "Solutions" | "ExportTable" | "CreateHours" | "LiveHardware" | "Waves" | "Console" | "ConsoleHistory" | "Admin" | "Stop" | "Init"
-        | "SupervisionDemo" | "RefreshAdMetrics" | "SaveSupervision" | "ExportPresentation"
+        | "SupervisionDemo" | "RefreshAdMetrics" | "SaveSupervision" | "ExportPresentation" | "BoardMemory"
         | "SaveViews" | "SaveStyle" | "SavePins" | "ApiLogout" | "BuildWapt" | "SignWapt"
         | "UploadWapt" | "Paste" | "Copy" | "AtelierCopy" | "ImportList" | "ExportFleet"
         | "SaveList" | "AtelierSave" | "Inspect" | "UseAccount" | "DeleteAccount"
@@ -314,7 +318,7 @@ fn route(raw: &str) -> Route {
         | "CopyLaps" | "Fleet" | "Names" | "Network" | "Ping" | "Service" | "StartService"
         | "RestartService" | "Cache" | "Journaux" | "OpenLogs" | "OpenCache" | "Share" | "Laps"
         | "FindOU" | "Move" | "FindName" | "Rename" | "Restart" | "Diagnostic" | "Decision"
-        | "ResetLaps" | "BitLocker" | "BitLockerKey" | "CopyBitLocker" | "DirectoryCard" | "DirectoryAccount" | "KeptFleet" | "LastView" | "Link" | "Studio"
+        | "ResetLaps" | "BitLocker" | "BitLockerKey" | "CopyBitLocker" | "DirectoryCard" | "DirectoryAccount" | "KeptFleet" | "Summaries" | "LastView" | "Link" | "Studio"
         | "ReadOnly" | "Mask" | "Services" | "ChangeService"
         | "Sessions" | "SessionMessage" | "CloseSession" | "PlanRestart" | "CancelRestart"
         | "Trust" | "Admins" | "Policies" | "RefreshPolicies" | "Crashes" | "LastStart"

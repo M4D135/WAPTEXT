@@ -83,6 +83,51 @@ pub(crate) fn prepare_import(base: &Value, texts: &[&str], mode: &str) -> Data {
     merge::combine(base, texts, mode)
 }
 
+/// Lieux séparés de moins de 200 mètres, les plus proches d’abord : peut-être le même saisi deux fois.
+fn near(places: &[Value]) -> Vec<(usize, usize, f64)> {
+    let points = places.iter().map(coords).collect::<Vec<_>>();
+    let mut pairs = Vec::new();
+    for (i, a) in points.iter().enumerate() {
+        for (j, b) in points.iter().enumerate().skip(i + 1) {
+            let (Some(a), Some(b)) = (a, b) else { continue };
+            let [la, lb] = [a.0.to_radians(), b.0.to_radians()];
+            let h = ((lb - la) / 2.).sin().powi(2)
+                + la.cos() * lb.cos() * ((b.1 - a.1).to_radians() / 2.).sin().powi(2);
+            let meters = 2. * 6_371_000. * h.min(1.).sqrt().asin();
+            if meters < 200. {
+                pairs.push((i, j, meters));
+            }
+        }
+    }
+    pairs.sort_by(|a, b| a.2.total_cmp(&b.2));
+    pairs
+}
+/// Lecture seule : la liste ne propose ni fusion ni suppression.
+fn near_list(html: &mut String, places: &[Value], bindings: &[Binding]) {
+    const MOST: usize = 200;
+    let pairs = near(places);
+    html.push_str(r#"<section class="card near-places">"#);
+    if pairs.is_empty() {
+        html.push_str("<h3>Lieux à moins de 200 mètres</h3><small>Aucun parmi les lieux localisés.</small></section>");
+        return;
+    }
+    let _ = write!(html, "<h3>Lieux à moins de 200 mètres · {}</h3><small>Peut-être le même lieu saisi deux fois. Cette liste ne change rien.{}</small>",
+        pairs.len(), if pairs.len() > MOST { " Les 200 couples les plus proches sont affichés." } else { "" });
+    let mut sheet = crate::feuille::Sheet::new("lieux-proches", "Lieux à moins de 200 mètres",
+        &[("a", "Lieu"), ("ca", "Code site"), ("b", "Lieu voisin"), ("cb", "Code voisin"), ("m", "Distance (m)")]);
+    let name = |i: usize| {
+        let town = string(&places[i]["town"]);
+        let label = string(&places[i]["label"]);
+        json!(if town.is_empty() || town == label { label.to_owned() } else { format!("{label} · {town}") })
+    };
+    for (a, b, m) in pairs.into_iter().take(MOST) {
+        let code = |i: usize| json!(bindings[i].code);
+        let m = m.floor() as u64;
+        sheet.row(format!("{a}-{b}"), Value::Null, false, vec![name(a), code(a), name(b), code(b), json!({"n":m,"t":m.to_string()})]);
+    }
+    sheet.write(html);
+    html.push_str("</section>");
+}
 pub(crate) fn is_preprod(row: &Value) -> bool {
     row["preprod"] == true || row["siteType"] == "preprod"
 }
@@ -360,6 +405,11 @@ fn counts<'a>(cfg: &'a Value, hosts: &'a [Value]) -> BTreeMap<&'a str, usize> {
     }
     result
 }
+/// Un lieu ne se ferme pas tant qu’un poste du relevé y est rattaché.
+fn kept(label: &str, count: usize) -> String {
+    let s = if count > 1 { "s y sont rattachés" } else { " y est rattaché" };
+    format!("Suppression refusée : le lieu « {label} » n’est pas vide, {count} poste{s}. Donnez-leur un autre site, puis actualisez le parc.")
+}
 fn unmapped(cfg: &Value, hosts: &[Value]) -> Vec<usize> {
     let (map, _) = resolve(cfg, hosts);
     let links = routes(cfg);
@@ -468,6 +518,8 @@ pub struct State {
     codes: Option<Codes>,
     // Ce que devient `codes` si l’aperçu en cours est confirmé.
     next_codes: Option<Option<Codes>>,
+    /// Lieu dont la suppression attend sa confirmation.
+    closing: Option<usize>,
 }
 // Codes importés avant les lieux et liste obtenue avec eux. Les motifs et les
 // chemins d’annuaire restent en mémoire, hors du référentiel enregistré.
@@ -1049,6 +1101,7 @@ impl State {
     /// L’aperçu à confirmer est à refaire.
     pub(crate) fn cancel(&mut self) -> bool {
         self.next_codes = None;
+        self.closing = None;
         self.pending.take().is_some()
     }
     pub fn run(&mut self, input: &Value, hosts: &[Value]) -> Data {
@@ -1060,6 +1113,7 @@ impl State {
         // Un échec de lecture ou un second aperçu invalide la confirmation précédente.
         let pending = self.pending.take();
         let next_codes = self.next_codes.take();
+        let closing = self.closing.take();
         let raw = prefs::site_data()?;
         let mut cfg = current(raw.as_deref())?;
         if self
@@ -1124,7 +1178,13 @@ impl State {
                     } else {
                         counts(&cfg, hosts).get(code.as_str()).copied().unwrap_or(0)
                     };
+                    if count > 0 {
+                        return Err(kept(label, count));
+                    }
                     let links = row["linkedCodes"].as_array().map_or(0, Vec::len);
+                    // Sans relevé, le nombre de postes est inconnu, pas nul.
+                    let count = if hosts.is_empty() { "inconnus, aucun relevé chargé".into() } else { count.to_string() };
+                    self.closing = Some(i);
                     note = format!("Supprimer le lieu « {label} » ? Postes associés actuellement · {count}. Codes rattachés à retirer · {links}. Aucun poste ne sera supprimé. Le tableau présente le résultat après suppression.");
                     let mut after = cfg.clone();
                     after["places"].as_array_mut().ok_or(INVALID)?.remove(i);
@@ -1141,6 +1201,13 @@ impl State {
                     );
                 }
                 check(&after)?;
+                // Un relevé plus récent a pu ramener des postes sur ce lieu depuis l’aperçu.
+                if let Some(i) = closing.filter(|i| cfg["places"].get(i).is_some()) {
+                    let code = bindings(&cfg, hosts).swap_remove(i).code;
+                    if let Some(count) = counts(&cfg, hosts).get(code.as_str()).copied().filter(|_| !code.is_empty()) {
+                        return Err(kept(string(&cfg["places"][i]["label"]), count));
+                    }
+                }
                 let saved = if crate::master::writable() {
                     unambiguous(&after)
                         .and_then(|_| crate::master::save(&[("sites", &after)]).map(|_| ()))
@@ -1151,6 +1218,7 @@ impl State {
                     // Un refus d’écriture passager garde l’aperçu confirmable.
                     self.pending = Some((before, after));
                     self.next_codes = next_codes;
+                    self.closing = closing;
                     return Err(e);
                 }
                 self.previous = Some((after.clone(), before));
@@ -1230,7 +1298,7 @@ impl State {
             html.push_str("</details>");
         }
         html.push_str(r#"</section><section class="card"><div class="ws-scroll"><table data-places><thead><tr><th>Site</th><th>Commune</th><th>Code site</th><th>Origine</th><th>Postes</th><th>Latitude · Longitude</th><th>Rattachements</th><th>Règle</th></tr></thead><tbody>"#);
-        for (i, (p, b)) in places.iter().zip(bindings).enumerate() {
+        for (i, (p, b)) in places.iter().zip(&bindings).enumerate() {
             let n = if b.code.is_empty() {
                 0
             } else {
@@ -1255,7 +1323,7 @@ impl State {
             title.retain(|v| !v.is_empty());
             let object = super::target(&json!({
                 "on": "site", "code": target.unwrap_or(&b.code), "name": title.join(" · "),
-                "place": preview.is_none().then(|| i.to_string()),
+                "place": preview.is_none().then(|| i.to_string()), "held": n,
             }));
             let _=write!(html,"<tr{object}><td><strong>{}</strong></td><td>{}</td><td>{}</td><td>{}</td><td>{n}</td><td>{display}</td><td>",esc(string(&p["label"])),esc(string(&p["town"])),if b.code.is_empty(){"–"}else{&b.code},b.why);
             let links = joined(&p["linkedCodes"]);
@@ -1316,7 +1384,11 @@ impl State {
                 html.push_str(r#"<div class="actions"><button class="soft" data-op="unmapped">Afficher dans Postes</button></div>"#);
             }
         }
-        html.push_str("</section></div>");
+        html.push_str("</section>");
+        if preview.is_none() && !places.is_empty() {
+            near_list(&mut html, places, &bindings);
+        }
+        html.push_str("</div>");
         self.shown = Some(cfg);
         result["html"] = json!(html);
         Ok(result)
@@ -1841,6 +1913,45 @@ mod tests {
         assert!(state
             .run(&json!({"op":"deletePlace","key":"0"}), &[])
             .is_err());
+    }
+    #[test]
+    fn un_lieu_qui_garde_un_poste_ne_se_supprime_pas() {
+        let mut hosts = vec![json!({"name":"P990001VA001001","ou":"OU=ASTRAL-VA,OU=SITES,OU=WINDOWS 11,OU=Postes,DC=example,DC=invalid"})];
+        crate::sites::annotate(&mut hosts[0]);
+        enrich(&mut hosts);
+        let at = bindings(&defaults(), &hosts).iter().position(|b| b.code == "VA").unwrap().to_string();
+        let ask = |state: &mut State, op: &str, hosts: &[Value]| state.run(&json!({"op":op,"key":at}), hosts);
+        let mut state = State::default();
+        let refus = ask(&mut state, "deletePlace", &hosts).unwrap_err();
+        assert!(refus.contains("Suppression refusée") && refus.contains("1 poste y est rattaché"), "{refus}");
+        assert!(state.pending.is_none() && ask(&mut state, "applyPlaces", &hosts).is_err());
+        // Sans relevé, le nombre est inconnu et l’aperçu le dit. Si le parc arrive ensuite, la confirmation refuse.
+        let vue = ask(&mut state, "deletePlace", &[]).unwrap();
+        assert!(string(&vue["html"]).contains("inconnus, aucun relevé chargé"));
+        assert!(ask(&mut state, "applyPlaces", &hosts).unwrap_err().contains("Suppression refusée"));
+        assert!(state.pending.is_none());
+        // Le lieu vide se supprime, et l’éditeur connaît le nombre de postes.
+        let vue = ask(&mut state, "deletePlace", &[json!({"name":"P990001ZZ001001","businessSite":"ZZ"})]).unwrap();
+        assert!(string(&vue["html"]).contains("Postes associés actuellement · 0"));
+    }
+    #[test]
+    fn les_lieux_a_moins_de_200_metres_se_lisent_sans_rien_changer() {
+        let at = |label: &str, lat: f64, lon: f64| json!({"label":label,"town":"Village","lat":lat,"lon":lon,"aliases":[]});
+        // Un degré de latitude vaut 111,195 km : 0,0017° font 189 m, 0,0019° font 211 m.
+        let places = [at("Un", 46.0, 2.0), at("Deux", 46.0017, 2.0), at("Trois", 46.0036, 2.0), at("Un bis", 46.0, 2.0),
+            at("Est", 10.0, 179.9995), at("Ouest", 10.0, -179.9995), json!({"label":"Sans point","aliases":[]}), json!({"label":"Sans point 2","aliases":[]})];
+        let found = near(&places).into_iter().map(|(a, b, m)| (a, b, m.floor() as u32)).collect::<Vec<_>>();
+        assert_eq!(found, [(0, 3, 0), (4, 5, 109), (0, 1, 189), (1, 3, 189)]);
+        let mut html = String::new();
+        let bindings = super::bindings(&json!({"format":FMT,"places":places}), &[]);
+        near_list(&mut html, &places, &bindings);
+        assert!(html.contains("Lieux à moins de 200 mètres · 4") && !html.contains("data-op"));
+        let sheet = &crate::feuille::sheets(&html)[0];
+        assert_eq!(sheet["rows"][2]["c"][4], json!({"n":189,"t":"189"}));
+        assert_eq!(sheet["rows"][0]["c"][0], "Un · Village");
+        html.clear();
+        near_list(&mut html, &places[6..], &bindings);
+        assert!(html.contains("Aucun parmi les lieux localisés"));
     }
     #[test]
     fn links_follow_business_code_without_rewriting_observations() {

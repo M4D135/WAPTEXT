@@ -32,6 +32,8 @@ enum Entry {
     Generator,
     #[cfg(any(windows, test))]
     Keep,
+    #[cfg(any(windows, test))]
+    Summaries,
     Supervision,
     Sends,
     Interventions,
@@ -76,10 +78,13 @@ pub(crate) fn keeping<T>(work: impl FnOnce() -> Result<T, String>) -> Result<T, 
 /// Durées proposées pour garder un relevé du parc. Zéro : ne rien garder.
 #[cfg(any(windows, test))]
 pub(crate) const KEEP_DAYS: [u8; 4] = [0, 1, 7, 30];
+/// Durées proposées pour les résumés par jour, qui ne contiennent que des nombres.
 #[cfg(any(windows, test))]
-fn keep_choice(text: &str) -> Result<u8, String> {
-    let days = text.parse().ok().filter(|n| KEEP_DAYS.contains(n));
-    days.filter(|n| n.to_string() == text)
+pub(crate) const SUMMARY_DAYS: [u16; 4] = [0, 30, 90, 365];
+#[cfg(any(windows, test))]
+fn keep_choice<T: std::str::FromStr + ToString + PartialEq>(text: &str, choices: &[T]) -> Result<T, String> {
+    let days = text.parse().ok().filter(|n| choices.contains(n));
+    days.filter(|n: &T| n.to_string() == text)
         .ok_or_else(|| REG_ERROR.into())
 }
 /// Jours de conservation d’un relevé sur ce PC. `None` : le technicien n’a pas encore
@@ -87,16 +92,28 @@ fn keep_choice(text: &str) -> Result<u8, String> {
 /// ni dans un export, car il autorise à garder des noms sur ce PC-là.
 #[cfg(any(windows, test))]
 pub(crate) fn keep_days(update: Option<u8>) -> Result<Option<u8>, String> {
-    let entry = Entry::Keep;
+    kept_choice(Entry::Keep, &KEEP_DAYS, update)
+}
+/// Jours de conservation des résumés du parc, avec les mêmes règles.
+#[cfg(any(windows, test))]
+pub(crate) fn summary_days(update: Option<u16>) -> Result<Option<u16>, String> {
+    kept_choice(Entry::Summaries, &SUMMARY_DAYS, update)
+}
+#[cfg(any(windows, test))]
+fn kept_choice<T: std::str::FromStr + ToString + PartialEq>(
+    entry: Entry,
+    choices: &[T],
+    update: Option<T>,
+) -> Result<Option<T>, String> {
     let _guard = storage::lock(entry)?;
-    if let Some(days) = update {
+    if let Some(days) = &update {
         let text = days.to_string();
-        keep_choice(&text)?;
+        keep_choice(&text, choices)?;
         storage::write(entry, &text)?;
     }
     let days = storage::read(entry)?
         .as_deref()
-        .map(keep_choice)
+        .map(|text| keep_choice(text, choices))
         .transpose()?;
     if update.is_some() && update != days {
         return Err(REG_ERROR.into());
@@ -575,7 +592,7 @@ fn decode(entry: Entry, text: Option<String>) -> Result<Vec<Value>, String> {
         Entry::Views if vues::inherited(&value) => Ok(crate::master::views()),
         Entry::Views => view_list(&value["views"]),
         #[cfg(any(windows, test))]
-        Entry::Generator | Entry::Keep => Err(CORRUPT.into()),
+        Entry::Generator | Entry::Keep | Entry::Summaries => Err(CORRUPT.into()),
         Entry::Style
         | Entry::Sites
         | Entry::Company
@@ -1226,6 +1243,7 @@ mod storage {
             Entry::Directory => w!("DirectoryHistory"),
             Entry::Generator => w!("GeneratorProfile"),
             Entry::Keep => w!("KeptFleet"),
+            Entry::Summaries => w!("KeptSummaries"),
             Entry::Supervision => w!("Supervision"),
             Entry::Sends => w!("DirectSends"),
             Entry::Interventions => w!("OperationJournal"),
@@ -1260,6 +1278,7 @@ mod storage {
             Entry::Directory => w!("Global\\DEMO00-WAPTEXT-Directory"),
             Entry::Generator => w!("Local\\DEMO00-WAPTEXT-Generator"),
             Entry::Keep => w!("Local\\DEMO00-WAPTEXT-KeptFleet"),
+            Entry::Summaries => w!("Local\\DEMO00-WAPTEXT-KeptSummaries"),
             Entry::Supervision => w!("Local\\DEMO00-WAPTEXT-Supervision"),
             Entry::Sends => w!("Global\\DEMO00-WAPTEXT-DirectSends"),
             Entry::Interventions => w!("Global\\DEMO00-WAPTEXT-OperationJournal"),
@@ -1370,15 +1389,21 @@ mod storage {
         /// Durée de conservation du relevé, absente au départ de chaque essai.
         pub(super) static KEEP: std::cell::RefCell<Option<String>> =
             const { std::cell::RefCell::new(None) };
+        pub(super) static SUMMARIES: std::cell::RefCell<Option<String>> =
+            const { std::cell::RefCell::new(None) };
     }
     #[cfg(test)]
     fn memory(e: &Entry) -> bool {
-        matches!(e, Entry::Keep) || matches!(e, Entry::Sites) && SITES.with_borrow(Option::is_some)
+        matches!(e, Entry::Keep | Entry::Summaries) || matches!(e, Entry::Sites) && SITES.with_borrow(Option::is_some)
     }
     pub(super) fn read(_e: Entry) -> Result<Option<String>, String> {
         #[cfg(test)]
         if matches!(_e, Entry::Keep) {
             return Ok(KEEP.with_borrow(Clone::clone));
+        }
+        #[cfg(test)]
+        if matches!(_e, Entry::Summaries) {
+            return Ok(SUMMARIES.with_borrow(Clone::clone));
         }
         #[cfg(test)]
         if memory(&_e) {
@@ -1397,6 +1422,11 @@ mod storage {
         #[cfg(test)]
         if matches!(_e, Entry::Keep) {
             KEEP.set(Some(_data.to_owned()));
+            return Ok(());
+        }
+        #[cfg(test)]
+        if matches!(_e, Entry::Summaries) {
+            SUMMARIES.set(Some(_data.to_owned()));
             return Ok(());
         }
         #[cfg(test)]

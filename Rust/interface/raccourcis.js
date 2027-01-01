@@ -45,6 +45,10 @@
   ['widgetFind',['Ctrl F'],'Revenir à la recherche','widgets'],
   ['widgetMove',['↑','↓'],'Passer d’un widget à l’autre','widgets']
  ]);
+ add('Supervision','Dans les tableaux',[
+  ['boardOpen',['Ctrl 1','Ctrl 8'],'Ouvrir le premier tableau, jusqu’au huitième','boardKeys'],
+  ['boardAlert',['Alt A'],'Aller au prochain widget en alerte','boardKeys']
+ ]);
  add('Supervision','Dans la légende d’un graphique',[['legend',move,'Passer d’une valeur à l’autre']]);
  add('Supervision','En préparant une présentation',[
   ['slideSave',['Ctrl S'],'Enregistrer','slides'],
@@ -63,7 +67,9 @@
  add('Postes','Sur le titre d’une colonne',[['columnFilter',['Maj F10','Menu'],'Filtrer la colonne']]);
  add('Postes','Dans la recherche guidée ou les filtres',[['guideClose',['Échap'],'Refermer le volet']]);
  add('Terrain','Sur la carte',[
-  ['mapMove',['←','→','↑','↓'],'Déplacer la carte','map'],
+  ['mapMove',['←','→','↑','↓'],'Déplacer la carte agrandie','map'],
+  ['mapPin',['←','→','↑','↓'],'Sur un repère, passer au repère voisin','map','siteTouches'],
+  ['mapOpen',['Entrée'],'Ouvrir le site du repère','map'],
   ['mapZoom',['+','-'],'Agrandir ou réduire l’échelle','map'],
   ['mapWide',['Début'],'Revoir tous les sites','map'],
   ['mapClose',['Échap'],'Quitter la carte en grand','map']

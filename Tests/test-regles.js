@@ -24,6 +24,18 @@ for(const [cond,r,want] of [
  [c('os','contains','windows 11'),row(1),true],[c('os','is','windows 11'),row(1),false],[c('os','is',' WINDOWS 11 PRO '),row(1),true],[c('model','contains','modele'),row(1),true],[c('model','missing'),row(1,{model:'  '}),true],[c('ou','contains','ou=postes'),row(1),true],[c('ou','contains','x'),row(1,{},{ou:''}),null],
  [c('site','is','lyon'),row(1,{site:'L01'}),true],[c('site','is','l01'),row(1,{site:'L01'}),true],[c('site','is','x'),row(1,{},{siteName:''}),false],[c('site','missing'),row(1,{site:''}),true]
 ])assert.equal(says(cond,r),want,JSON.stringify(cond)+' '+r.version+' '+r.status);
+// Deux conditions qu’aucun poste ne remplit ensemble : refusées avec leur raison, jamais un zéro muet.
+for(const [x,y,want] of [
+ [c('status','is','error'),c('status','is','ok'),/aucun poste/],[c('status','is','error'),c('status','isNot','error'),/aucun poste/],[c('status','isNot','ok'),c('status','isNot','error'),null],
+ [c('contact','older',30),c('contact','newer',30),/aucun poste/],[c('contact','newer',90),c('contact','older',30),null],[c('contact','missing'),c('contact','older',30),/aucun poste/],
+ [c('version','below','2.6'),c('version','above','2.7'),/aucun poste/],[c('version','above','2.5'),c('version','below','2.7'),null],[c('version','is','2.6'),c('version','is','2.6.1'),null],
+ [c('os','is','A'),c('os','is','B'),/aucun poste/],[c('site','is','L01'),c('site','is','Lyon'),null],[c('os','contains','a'),c('os','contains','a'),null],[c('status','is','error'),c('audit','is','ok'),null]
+]){const got=check(rule(x,y));want?assert.match(got.join(),want,JSON.stringify([x,y])):assert.deepEqual(got,[],JSON.stringify([x,y]))}
+assert.match(check(rule(c('status','is','ok'),c('os','missing'),c('os','is','A'))).join(),/^Conditions 2 et 3/);
+// Un champ vide partout se nomme. Un relevé vide n’a pas de champ vide.
+const {blank,values}=window.wxRegles;
+assert.deepEqual(blank(rule(c('model','missing'),c('status','is','ok')),[row(1,{model:''}),row(2,{model:''})]),['Modèle']);assert.deepEqual(blank(rule(c('model','missing')),[row(1,{model:''}),row(2,{model:'A'})]),[]);assert.deepEqual(blank(rule(c('model','missing')),[]),[]);
+assert.deepEqual(values('model',[row(1,{model:'B'}),row(2,{model:'A'}),row(3,{model:'A'}),row(4,{model:''})]),['A','B']);assert.deepEqual(values('autre',[row(1)]),[]);
 // Une condition fausse l’emporte sur une inconnue, dans les deux sens.
 const both=rule(c('status','is','error'),c('contact','older',30));
 const R=[row(1,{...bad,contact:NOW-40*DAY}),row(2,{contact:NaN}),row(3,{...bad,contact:NaN}),row(4,{status:'',contact:NOW}),row(5,{status:'',contact:NOW-40*DAY})];

@@ -538,3 +538,268 @@ fn clic_droit_ne_donne_pas_zero_poste_a_un_lieu_sans_code() {
     assert_eq!(bare["name"], "Lieu <img onerror=alert()> · Ville témoin");
     assert!(bare["hosts"].is_null() && bare["signals"].is_null(), "{bare}");
 }
+
+#[test]
+fn la_degradation_ne_devine_jamais() {
+    let p = sample();
+    let layer = |s: &mut State, more: Value| {
+        let mut form = json!({"op":"layer","key":"worse"});
+        form.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let v = s.update(&form, &hosts(), &[], &p, "").unwrap();
+        v["html"].as_str().unwrap().to_owned()
+    };
+    let base = |total: usize, sites: Value| json!({"base":{"stamp":"30/12/2026 18:24:00","total":total,"sites":sites}});
+    let mut s = State { zoom: 3, ..State::default() };
+    // AA passe de 0 à 1 erreur, BB n’avait aucun état connu, CC a changé d’effectif.
+    let html = layer(&mut s, base(6, json!([["AA", 2, 0], ["BB", 1, null], ["CC", 9, 0]])));
+    assert!(html.contains("comparés au relevé du 30/12/2026 18:24:00"));
+    assert!(html.contains(">+1</text>") || html.contains("+1"), "{html}");
+    assert_eq!(s.change("AA", &s.group(&hosts(), &[], &p)["AA"]), Some(1));
+    for code in ["BB", "CC", "@01"] {
+        assert_eq!(s.change(code, &s.group(&hosts(), &[], &p)[code]), None, "{code}");
+    }
+    // Parc entier trop différent, base absente ou abîmée : aucune comparaison, et la carte le dit.
+    for more in [base(12, json!([["AA", 2, 0]])), json!({}), json!({"base":{"stamp":"hier","total":6,"sites":[]}})] {
+        let html = layer(&mut s, more);
+        assert!(s.base.is_none() && html.contains("Aucun relevé précédent comparable"));
+        assert!(!html.contains(">+1</text>"));
+    }
+    // Un filtre de la carte réduit l’effectif : l’écart du site ne se calcule plus.
+    layer(&mut s, base(6, json!([["AA", 2, 0]])));
+    s.reason = "error".into();
+    assert_eq!(s.change("AA", &s.group(&hosts(), &[], &p)["AA"]), None);
+}
+
+fn parc(rows: &[(&str, &str, bool, Value)]) -> Vec<Value> {
+    rows.iter()
+        .enumerate()
+        .map(|(i, (site, status, on, failing))| {
+            json!({"businessSite":site,"status":status,"audit":"OK","reachable":on,"name":format!("PC-{i}"),"failing":failing})
+        })
+        .collect()
+}
+fn ask(s: &mut State, hosts: &[Value], op: &str, key: &str) -> Result<Value, String> {
+    s.update(&json!({"op":op,"key":key}), hosts, &[], &sample(), "")
+}
+#[test]
+fn cause_dominante_par_paquet_puis_par_motif() {
+    let kit = || json!(["exemple-kit"]);
+    let hosts = parc(&[
+        ("AA", "ERROR", true, kit()), ("AA", "ERROR", true, json!(["Exemple-Kit", "exemple-kit"])), ("AA", "ERROR", true, json!(["exemple-vpn"])),
+        ("AA", "ERROR", true, json!([])), ("AA", "TO-UPGRADE", false, json!([])), ("AA", "OK", false, Value::Null), ("AA", "OK", false, json!([])),
+        ("BB", "ERROR", true, json!([])), ("BB", "TO-UPGRADE", true, json!([])), ("CC", "OK", false, json!([])), ("CC", "OK", false, json!([])),
+    ]);
+    let mut s = State::default();
+    let v = ask(&mut s, &hosts, "focusCause", "AA").unwrap();
+    // Deux écritures du même nom, un seul paquet. Un poste ne compte qu’une fois.
+    assert_eq!(v["focus"], json!([0, 1]));
+    assert!(v["label"].as_str().unwrap().to_lowercase().ends_with("paquet exemple-kit"));
+    let html = v["html"].as_str().unwrap();
+    assert!(html.contains("Voir ces 2 postes") && html.contains("inconnus pour 1 poste.") && !html.contains(r#"data-map-tool="wide""#));
+    // Trois postes éteints ne cachent pas les deux du paquet, mais dominent un site sans autre signal.
+    assert_eq!(ask(&mut s, &hosts, "focusCause", "CC").unwrap()["focus"], json!([9, 10]));
+    // Une erreur et une mise à jour : rien de commun.
+    assert!(ask(&mut s, &hosts, "focusCause", "BB").is_err());
+    assert!(ask(&mut s, &hosts, "site", "BB").unwrap()["html"].as_str().unwrap().contains("Aucune cause commune"));
+    // Paquets non lus : le motif reste, l’écran dit ce qui manque.
+    let blind = hosts.iter().cloned().map(|mut h| { h["failing"] = Value::Null; h }).collect::<Vec<_>>();
+    let v = ask(&mut s, &blind, "focusCause", "AA").unwrap();
+    assert_eq!(v["focus"], json!([0, 1, 2, 3]));
+    assert_eq!(v["label"], "Site · AA · Erreur WAPT");
+    let html = v["html"].as_str().unwrap();
+    assert!(html.contains("Paquets en erreur non lus") && html.contains(r#"data-map-tool="wide""#));
+}
+#[test]
+fn une_cause_isolee_ne_domine_pas() {
+    let list = |n: usize| json!([format!("paquet-{n}")]);
+    // Deux postes sur sept : moins d’un tiers.
+    let mut rows = vec![("AA", "ERROR", true, list(0)), ("AA", "ERROR", true, list(0))];
+    rows.extend((1..=5).map(|n| ("AA", "ERROR", true, list(n))));
+    assert!(ask(&mut State::default(), &parc(&rows), "focusCause", "AA").is_err());
+    rows.pop();
+    assert_eq!(ask(&mut State::default(), &parc(&rows), "focusCause", "AA").unwrap()["focus"], json!([0, 1]));
+    assert!(ask(&mut State::default(), &parc(&rows[..1]), "focusCause", "AA").is_err());
+}
+#[test]
+fn lot_signal_seul_dit_ce_qu_il_ecarte() {
+    // 219 postes, 92 en signal, 3 sans état connu.
+    let rows = (0..219).map(|i| ("AA", if i < 92 { "ERROR" } else if i < 95 { "" } else { "OK" }, true, Value::Null)).collect::<Vec<_>>();
+    let hosts = parc(&rows);
+    let mut s = State::default();
+    let v = ask(&mut s, &hosts, "lotsFlags", "AA").unwrap();
+    assert_eq!(v["focus"], json!((0..92).collect::<Vec<_>>()));
+    assert_eq!(v["lots"], true);
+    assert_eq!(v["message"], "92 postes dans le lot, 127 écartés sans signal, dont 3 sans état WAPT connu.");
+    assert_eq!(v["label"], "Site · AA · avec signal");
+    assert!(ask(&mut s, &parc(&rows[95..]), "lotsFlags", "AA").is_err());
+}
+#[test]
+fn les_sites_en_signal_se_suivent_en_boucle() {
+    let ok = |c| (c, "OK", true, Value::Null);
+    let bad = |c| (c, "ERROR", true, Value::Null);
+    let hosts = parc(&[bad("AA"), bad("AA"), bad("BB"), ok("CC"), bad("DD")]);
+    let mut s = State::default();
+    let mut seen = vec![];
+    for key in ["next", "next", "next", "prev"] {
+        ask(&mut s, &hosts, "step", key).unwrap();
+        seen.push(s.active.clone());
+    }
+    assert_eq!(seen, ["BB", "DD", "AA", "DD"]);
+    // Depuis un site sans signal, « suivant » rejoint le premier de la liste.
+    let html = ask(&mut s, &hosts, "site", "CC").unwrap()["html"].as_str().unwrap().to_owned();
+    assert!(html.contains("<small>– sur 3</small>"));
+    ask(&mut s, &hosts, "step", "next").unwrap();
+    assert_eq!(s.active, "AA");
+    assert!(ask(&mut s, &hosts, "step", "ailleurs").is_err());
+    let calm = parc(&[ok("AA")]);
+    assert!(ask(&mut State::default(), &calm, "step", "next").is_err());
+    assert!(!ask(&mut State::default(), &calm, "open", "").unwrap()["html"].as_str().unwrap().contains("geo-step"));
+}
+#[test]
+fn lot_des_sites_filtres_passe_par_un_apercu() {
+    let row = |c, status| (c, status, true, Value::Null);
+    let hosts = parc(&[row("AA", "ERROR"), row("AA", "OK"), row("BB", "ERROR"), row("CC", "")]);
+    let mut s = State::default();
+    assert!(ask(&mut s, &hosts, "batchGo", "").is_err());
+    let v = ask(&mut s, &hosts, "batch", "signals").unwrap();
+    let html = v["html"].as_str().unwrap();
+    assert!(v["focus"].is_null() && html.contains("Lot sur 2 sites · aperçu"));
+    assert!(html.contains("2 postes dans le lot, 2 écartés sans signal, dont 1 sans état WAPT connu."));
+    let v = ask(&mut s, &hosts, "batchGo", "").unwrap();
+    assert_eq!((&v["focus"], &v["lots"], &v["label"]), (&json!([0, 2]), &json!(true), &json!("Sites filtrés · avec signal")));
+    // Un aperçu ne sert qu’une fois, et aucun autre geste ne le garde.
+    assert!(ask(&mut s, &hosts, "batchGo", "").is_err());
+    ask(&mut s, &hosts, "batch", "all").unwrap();
+    ask(&mut s, &hosts, "site", "AA").unwrap();
+    assert!(ask(&mut s, &hosts, "batchGo", "").is_err());
+    ask(&mut s, &hosts, "batch", "all").unwrap();
+    assert_eq!(ask(&mut s, &hosts, "batchGo", "").unwrap()["focus"], json!([0, 1, 2, 3]));
+    // Le parc a changé entre l’aperçu et la confirmation.
+    ask(&mut s, &hosts, "batch", "signals").unwrap();
+    assert!(ask(&mut s, &hosts[..2], "batchGo", "").unwrap_err().contains("depuis l’aperçu"));
+}
+#[test]
+fn tendance_du_site_seulement_si_elle_se_compare() {
+    let hosts = parc(&[("AA", "ERROR", true, Value::Null), ("AA", "OK", false, Value::Null), ("BB", "", true, Value::Null)]);
+    let base = json!({"stamp":"30/12/2026 18:24:00","total":3,"sites":[["AA", 2, 0, 1, 1], ["BB", 1, 1, 0, 0], ["CC", 9, 1, 0, 0]]});
+    let shown = |more: Value| {
+        let mut form = json!({"op":"site","key":"AA","base":base});
+        form.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let v = State::default().update(&form, &hosts, &[], &sample(), "").unwrap();
+        v["html"].as_str().unwrap().split(r#"<p class="geo-trend">"#).nth(1).unwrap().split("</p>").next().unwrap().to_owned()
+    };
+    assert_eq!(shown(json!({})), "Depuis le relevé du 30/12/2026 18:24:00 : Erreur WAPT +1 · À mettre à jour −1 · Hors ligne =");
+    // État WAPT absent aujourd’hui : seule la connexion se compare.
+    assert_eq!(shown(json!({"key":"BB"})), "Depuis le relevé du 30/12/2026 18:24:00 : Hors ligne =");
+    assert!(shown(json!({"base":null})).contains("deux relevés complets"));
+    // Une recherche de poste réduit le site : l’écart serait faux.
+    let mut s = State { search: "PC-0".into(), base: Base::read(&base), ..State::default() };
+    let html = s.update(&json!({"op":"site","key":"AA","base":base}), &hosts, &[], &sample(), "").unwrap();
+    assert!(html["html"].as_str().unwrap().contains("Le filtre ou l’effectif du site a changé"));
+}
+
+#[test]
+fn un_service_du_panneau_ouvre_ses_seuls_postes() {
+    let rows = |code: &str, service: &str| json!({"businessSite":code,"serviceCode":service,"status":"OK"});
+    let hosts = [rows("AA", "024"), rows("AA", "024"), rows("AA", "031"), rows("BB", "024"), rows("AA", "")];
+    let mut state = State::default();
+    let html = ask(&mut state, &hosts, "site", "AA").unwrap()["html"].as_str().unwrap().to_owned();
+    assert!(html.contains(r#"data-op="focusService" data-key="AA/024""#) && html.contains(">024 · 2</button>"));
+    let got = ask(&mut state, &hosts, "focusService", "AA/024").unwrap();
+    assert_eq!((&got["focus"], &got["label"]), (&json!([0, 1]), &json!("Site · AA · service 024")));
+    // Un service absent ou vide n’ouvre jamais tout le site.
+    for key in ["AA/", "AA/999", "AA", "ZZ/024", ""] {
+        assert!(ask(&mut state, &hosts, "focusService", key).is_err(), "{key}");
+    }
+}
+
+#[test]
+fn les_postes_coches_se_voient_malgre_le_filtre() {
+    let places = sample();
+    let hosts = [json!({"businessSite":"AA","status":"ERROR"}), json!({"businessSite":"AA","status":"OK"}), json!({"businessSite":"BB","status":"ERROR"})];
+    let mut state = State::default();
+    let see = |s: &mut State, picked: &[usize], reason: &str| {
+        let out = s.update(&json!({"op":"filter","reason":reason}), &hosts, picked, &places, "").unwrap();
+        out["html"].as_str().unwrap().to_owned()
+    };
+    let html = see(&mut state, &[0, 1], "error");
+    // Liste, panneau du site actif et repère. Le compte porte sur le site entier.
+    assert_eq!(html.matches("✓ 2 cochés</span>").count(), 2);
+    assert_eq!(html.matches("geo-badge").count(), 1);
+    assert!(html.contains("2 déjà cochés"));
+    let html = see(&mut state, &[], "error");
+    assert!(!html.contains("geo-picked") && !html.contains("geo-badge"));
+}
+
+#[test]
+fn la_vue_precedente_defait_un_zoom_avec_son_deplacement() {
+    let places = sample();
+    let mut state = State::default();
+    assert!(!req(&mut state, &places, "open", "")["html"].as_str().unwrap().contains("Vue précédente"));
+    assert!(state.update(&json!({"op":"back"}), &hosts(), &[], &places, "").is_err());
+    req(&mut state, &places, "zoom", "AA");
+    req(&mut state, &places, "pan", "96,0");
+    let before = (state.zoom, state.center.clone(), state.pan);
+    let html = req(&mut state, &places, "zoom", "AA")["html"].as_str().unwrap().to_owned();
+    assert!(html.contains("Vue précédente"));
+    req(&mut state, &places, "back", "");
+    assert_eq!((state.zoom, state.center.clone(), state.pan), before);
+    req(&mut state, &places, "back", "");
+    assert_eq!((state.zoom, state.pan), (0, (0, 0)));
+    assert!(state.trail.is_empty());
+    // Un autre filtre part d’une autre vue : l’ancienne ne veut plus rien dire.
+    req(&mut state, &places, "zoom", "AA");
+    req(&mut state, &places, "filter", "");
+    assert!(state.trail.is_empty());
+    for _ in 0..30 {
+        req(&mut state, &places, "zoom", "AA");
+        req(&mut state, &places, "out", "");
+    }
+    assert_eq!(state.trail.len(), 20);
+}
+
+#[test]
+fn la_liste_dit_son_rang_son_perimetre_et_les_postes_hors_carte() {
+    let places = sample();
+    let hosts = [json!({"businessSite":"AA","status":"ERROR"}), json!({"businessSite":"BB","status":"OK"}), json!({"businessSite":"QQ","status":"ERROR"}), json!({"businessSite":"QQ","status":"ERROR"})];
+    let mut state = State::default();
+    let html = state.update(&json!({"op":"open"}), &hosts, &[], &places, "").unwrap()["html"].as_str().unwrap().to_owned();
+    let list = html.split("<tbody>").nth(1).unwrap();
+    let at = |code: &str| list.split("<tr").find(|r| r.contains(&format!(r#"data-op="site" data-key="{code}""#))).unwrap().to_owned();
+    assert!(at("QQ").contains(r#"<td title="2 avec signal, puis 2 postes">1</td>"#));
+    assert!(at("AA").contains(r#"<td title="1 avec signal, puis 1 poste">2</td>"#));
+    assert!(at("BB").contains("</td><td>–</td>"));
+    assert!(html.contains("le plus de postes avec signal d’abord") && html.contains(r#"data-perimeter="Tous les sites""#));
+    assert!(html.contains(r#"data-op="focusUnplaced" data-key="" title="Voir dans Postes" aria-label="Voir les postes hors carte (2)">2</button>"#));
+    assert!(html.contains("×4 : 4 lieux regroupés"));
+    let html = state.update(&json!({"op":"filter","reason":"error","search":"AA"}), &hosts, &[], &places, "").unwrap()["html"].as_str().unwrap().to_owned();
+    assert!(html.contains("Périmètre : Filtre de la carte · Erreur WAPT · recherche « AA »"));
+    assert!(!html.contains(r#"data-op="focusUnplaced""#));
+}
+#[test]
+fn la_carte_d_une_presentation_reste_hors_ligne_et_sans_nom_de_poste() {
+    let mut state = State { reason: "error".into(), zoom: 2, ..Default::default() };
+    let form = json!({"op":"figure"});
+    let out = state.update(&form, &hosts(), &[0, 1, 2, 3, 4, 5], &sample(), "").unwrap();
+    let f = &out["figure"];
+    let pins = f["pins"].as_array().unwrap();
+    // Centre et Gare se recouvrent : un seul repère, trois postes. Le filtre de l’écran ne joue pas.
+    let seen = |label: &str| pins.iter().find(|p| p["label"] == label).map(|p| p["count"].clone());
+    assert_eq!((seen("×2"), seen("BB"), pins.len()), (Some(json!("3")), Some(json!("1")), 2));
+    let note = f["note"].as_str().unwrap();
+    assert!(note.starts_with("Site de rattachement, pas position du poste · 4 postes · 2 postes hors carte"), "{note}");
+    assert!(f["land"].as_array().unwrap().len() >= 10);
+    let looks = f["looks"].as_array().unwrap();
+    assert!(looks.iter().all(|l| l["points"].as_array().unwrap().len() >= 8));
+    assert_eq!(looks[1]["word"], "Erreur");
+    let text = out.to_string();
+    assert!(!text.contains("PC-0") && !text.contains("http") && !text.contains("jamais"));
+    // Le cadrage de l’écran Sites et carte n’a pas bougé.
+    assert_eq!((state.reason.as_str(), state.zoom), ("error", 2));
+    // Un seul poste du périmètre, puis aucun site placé.
+    let one = state.update(&form, &hosts(), &[2], &sample(), "").unwrap();
+    assert_eq!(one["figure"]["pins"].as_array().unwrap().len(), 1);
+    assert!(state.update(&form, &hosts(), &[4], &sample(), "").is_err());
+    crate::presentation_export::build("html", &json!({"title":"Carte","source":"s","date":"d","context":"c","widgets":[],"map":f,
+        "slides":[{"title":"Sites","items":[{"id":"m1","kind":"map","x":0,"y":0,"w":100,"h":100}]}]})).unwrap();
+}

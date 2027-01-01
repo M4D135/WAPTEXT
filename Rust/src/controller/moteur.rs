@@ -218,7 +218,7 @@ fn annuaire(v: &Value) -> bool {
 /// finit d’abord : rien ne se repose après un effacement.
 fn conservees(v: &Value) -> bool {
     match string(&v["action"]) {
-        "KeptFleet" => true,
+        "KeptFleet" | "Summaries" => true,
         "Admin" => matches!(string(&v["op"]), "LocalState" | "LocalKeep" | "LocalErase"),
         _ => false,
     }

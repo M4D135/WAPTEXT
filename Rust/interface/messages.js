@@ -52,7 +52,7 @@
   CampaignForget:'Campagne gardée non effacée',CampaignDecide:'Choix non enregistré',CampaignRetry:'Reprise du poste non terminée',
   PermissionsList:'Lecture des droits non terminée',
   PermissionsPreview:'Contrôle avant modification non terminé',ImagingList:'Lecture de WADS non terminée',ImagingPrepare:'Contrôle avant envoi non terminé',
-  KeptFleet:'Lecture du relevé gardé non terminée',LocalState:'Lecture des données gardées non terminée',
+  KeptFleet:'Lecture du relevé gardé non terminée',LocalState:'Lecture des données gardées non terminée',Summaries:'Résumés du parc non lus',
   CheckPersonal:'Contrôle du certificat non terminé',DiscoverTLS:'Recherche du serveur non terminée',LogsRead:'Lecture du journal non terminée',
   QuickCheck:'Contrôle rapide non terminé',BitLocker:'Lecture des clés BitLocker non terminée',BitLockerKey:'Lecture de la clé BitLocker non terminée',Protection:'Lecture de la protection non terminée',Profiles:'Lecture des profils non terminée',
   PingBatch:'Test de connexion non terminé'
@@ -74,7 +74,7 @@
   SaveAccount:'Enregistrement du profil non terminé',SaveViews:'Enregistrement des vues non terminé',SavePins:'Enregistrement des widgets non terminé',
   ConsoleHistory:'Historique de la console non enregistré',
   SaveSupervision:'Enregistrement du tableau non terminé',SetupTLS:'Enregistrement de la connexion non terminé',
-  ExportPresentation:'Export de la présentation non terminé',ExportFleet:'Export du bilan non terminé',ExportTable:'Export du tableau non terminé',LocalKeep:'Réglage de la conservation non terminé',CreateHours:'Création du paquet non terminée',
+  ExportPresentation:'Export de la présentation non terminé',BoardMemory:'Versions du tableau non lues',ExportFleet:'Export du bilan non terminé',ExportTable:'Export du tableau non terminé',LocalKeep:'Réglage de la conservation non terminé',CreateHours:'Création du paquet non terminée',
   Notes:'Enregistrement de la note non terminé',Warranties:'Enregistrement des garanties non terminé',Solutions:'Enregistrement de la solution non terminé',HostCopy:'Copie de la fiche non terminée'
  };
  // Actes locaux ou outils externes. Ni lecture ni écriture suivie.

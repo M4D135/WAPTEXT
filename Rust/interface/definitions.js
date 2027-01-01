@@ -5,6 +5,13 @@
  // mesure avec une règle écrite à part, et queries.rs vérifie d’où vient chaque colonne.
  const CONNEXION='Les postes dont WAPT ne renseigne pas la connexion. Ils ont leur propre nombre.';
  const REGLES={
+  'conf-package':['Les postes où le paquet manque, n’a pas la version attendue ou est en erreur, d’après la dernière lecture de ce paquet.','Les postes conformes. Une lecture incomplète, un état en cours ou un UUID à vérifier donne un poste inconnu, jamais un paquet absent.'],
+  'conf-errors':['Les postes dont l’agent annonce au moins un paquet en erreur. Relevé étendu.','Les postes dont l’agent n’a rien dit. Ils sont inconnus, pas sans erreur.'],
+  'conf-quality':['Les fiches avec au moins un point à vérifier, comme dans Qualité du parc.','Les fiches sans contact ou sans inventaire daté : leurs dates n’ont pas pu être comparées.'],
+  'conf-windows':['Les postes du dernier Bilan Windows de cette fenêtre dont l’état n’est pas OK.','Les postes non interrogés, et ceux dont le nom désigne plusieurs fiches.'],
+  'conf-site':['Les postes dont le nom ne s’accorde pas avec l’unité, le site AD ou le nom DNS.','Les postes sans site reconnu : rien à comparer.'],
+  'conf-inventory':['Les postes dont le dernier inventaire a plus de {jours}.','Les postes sans date d’inventaire, ou avec une date future.'],
+  'conf-users':['Les postes pour lesquels WAPT donne un utilisateur connecté ou le dernier connu. Aucun nom n’est affiché.','Les postes sans utilisateur lu.'],
   total:['Toutes les fiches du dernier relevé WAPT, même sans nom.','Les postes que votre compte WAPT ne voit pas.'],
   online:['Les postes que le serveur WAPT voyait connectés au moment du relevé.',CONNEXION],
   offline:['Les postes que le serveur WAPT voyait déconnectés au moment du relevé.',CONNEXION],

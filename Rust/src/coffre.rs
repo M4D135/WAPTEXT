@@ -41,9 +41,11 @@ pub(crate) enum Usage {
     Solutions,
     /// Campagne d’installation à reprendre : panier, réglages, identités et avancement.
     Campagnes,
+    /// Versions des tableaux de Supervision et lettres des exports anonymes.
+    Tableaux,
 }
 impl Usage {
-    pub(crate) const ALL: [Self; 11] = [
+    pub(crate) const ALL: [Self; 12] = [
         Self::Parc,
         Self::Veille,
         Self::Resumes,
@@ -55,6 +57,7 @@ impl Usage {
         Self::Inverses,
         Self::Solutions,
         Self::Campagnes,
+        Self::Tableaux,
     ];
     pub(crate) fn name(self) -> &'static str {
         match self {
@@ -69,6 +72,7 @@ impl Usage {
             Self::Inverses => "inverses",
             Self::Solutions => "solutions",
             Self::Campagnes => "campagnes",
+            Self::Tableaux => "tableaux",
         }
     }
     /// Nom affiché dans les réglages.
@@ -85,6 +89,7 @@ impl Usage {
             Self::Inverses => "Valeurs d’avant des modifications d’annuaire",
             Self::Solutions => "Solutions aux erreurs de paquets",
             Self::Campagnes => "Campagne à reprendre",
+            Self::Tableaux => "Versions des tableaux et correspondances anonymes",
         }
     }
 }

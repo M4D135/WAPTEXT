@@ -10,7 +10,7 @@ const NAME='Archiveur Demo',soft=(n,version,name=NAME)=>({uuid:uuid(n),name,vers
 // 1 à 20 en 24.8, 21 à 30 en 23.1, 31 et 32 en 9.20, 33 sans version. 34 à 40 lus sans lui. 41 à 45 jamais lus.
 const rows=[...Array.from({length:20},(_,i)=>soft(i+1,'24.8')),...Array.from({length:10},(_,i)=>soft(i+21,'23.1')),soft(31,'9.20'),soft(32,'9.20'),soft(33,''),soft(1,'2.0','Archiveur Demo Pro')];
 const ids=(from,to)=>Array.from({length:to-from+1},(_,i)=>uuid(from+i));
-const READ={software:ids(1,40),updates:ids(1,40),dates:{[uuid(1)]:'2026-12-30T08:00:00',[uuid(2)]:'2020-01-01T08:00:00'},groups:Object.fromEntries(ids(1,10).map(u=>[u,['wxdemo-bureau']])),truncated:false};
+const READ={software:ids(1,40),updates:ids(1,40),dates:{[uuid(1)]:new Date().toISOString(),[uuid(2)]:new Date(Date.now()-40*864e5).toISOString()},groups:Object.fromEntries(ids(1,10).map(u=>[u,['wxdemo-bureau']])),truncated:false};
 const ANSWER={name:'archiveur',names:3,rows,stray:0,truncated:false};
 const settle=t=>t.page.evaluate(()=>new Promise(done=>setTimeout(done,30)));
 const grid=(t,id)=>t.page.evaluate(id=>[...document.querySelectorAll('[id="lg.'+id+'Table"] tbody tr')].map(tr=>[...tr.children].map(td=>td.innerText.trim())).filter(r=>r.some(Boolean)),id);
@@ -24,7 +24,7 @@ const go=async t=>{await t.page.evaluate(()=>show('Applications'));await settle(
   // --- 1. Un logiciel : comptes, versions, retard et ouverture dans Postes sans rien cocher.
   let t=await start(browser,{hosts,page:'Parc'});const {page}=t;
   await page.evaluate(()=>show('Applications'));await settle(t);
-  assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('[data-mode-page=Analyse],[data-mode-page=Applications]')].filter(b=>b.offsetParent).map(b=>b.innerText)),['Champs du relevé','Logiciels et correctifs']);
+  assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('[data-mode-page=Analyse],[data-mode-page=Requetes],[data-mode-page=Applications]')].filter(b=>b.offsetParent).map(b=>b.innerText)),['Parc chargé','Requêtes serveur','Logiciels et correctifs']);
   assert.equal(await t.text('#title'),'Analyse du parc');
   await page.fill('#lgSoftware','go');await page.click('#lgFind');await settle(t);
   assert.match(await t.text('#lgFindNote'),/trop court.*trois caractères/);assert.equal((await t.calls('fleetSoftware')).length,0);
@@ -155,7 +155,14 @@ const go=async t=>{await t.page.evaluate(()=>show('Applications'));await settle(
    await t.answer('fleetUpdate',{kb:'KB5062553',known:true,rows:[...ids(1,20).map((_,i)=>line2(i+1,'OK')),line2(21,'MISSING'),line2(22,'MISSING'),line2(23,'PENDING_REBOOT'),line2(24,'BIDULE')],stray:0,truncated:false});await settle(t);
    assert.equal((await t.calls('fleetUpdate'))[0].arg,'KB5062553');
    assert.equal(await t.text('#lgUpdateActions'),'Installé · 20 Manquant · 2 Redémarrage attendu · 1 État non reconnu · 1 Non cité · 16 Inconnu · 8 Exporter les postes');
-   assert.match(await t.text('#lgUpdateNote'),/1 analyse de plus de 30 jours/);assert.equal((await grid(t,'updates'))[0][3],'Critique','Gravité en français');await t.shot('app-correctif');
+   assert.match(await t.text('#lgUpdateNote'),/1 analyse de plus de 30 jours/);
+   // Les cases de sélection et les colonnes déplacées ne changent pas le sens des cellules.
+   const updatesGrid=page.locator('[id="lg.updatesTable"]');
+   for(const [key,value] of [['product','Windows 11'],['severity','Critique']]){
+    const column=await updatesGrid.locator('th[data-column="'+key+'"]').evaluate(th=>th.cellIndex);
+    assert.equal((await grid(t,'updates'))[0][column],value,key)
+   }
+   await t.shot('app-correctif');
    // L’export garde les 48 fiches, même les trois dont l’identité est douteuse.
    await page.click('#lgUpdateExport');const file=(await t.calls('ExportTable')).at(-1);await t.answer('ExportTable',{message:'Fichier enregistré.'});assert.deepEqual([file.rows.length,file.rows.filter(r=>r[2]==='Inconnu').length],[48,8]);
    await page.click('#lgUpdateActions [data-state=missing]');await settle(t);assert.deepEqual((await scope(t)).shown,['PC-DEMO-021','PC-DEMO-022']);

@@ -16,9 +16,11 @@ const FIELDS: &str = concat!(
 const EXTRA: &str = concat!(
     "host_info/bios_date,host_info/installation_date,host_metrics/updated_on,",
     // L’agent 2.7 y écrit pourquoi Windows attend un redémarrage.
-    "wapt_status/pending_reboot_reasons"
+    "wapt_status/pending_reboot_reasons,",
+    // L’agent y nomme les paquets dont la dernière installation a échoué.
+    "last_update_status/errors"
 );
-const REFUSED: &str = "WAPT a refusé les colonnes détaillées. Dates du BIOS et d’installation et redémarrages attendus restent inconnus.";
+const REFUSED: &str = "WAPT a refusé les colonnes détaillées. Dates du BIOS et d’installation, redémarrages attendus et paquets en erreur restent inconnus.";
 
 pub(crate) fn path(simple: bool) -> String {
     let extra = if simple { "" } else { EXTRA };
@@ -179,6 +181,23 @@ fn pending(v: &Value) -> Option<Vec<&'static str>> {
     Some(found)
 }
 
+/// Paquets en erreur annoncés par l’agent, « nom (=version) ». Seuls les noms sortent. Rien reçu ou
+/// une ligne illisible reste inconnu : une liste vide dit qu’aucun paquet n’est en erreur.
+fn failing(v: &Value) -> Option<Vec<String>> {
+    let mut found: Vec<String> = Vec::new();
+    for item in v.as_array()? {
+        let raw = item.as_str()?.trim();
+        let name = raw.split(|c: char| c.is_whitespace() || c == '(').next()?;
+        if !(1..=255).contains(&name.len()) || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b"_.+-".contains(&b)) {
+            return None;
+        }
+        if !found.iter().any(|n| n.eq_ignore_ascii_case(name)) {
+            found.push(name.to_owned())
+        }
+    }
+    Some(found)
+}
+
 /// Une seule question au serveur, deux s’il refuse les colonnes détaillées.
 pub(super) fn load(reader: &mut Reader<'_>) -> Data {
     let (mut status, mut content) = reader.fetch(&path(false))?;
@@ -224,6 +243,22 @@ pub(crate) fn finish(hosts: &[Value], data: &mut Value) -> Result<(), String> {
     Ok(())
 }
 
+/// Les paquets en erreur rejoignent les fiches du parc affiché, pour la cause d’un site. Ils partent
+/// avec elles : `annoter` les retire de tout nouveau relevé.
+pub(crate) fn remember(hosts: &mut [Value], rows: &Value) {
+    let known: std::collections::HashMap<_, _> =
+        rows.as_array().into_iter().flatten().filter_map(|r| Some((r["uuid"].as_str()?.to_lowercase(), &r["failing"]))).collect();
+    for h in hosts {
+        let list = h["uuid"].as_str().and_then(|id| known.get(&id.trim().to_lowercase())).filter(|v| v.is_array() && h["uuidIssue"].is_null());
+        let list = list.map(|v| (*v).clone());
+        let Some(row) = h.as_object_mut() else { continue };
+        match list {
+            Some(v) => row.insert("failing".into(), v),
+            None => row.remove("failing"),
+        };
+    }
+}
+
 /// Une date d’usine, 1601 ou 1970, ne dit ni l’âge ni le dernier démarrage d’un poste.
 fn plausible(s: String) -> String {
     let epoch = matches!(s.len(), 10 | 13) && s.bytes().all(|b| b.is_ascii_digit());
@@ -262,6 +297,7 @@ fn line(row: &Value) -> Value {
         "osRelease":if release.len()<=12&&release.bytes().all(|b|b.is_ascii_alphanumeric()){release}else{String::new()},
         "osInstalled":date("host_info/installation_date"),"bios":bios(&value(row,"host_info/bios_date")),
         "pending":pending(inventory_field(row,"wapt_status/pending_reboot_reasons")),
+        "failing":failing(inventory_field(row,"last_update_status/errors")),
         "measured":measured
     })
 }
@@ -317,6 +353,15 @@ mod tests {
     }
 
     #[test]
+    fn paquets_en_erreur_gardes_avec_les_fiches() {
+        let id = |n: u8| format!("00000000-0000-4000-8000-00000000000{n}");
+        let mut hosts = vec![json!({"uuid":id(1).to_uppercase()}), json!({"uuid":id(2),"failing":["ancien"]}), json!({"uuid":id(3),"uuidIssue":"partagé"}), json!({})];
+        remember(&mut hosts, &json!([{"uuid":id(1),"failing":["exemple-kit"]},{"uuid":id(2),"failing":null},{"uuid":id(3),"failing":["exemple-kit"]}]));
+        assert_eq!(hosts[0]["failing"], json!(["exemple-kit"]));
+        // Ni une liste ancienne, ni celle d’une identité douteuse.
+        assert!(hosts[1..].iter().all(|h| h.get("failing").is_none()));
+    }
+    #[test]
     fn une_fiche_complete_se_lit_a_plat_ou_imbriquee() {
         let flat = json!({"computer_name":"PC-01","manufacturer":"Exemple","productname":"Modèle X","serialnr":"SN-12345",
             "computer_type":"Notebook","os_name":"Windows 11 Pro","os_version":"10.0.22631","os_architecture":"x64",
@@ -339,7 +384,7 @@ mod tests {
                 "drives":[{"name":"C:","size":107374182400u64,"free":10737418240u64},{"name":"D:","size":50,"free":null}],
                 "boot":"2026-12-01T08:00:00","os":"Windows 11 Pro","osVersion":"10.0.22631.4460","osRelease":"23H2",
                 "osInstalled":"2024-01-02T10:00:00","bios":"2023-05-21",
-                "pending":["Windows Update","Fichiers à remplacer"],"measured":"2026-12-30T09:00:00"}));
+                "pending":["Windows Update","Fichiers à remplacer"],"failing":null,"measured":"2026-12-30T09:00:00"}));
         }
         let vide = one(json!({}));
         for (key, v) in vide.as_object().unwrap() {
@@ -410,12 +455,24 @@ mod tests {
         assert!(full.starts_with("/api/v1/hosts?limit=10000&no_default_columns=1&columns=uuid,"));
         assert_eq!(full.strip_prefix(simple.as_str()).unwrap(), format!(",{EXTRA}"));
         let known = format!(
-            "{INVENTORY_COLUMNS},{INVENTORY_DETAIL},wapt_status/pending_reboot_reasons"
+            "{INVENTORY_COLUMNS},{INVENTORY_DETAIL},wapt_status/pending_reboot_reasons,last_update_status/errors"
         );
         let known: HashSet<_> = known.split(',').collect();
         let asked = full.split("columns=").last().unwrap();
         assert!(asked.split(',').all(|c| known.contains(c)), "{asked}");
         assert!(!asked.contains("user") && !asked.contains("profiles"));
+    }
+    #[test]
+    fn un_paquet_en_erreur_garde_son_seul_nom() {
+        for (raw, expected) in [
+            (json!(null), json!(null)), (json!("demo-outil"), json!(null)), (json!({}), json!(null)), (json!([]), json!([])),
+            (json!(["demo-outil (=2.0-1)", "demo-socle", "DEMO-outil(=1)"]), json!(["demo-outil", "demo-socle"])),
+            // Une ligne illisible : la liste entière est inconnue, elle ne raccourcit pas en silence.
+            (json!(["demo-outil", "C:\\secret"]), json!(null)), (json!([""]), json!(null)), (json!([3]), json!(null)),
+        ] {
+            assert_eq!(one(json!({"last_update_status/errors":raw}))["failing"], expected, "{raw}");
+            assert_eq!(one(json!({"last_update_status":{"errors":raw}}))["failing"], expected, "{raw}");
+        }
     }
     #[test]
     fn un_redemarrage_attendu_ne_montre_aucun_chemin() {

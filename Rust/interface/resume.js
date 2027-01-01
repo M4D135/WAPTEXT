@@ -79,12 +79,13 @@
  }
  // Rapprochement par UUID présent une seule fois de chaque côté. `uncertain` compte le reste.
  function since(previous,rows,{at,now=Date.now()}={}){
-  const old=unique(list(previous)),fresh=unique(list(rows)),out={error:[],fixed:[],audit:[],silent:[],back:[],appeared:[],missing:[],uncertain:0};
+  const old=unique(list(previous)),fresh=unique(list(rows)),out={error:[],fixed:[],offline:[],audit:[],silent:[],back:[],appeared:[],missing:[],uncertain:0};
   for(const r of list(rows)){
    const k=id(r),before=old.get(k);
    if(!k||fresh.get(k)===null||before===null){out.uncertain++;continue}
    if(!before){out.appeared.push(r);continue}
    if(r.status&&before.status){if(r.error&&!before.error)out.error.push(r);if(before.error&&!r.error)out.fixed.push(r)}
+   if(before.reach==='ok'&&r.reach==='off')out.offline.push(r);
    if(auditError(r)&&!auditError(before))out.audit.push(r);
    const was=older(before,at,30),is=older(r,now,30);
    if(was===false&&is===true)out.silent.push(r);
@@ -96,7 +97,7 @@
  }
  const PLAN=[
   ['error','Postes passés en erreur','bad',true],['erreur','Postes en erreur','bad',false],['audit','Audits passés en erreur','bad',true],['auditError','Audits en erreur','warn',false],['identity','Identités à vérifier','warn',false],
-  ['silent','Postes devenus silencieux','warn',true],['stale','Sans contact depuis 30 jours','info',false],['upgrade','Postes à mettre à jour','info',false],['noInventory','Inventaires absents','info',false]
+  ['silent','Postes devenus silencieux','warn',true],['offline','Postes passés hors ligne','info',true],['stale','Sans contact depuis 30 jours','info',false],['upgrade','Postes à mettre à jour','info',false],['noInventory','Inventaires absents','info',false]
  ];
  // Rien n’est coché : chaque ligne ouvre ses postes. Les nouveautés passent avant l’existant de même gravité.
  function plan(rows,{changes=null,now=Date.now()}={}){
@@ -119,11 +120,11 @@
   const m=MEASURES.find(x=>x.key===rule.measure),[text,unit]=Object.hasOwn(KINDS,rule.kind)?KINDS[rule.kind]:['',''];
   return m&&text?m.title+(clean(rule.site)?' · '+clean(rule.site):'')+' · '+text+' '+(rule.operator==='<='?'≤ ':'≥ ')+(rule.kind==='delta'&&rule.value>0?'+':'')+num(rule.value)+unit:'Seuil à revoir'
  }
- // `state` : dernier état connu de chaque seuil. Une mesure inconnue le garde tel quel et n’annonce rien.
- function thresholds(rules,{current,previous=null,state={},now=Date.now()}={}){
+ // `read` remplace la mesure d’un résumé par une autre, avec les mêmes passages. `state` : dernier état connu de chaque seuil. Une mesure inconnue le garde tel quel et n’annonce rien.
+ function thresholds(rules,{current,previous=null,state={},now=Date.now(),read=rule=>reading(rule,current,previous)}={}){
   const active=[],crossed=[],unknown=[],next={};
   for(const rule of list(rules)){
-   const found=isNum(rule?.value)&&['>=','<='].includes(rule.operator)?reading(rule,current,previous):null,was=Object.hasOwn(state,rule?.id)?state[rule.id]:null;
+   const found=isNum(rule?.value)&&['>=','<='].includes(rule.operator)?read(rule):null,was=Object.hasOwn(state,rule?.id)?state[rule.id]:null;
    if(found===null){unknown.push(rule);if(was)next[rule.id]=was;continue}
    const on=rule.operator==='>='?found>=rule.value:found<=rule.value,line={rule,value:found,at:was?.on===on?was.at:now};
    next[rule.id]={on,at:line.at,value:found};
@@ -132,5 +133,5 @@
   }
   return {active,crossed,unknown,state:next}
  }
- window.wxResume=Object.freeze({measures:Object.freeze(MEASURES),measure,daily,value,compare,worst,since,plan,thresholds,formula})
+ window.wxResume=Object.freeze({measures:Object.freeze(MEASURES),measure,daily,value,comparable,compare,worst,since,plan,thresholds,formula})
 })();

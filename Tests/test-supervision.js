@@ -192,10 +192,16 @@ function bridge(){
   await page.click('#sv-present');await page.waitForSelector('#wxPresentation');
   await shot('Presentation');const editor='#wxPresentation';
   const before=await page.evaluate(()=>requests.filter(v=>v==='hosts'||v==='connect').length);
+  // La couverture se propose sans retenir. Le relevé de juin est ancien : le contrôle le dit avant la salle.
+  assert(await button('Insérer la couverture',editor).isVisible());
   await button('Présenter',editor).click();await ready();
+  const review=page.locator('#wxPresentation .pr-review');
+  assert.match(await review.innerText(),/Relevé du 01\/06\/2026/);assert(await button('Présenter malgré tout',editor).isDisabled());
+  await shot('Controle');await review.getByRole('checkbox',{name:'Continuer malgré tout'}).check();await button('Présenter malgré tout',editor).click();
   await page.waitForSelector('#wxPresentation .pr-read:visible');await shot('Projection');
+  assert.match(await page.locator('#wxPresentation .pr-read .pr-caution').innerText(),/À vérifier : relevé ancien/);
   assert.equal(await page.locator('#wxPresentation :is(.sv-live,.sv-needle,.sv-dial,[data-point])').count(),0);
-  await page.keyboard.press('ArrowRight');await page.keyboard.press('Escape');
+  await page.keyboard.press('ArrowRight');assert.equal(await page.locator('#wxPresentation .pr-caution').count(),0);await page.keyboard.press('Escape');
   await page.waitForSelector('#wxPresentation [aria-label="Format d’export"]:visible');
   for(const key of ['pptx','pdf','html','csv','xlsx']){
    await page.selectOption('#wxPresentation [aria-label="Format d’export"]',key);
@@ -204,6 +210,8 @@ function bridge(){
   }
   const state=await page.evaluate(()=>({saved,report,requests,unexpected:window.unexpected}));
   assert.equal(state.report.context.split('UUID partagé').length,2);
+  // Réserve acceptée une fois, écrite dans chaque fichier. Rien d’interne à la page ne part vers Rust.
+  assert.match(state.report.warning,/^À vérifier : relevé ancien/);assert(!/"(info|places|metric|slot)":/.test(JSON.stringify(state.report)));
   assert(!state.unexpected);assert(!state.report.context.includes('false'));assert(state.saved.boards[1].slides.length>=2);
   assert(!/demo-|POSTE-|example.invalid|hosts|caption/.test(JSON.stringify(state.saved)));
   assert(!/POSTE-|demo-|example.invalid/.test(JSON.stringify(state.report)));

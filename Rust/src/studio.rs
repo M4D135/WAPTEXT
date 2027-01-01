@@ -123,13 +123,16 @@ impl Studio {
         }
         let input = &v["form"];
         let args = input.as_object().ok_or("Formulaire invalide.")?;
+        // Les nombres du relevé précédent accompagnent la carte. `Base::read` les borne.
+        let previous = |k: &str, f: &Value| k == "base" && v["module"] == "Terrain" && f.is_object();
         if args.len() > 64
             || args.iter().any(|(k, f)| {
                 k.len() > 48
                     || !k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-                    || !f
-                        .as_str()
-                        .is_some_and(|s| s.len() <= 2_097_152 && !s.contains('\0'))
+                    || !previous(k, f)
+                        && !f
+                            .as_str()
+                            .is_some_and(|s| s.len() <= 2_097_152 && !s.contains('\0'))
             })
             || !args.contains_key("op")
         {
@@ -243,6 +246,23 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn la_carte_recoit_le_releve_precedent() {
+        let hosts = vec![json!({"name":"PC-1","businessSite":"AA","status":"ERROR"})];
+        let base = json!({"stamp":"30/12/2026 18:24:00","total":1,"sites":[["AA",1,0,0,0]]});
+        let mut never = |_: &Value| -> Data { panic!("aucune lecture") };
+        for (page, ok) in [("Terrain", true), ("Analyse", false)] {
+            let mut req = request(page);
+            req["form"]["base"] = base.clone();
+            let got = Studio::default().run(&req, &hosts, 7, &mut never);
+            assert_eq!(got.is_ok(), ok, "{page}");
+            assert!(!ok || crate::string(&got.unwrap()["html"]).contains("Erreur WAPT +1"));
+        }
+        let mut req = request("Terrain");
+        req["form"]["base"] = json!([1]);
+        assert!(Studio::default().run(&req, &hosts, 7, &mut never).is_err());
+    }
+
     // Parc artificiel commun aux captures et aux tests DOM. Aucune identité de production.
     #[test]
     fn ecrans_synthetiques() {
@@ -252,6 +272,11 @@ mod tests {
             crate::sites::annotate(row)
         }
         locations::enrich(&mut hosts);
+        // Un lieu qui garde des postes ne se supprime pas : l’aperçu porte sur le premier lieu vide.
+        let list = locations::State::default().run(&json!({"op":"open"}), &hosts).unwrap();
+        let vide = crate::string(&list["html"]).split("<tr ").skip(1).position(|r| r.contains("&quot;held&quot;:0") || r.contains(r#""held":0"#)).unwrap().to_string();
+        let service = hosts.iter().find(|h| h["businessSite"] == "VA" && crate::string(&h["serviceCode"]).len() == 3).unwrap();
+        let service = format!("VA/{}", crate::string(&service["serviceCode"]));
         let mut outputs = json!({});
         for (page, form) in [
             ("Terrain", json!({"op":"open"})),
@@ -261,6 +286,8 @@ mod tests {
             ("Terrain", json!({"op":"site","key":"VA"})),
             ("Terrain", json!({"op":"zoom","key":"VA"})),
             ("Terrain", json!({"op":"pan","key":"96,0"})),
+            ("Terrain", json!({"op":"back","key":""})),
+            ("Terrain", json!({"op":"zoom","key":"VA"})),
             ("Terrain", json!({"op":"out","key":""})),
             ("Terrain", json!({"op":"wide","key":""})),
             ("Terrain", json!({"op":"focus","key":"VA"})),
@@ -269,7 +296,13 @@ mod tests {
             ("Terrain", json!({"op":"sheet","key":"VA"})),
             ("Lieux", json!({"op":"open"})),
             ("Lieux", json!({"op":"copyPlace","key":"0"})),
-            ("Lieux", json!({"op":"deletePlace","key":"0"})),
+            ("Terrain", json!({"op":"lotsFlags","key":"VA"})),
+            ("Terrain", json!({"op":"focusCause","key":"VA"})),
+            ("Terrain", json!({"op":"focusService","key":service})),
+            ("Terrain", json!({"op":"step","key":"next"})),
+            ("Terrain", json!({"op":"batch","key":"signals"})),
+            ("Terrain", json!({"op":"batchGo","key":""})),
+            ("Lieux", json!({"op":"deletePlace","key":vide})),
             ("Lieux", json!({"op":"cancelPlaces"})),
             ("Entreprise", json!({"op":"open"})),
             ("ClientWapt", json!({"op":"open"})),

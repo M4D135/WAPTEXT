@@ -65,7 +65,7 @@ Au survol d’un titre de colonne de Postes, la même définition apparaît. Tro
 - **Évolution de la session** : six points au plus. Un relevé partiel est marqué, ici et dans les courbes de Supervision. Si le dernier relevé ne donne pas la mesure, le grand chiffre est « – » et les points d’avant restent. **Copier les relevés** place le tableau complet dans le presse-papiers.
 - **Priorités** : joignables d’abord ou plus nombreuses d’abord. Un poste peut figurer dans plusieurs lignes. Une ligne affiche « – » quand le relevé ne permet pas de la calculer.
 - **Depuis la dernière lecture** : les changements sont regroupés par transition et par site. « Cas unique » signale un poste isolé. Après une réponse partielle ou vide du serveur, un message prévient que des postes apparus ou sortis peuvent manquer. Une fiche sans nom ni UUID sûr a le même effet.
-- **Présenter** masque les boutons de modification des widgets.
+- **Supervision → Présenter** ouvre [l’éditeur de diapositives](SUPERVISION.md#composer-les-diapositives). Revenez à la supervision pour modifier les widgets.
 
 ## Couleurs
 
@@ -79,7 +79,7 @@ Chaque nouveauté se coupe dans **Configuration → Réglages et transferts → 
 
 - Un champ absent de tout le relevé s’affiche « – », jamais 0. Une exception : sans aucun audit, « Audits en erreur » reste à 0.
 - L’âge se calcule avec l’horloge du poste qui exécute la console. Une horloge fausse donne un âge faux.
-- La courbe et les évolutions ne couvrent que la fenêtre ouverte, 96 relevés au plus. Rien n’est gardé sur le disque.
+- **Évolution de la session** couvre jusqu’à 96 relevés dans la fenêtre ouverte. La déconnexion efface cet historique. Dans [Supervision → Tendances](SUIVRE-ET-PRESENTER.md#choisir-ce-qui-reste-sur-le-pc), une option distincte permet de garder sur ce PC un résumé par jour pendant 30, 90 ou 365 jours.
 - Le nombre de postes déclarés n’existe que si le serveur l’envoie.
 - L’avertissement « autre fenêtre » concerne les tableaux de Supervision, pas les widgets épinglés ni les filtres.
 - Les écarts de couleur sont vérifiés par calcul. Un projecteur ou une vision réelle peuvent donner un autre résultat.

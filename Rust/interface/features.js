@@ -74,6 +74,14 @@
   ['Parc','editBoard','Personnalisation des tableaux','#sv-edit,#sv-board + button'],
   ['Parc','inspect','Détail des indicateurs','.sv-expand'],
   ['Parc','slides','Présentations et projection','#sv-present','ExportPresentation'],
+  ['Parc','slideCheck','Contrôle avant de présenter ou d’exporter',''],
+  ['Parc','slidePages','Couverture, textes, notes et carte dans les diapos','','Studio.figure'],
+  ['Parc','slideFiles','Diapo seule, feuilles par section et graphiques PowerPoint','#wxPresentation .pr-options .pr-single'],
+  ['Parc','slideAnon','Version anonyme d’un export','#sv-letters','BoardMemory.letters'],
+  ['Parc','boardWall','Écran mural','#sv-wall'],
+  ['Parc','boardVersions','Brouillon et versions des tableaux','#sv-versions','BoardMemory.versions'],
+  ['Parc','boardFiles','Export CSV et HTML d’un tableau','#sv-files'],
+  ['Parc','boardCapture','Chiffres capturés pendant la séance','#sv-capture'],
   ['Parc','windows','Bilan Windows','#viewWindows,#desktopChecks,[data-command=fleet],#toFleet,#fleetStart','Fleet ExportFleet'],
   ['Parc','exitFolder','Dossier de sortie d’un poste','[data-command=exitFolder]'],
   ['Parc','compare','Comparaison des postes','#machineCompare,[data-command=compareSite],[data-command=compareTwins]'],
@@ -93,6 +101,10 @@
   ['Parc','recheck','Retrouver les postes cochés après une actualisation','#wxRetour'],
   ['Parc','pingBatch','Test de connexion d’une sélection','#pgBatch,#machinePing','PingBatch'],
   ['Parc','map','Carte des sites','[data-map-tool=map]'],
+  ['Parc','siteCauses','Cause dominante, tendance et site suivant dans Sites et carte','#Terrain :is(.geo-cause,.geo-trend,.geo-step)','Studio.focusCause Studio.step'],
+  ['Parc','siteTouches','Services cliquables, postes cochés, vue précédente et flèches sur la carte','#Terrain :is([data-op=back],.geo-picked,.geo-badge,.geo-service)','Studio.focusService Studio.back'],
+  ['Parc','nearPlaces','Lieux à moins de 200 mètres dans Sites et lieux','#Lieux .near-places'],
+  ['Parc','signalLot','Lots des seuls postes en signal et des sites filtrés','#Terrain :is([data-op=lotsFlags],[data-op=batch],.geo-batch)','Studio.lotsFlags Studio.batch Studio.batchGo'],
   ['Parc','mapOnline','Plan IGN et photos aériennes en ligne','.geo-background','Studio.background'],
   ['Interface','navCounts','Compteurs dans le menu'],
   ['Déploiement','lotPrepare','Préparer un lot depuis une ligne de poste'],
@@ -123,9 +135,25 @@
   ['Analyse','fleetSoftware','Un logiciel dans tout le parc','[data-tab=software],[data-lg=software]','Api.fleetSoftware'],
   ['Analyse','softwareRules','Logiciels attendus et interdits','[data-tab=rules],#lgToRule'],
   ['Analyse','fleetUpdate','Un correctif Windows dans tout le parc','[data-tab=updates]','Api.fleetUpdates Api.fleetUpdate'],
+  ['Analyse','updateBatch','Liste d’identifiants de correctifs à copier','#lgUpdatePick','Copy.updateBatch'],
+  ['Analyse','packageTrend','Paquets en erreur et régressions entre deux relevés étendus','#bilans [data-bilan=paquets]'],
+  ['Analyse','widgetNotes','Note courte sous le titre d’un widget','#Supervision :is(.sv-note,.sv-noted)'],
+  ['Analyse','boardKeys','Pastilles des tableaux, Ctrl + 1 à 8 et Alt + A','#Supervision .sv-pills'],
+  ['Analyse','widgetFind','Recherche et tri des widgets pendant la modification','#Supervision .sv-sift'],
+  ['Analyse','slideTouches','Aperçu agrandi des miniatures et minuteur de projection','#wxPresentation :is(.pr-peek,.pr-clock)'],
+  ['Analyse','boardModels','Modèles Sécurité, Unités et Direction, copie d’un widget avec variante','.sv-models,#Supervision .sv-variant'],
   ['Analyse','fleetAudit','Valeurs d’audit d’une sélection','[data-tab=audit],#machineFleetAudit','Api.fleetAudit'],
   ['Analyse','reports','Rapports WAPT et titres du serveur','[data-query-op=report],#widgetReportsLoad,#repSelect','Api.report Api.reports'],
   ['Analyse','consoleHistory','Historique de la console gardé sur ce PC','#consoleKeepBox','ConsoleHistory'],
+  ['Analyse','summaries','Résumé du parc gardé chaque jour, tendances et variations','#Supervision [data-vue=jours],#Supervision .sv-moved','Summaries'],
+  ['Analyse','sinceYesterday','Ce qui a changé depuis le relevé de la veille','#Supervision [data-vue=hier]'],
+  ['Analyse','whereToStart','Nouveautés et ordre de travail dans Supervision','#svNews,#Supervision .vl-plan'],
+  ['Analyse','alertRules','Seuils en pourcentage, en hausse, par site ou par service','#svCrossed'],
+  ['Analyse','ownRules','Indicateurs composés avec « Nouvelle règle »','#svRule,#svConditions'],
+  ['Analyse','complianceWidgets','Widgets de conformité : paquet attendu, erreurs, qualité, bilan, sites, inventaires, utilisateurs','#Supervision .sv-read-package'],
+  ['Analyse','compareBoards','Comparer deux sites, deux dates, deux tableaux ou deux rapports','#Supervision [data-vue=comparer]'],
+  ['Analyse','siteHeat','Sites et indicateurs, couche Dégradation de la carte','#Supervision [data-vue=sites],#Terrain [data-key=worse]'],
+  ['Analyse','mondayMeeting','Réunion préparée étape par étape','#Supervision [data-vue=reunion]'],
   ['Analyse','charts','Graphiques de requêtes','#q-chart,[data-chart-type]'],
   ['Poste Windows','software','Logiciels installés','#hostSoftware,[data-command=software]','Api.software'],
   ['Poste Windows','packages','Paquets du poste','#hostPackages,[data-command=packages]','Api.host'],
@@ -396,6 +424,12 @@
  function allow(action,params){
   if(action==='Studio'&&!can(params.module))return deny();
   const op=params.form?.op||params.op;
+  if(action==='Studio'&&params.module==='Terrain'){
+   if(op==='figure'&&(!can('Supervision')||!can('slides')||!can('map')))return deny();
+   if(op==='layer'&&params.form?.key==='worse'&&!can('siteHeat'))return deny()
+  }
+  if(action==='Copy'&&op==='updateBatch'&&(!can('Applications')||!can('fleetUpdate')))return deny();
+  if(action==='Summaries'&&!(op==='days'&&params.days===0)&&(!can('Supervision')||!can('summaries')))return deny();
   if(action==='Studio'&&params.module==='Annuaire'){
    if(['adPlanEnable','adPlanUnlock','adPlanDisable','adPlanExpiry','adPlanForceChange','adResumeSeries','adReviewNext','adSkip','adSaveSeries'].includes(op)&&!can('adSelection')||['reviewRecord','undoRecord'].includes(op)&&!can('records'))return deny();
    if(op==='adAccountReview'&&!can('adHygiene'))return deny();
@@ -439,7 +473,8 @@
   if(action==='DirectoryAccount'&&!(can('Annuaire')&&can('quickAccounts')))return deny();
   // Chronologie et plantages lisent les mêmes événements : l’une des deux suffit.
   if(action==='Crashes'&&!can('history')&&(!can('Toolbox')||!can('crashes')))return deny();
-  const key=op?commands.get(action+'.'+op):commands.get(action);
+  // Le tableau entier et la présentation partagent leur export, chacun avec sa case.
+  const board=action==='ExportPresentation'&&String(params.format).startsWith('board'),key=board?'boardFiles':op?commands.get(action+'.'+op):commands.get(action);
   if(!can(key))return deny();
   for(const [id,names] of Object.entries(nativePages))if(!can(id)&&names.split(' ').includes(action))return deny();
   if(action==='Admin'){

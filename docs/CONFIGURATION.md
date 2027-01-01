@@ -378,7 +378,9 @@ Dans [**Parc → Supervision**](SUPERVISION.md), la validation d’un tableau et
 2. Si un tableau utilise des épingles, connectez-vous au compte concerné et cochez aussi **Widgets transférables** quand la case est proposée. La composition conserve une référence à chaque épingle. Sur le poste destinataire, vérifiez les sources dans **Tableau de bord → Mes widgets** et rechargez les rapports nécessaires.
 3. Créez la copie JSON ou le ZIP. Dans les deux cas, les compositions se trouvent dans `WAPTEXT-Master.json`. Le fichier d’affichage séparé ne suffit pas à les transférer. Pour les retrouver, placez le fichier maître à la racine du dossier portable de destination après avoir sauvegardé son éventuelle configuration.
 
-La composition conserve les titres, les sections, les paramètres des widgets, les seuils et les placements. Les relevés du parc et les résultats des rapports restent hors de la configuration. N’inscrivez aucun secret dans les titres ou les sections. Les documents créés par **Exporter** dans une présentation contiennent les chiffres du relevé. Conservez-les séparément dans un emplacement protégé.
+La composition conserve les titres, les sections, les paramètres des widgets, les seuils, les placements, les textes, les notes de widgets et les notes de l’orateur. Les relevés du parc et les résultats des rapports restent hors de la configuration. N’inscrivez aucun secret dans ces champs. Les documents créés par **Exporter** dans une présentation contiennent les chiffres du relevé. Conservez-les séparément dans un emplacement protégé.
+
+La rubrique `supervision` passe en **version 2** si un tableau contient un texte, une carte, des notes, un nouveau widget, une règle composée ou un seuil avancé. Le fichier maître reste au format 3. Une ancienne version de WAPTEXT conserve cette rubrique sans l’ouvrir. Les [résumés quotidiens, les versions précédentes et les correspondances anonymes](SUIVRE-ET-PRESENTER.md) restent sur le PC.
 
 ## Retrouver un client installé ailleurs
 

@@ -136,7 +136,7 @@ fn phase(action: &str) -> &'static str {
         "Inspect" => "inspector",
         "BuildWapt" | "SignWapt" | "UploadWapt" => "studio",
         "CreateHours" | "ImportList" | "ExportFleet" | "ExportTable" | "SaveList" | "AtelierSave"
-        | "Notes" | "Warranties" | "Solutions" => {
+        | "Notes" | "Warranties" | "Solutions" | "Summaries" => {
             "files"
         }
         _ => "",
@@ -182,12 +182,27 @@ fn switches(v: &Value) -> &'static [&'static str] {
         ("Admin", op) if op.starts_with("Permissions") => &["acl"],
         ("Api", "fleetErrors" | "fleetCauses") | ("Solutions", _) => &["Operations", "packageErrors"],
         ("Admin", "cancelTask") => &["tracking", "cancelTask"],
+        // La durée se remet à zéro même fonction coupée : effacer reste possible.
+        ("Summaries", "days") if v["days"] == 0 => &[],
+        ("Summaries", _) => &["Supervision", "summaries"],
+        ("KeptFleet", _) => &["Supervision", "sinceYesterday"],
+        ("Studio", _) if v["module"] == "Terrain" => match string(&v["form"]["op"]) {
+            "figure" => &["Supervision", "slides", "slidePages", "Terrain", "map"],
+            "layer" if string(&v["form"]["key"]) == "worse" => &["siteHeat"],
+            "step" | "focusCause" => &["siteCauses"],
+            "focusService" | "back" => &["siteTouches"],
+            "lotsFlags" | "batch" | "batchGo" => &["Lots", "signalLot"],
+            _ => &[],
+        },
         ("Api", "wakeInfo") => &["wakeInfo"],
         ("Api", "extended") => &["extended"],
         ("Api", "fleetRead") => &["Applications"],
         ("Api", "fleetSoftware") => &["Applications", "fleetSoftware"],
         ("Api", "fleetUpdates" | "fleetUpdate") => &["Applications", "fleetUpdate"],
+        ("Copy", "updateBatch") => &["Applications", "fleetUpdate", "updateBatch"],
         ("Api", "fleetAudit") => &["Applications", "fleetAudit"],
+        ("BoardMemory", "versions") => &["Supervision", "boardVersions"],
+        ("BoardMemory", _) => &["Supervision", "slideAnon"],
         ("SaveStyle", _) if v["style"].get("software").is_some() => &["Applications", "softwareRules"],
         ("Admin", "Capabilities") if v["packages"].is_array() => &["preflight"],
         ("Admin", "SetAside") if v["reason"] != "" => &["setAside"],
@@ -343,6 +358,10 @@ impl<'a> Controller<'a> {
         result["enterprise"] = crate::enterprise::active().info();
         result["api"] = json!(true);
         result["reportDirectory"] = json!(true);
+        // Sans durée choisie, la page n’a rien à demander.
+        if !self.off("summaries") {
+            result["summaryDays"] = json!(crate::prefs::summary_days(None).ok().flatten());
+        }
         result["notes"] = json!(true);
         result["connection"] = admin::init_info();
         self.serveur = string(&result["connection"]["server"])
@@ -1094,6 +1113,7 @@ impl<'a> Controller<'a> {
                 Err("Fonction désactivée dans la configuration.".into())
             }
             "KeptFleet" => self.session.veille(),
+            "Summaries" => self.session.resumes(v),
             "LiveHardware" | "RemoteDesktop" => {
                 self.session.identity()?;
                 let request = ops::hardware_request(v, &self.session.hosts, self.session.revision)?;
@@ -1320,16 +1340,40 @@ impl<'a> Controller<'a> {
                 } else {
                     let owner = self.session.identity()?;
                     if action == "SaveSupervision" {
-                        return prefs::save_supervision(v, &owner);
+                        let mut saved = prefs::save_supervision(v, &owner)?;
+                        if saved["conflict"] != true && !self.off("boardVersions") {
+                            // Les tableaux sont enregistrés. Une version non gardée se dit, sans les annoncer perdus.
+                            let at = ops::stamp(time::OffsetDateTime::now_utc());
+                            if let Err(why) = crate::tableaux::record(&owner, &v["previous"], &v["supervision"], &at) {
+                                saved["versionsIssue"] = json!(why);
+                            }
+                        }
+                        return Ok(saved);
                     }
                 }
                 let format = string(&v["format"]);
-                if !matches!(format, "html" | "pdf" | "xlsx" | "csv" | "pptx") {
-                    return Err("Format de présentation inconnu.".into());
+                // Le dialogue Windows ne connaît que l’extension du fichier.
+                let kind = match format {
+                    "html" | "pdf" | "xlsx" | "csv" | "pptx" => format,
+                    "boardCsv" => "csv",
+                    "boardHtml" => "html",
+                    _ => return Err("Format de présentation inconnu.".into()),
+                };
+                let (report, board) = (&v["report"], kind != format);
+                let extra = report["sections"] == true || report["charts"] == true || v["single"] == true;
+                if self.off(if board { "boardFiles" } else { "slides" }) || extra && self.off("slideFiles") || v.get("letters").is_some() && self.off("slideAnon") {
+                    return Err(OFF.into());
                 }
-                let bytes = crate::presentation_export::build(format, &v["report"])?;
-                crate::desktop::export_config(format, &bytes)
+                let bytes = crate::presentation_export::build(format, report)?;
+                crate::desktop::export_apres_choix(kind, &bytes, || {
+                    if let Some(letters) = v.get("letters").filter(|_| self.session.revision != 0) {
+                        let at = ops::stamp(time::OffsetDateTime::now_utc());
+                        crate::tableaux::remember(&self.session.identity()?, string(&report["title"]), letters, &at)?;
+                    }
+                    Ok(())
+                })
             }
+            "BoardMemory" => crate::tableaux::read(&self.session.identity()?, v),
             "SavePins" => prefs::save_pins(v, &self.session.identity()?),
             "SaveViews" if v.get("postes").is_some() && self.off("hostViews") => {
                 Err("Fonction désactivée dans la configuration.".into())
@@ -2116,6 +2160,38 @@ mod tests {
         }
     }
     #[test]
+    fn cartes_et_copie_de_correctifs_respectent_les_reglages() {
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        let terrain = |op: &str| json!({"action":"Studio","module":"Terrain","form":{"op":op,"key":"worse"}});
+        // Vérifier la décision seule, sans presse-papiers ni lecture Windows.
+        for (mut request, keys) in [
+            (terrain("figure"), &["Supervision", "slides", "slidePages", "Terrain", "map"][..]),
+            (terrain(" layer "), &["siteHeat"]),
+            (terrain("batchGo"), &["Lots", "signalLot"]),
+            (json!({"action":"Copy","op":"updateBatch"}), &["Applications", "fleetUpdate", "updateBatch"]),
+        ] {
+            for key in keys {
+                host.disabled = json!([key]);
+                assert_eq!(host.review(&mut request).unwrap_err(), OFF, "{key}");
+            }
+            host.disabled = json!([]);
+            assert!(host.review(&mut request).unwrap().is_none());
+        }
+    }
+    #[test]
+    fn cause_et_lots_de_site_coupes_refuses_ici_aussi() {
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        for (key, ops) in [("siteCauses", &["step", "focusCause"][..]), ("siteTouches", &["focusService", "back"]), ("signalLot", &["lotsFlags", "batch", "batchGo"])] {
+            for op in ops {
+                let mut v = json!({"action":"Studio","module":"Terrain","form":{"op":op,"key":"AA"}});
+                host.disabled = json!([]);
+                assert!(host.review(&mut v).unwrap().is_none(), "{op}");
+                host.disabled = json!([key]);
+                assert!(host.review(&mut v).unwrap_err().contains("désactivée"), "{op}");
+            }
+        }
+    }
+    #[test]
     fn impression_coupee_refusee_pour_la_fiche_de_site() {
         let mut host = Controller::new(Path::new("."), Launch::default());
         let mut v = json!({"action":"Studio","module":"Terrain","form":{"op":"sheet","key":"VA"}});
@@ -2369,6 +2445,103 @@ mod tests {
         // Un autre compte ouvre une autre liste, vide.
         host.session = admin::Session::opened(server, "second");
         assert_eq!(demande(&mut host, read)["data"], json!({"revision":0,"rows":[]}));
+    }
+
+    /// Versions, tableau entier et version anonyme : chaque case coupée se refuse ici aussi.
+    // Le verrou des données gardées est celui du registre sous Windows.
+    #[cfg(not(windows))]
+    #[test]
+    fn les_versions_et_les_exports_de_supervision_suivent_leurs_cases() {
+        use crate::directory::banc::fichiers::choisir;
+        if crate::master::dossier_portable(
+            "controller::tests::les_versions_et_les_exports_de_supervision_suivent_leurs_cases",
+            r#"{"format":"WAPTEXT-Master-1","theme":"dark","sites":{"format":"WAPTEXT-Sites-1","places":[]}}"#,
+        )
+        .is_none()
+        {
+            return;
+        }
+        let server = "https://alpha.exemple.invalid";
+        crate::profile::save(server, "").unwrap();
+        let mut host = Controller::new(Path::new("."), Launch::default());
+        demande(&mut host, json!({"action":"Init"}));
+        let ask = json!({"action":"BoardMemory","op":"versions","board":"b1"});
+        assert_eq!(demande(&mut host, ask.clone())["ok"], false, "aucune session");
+        host.session = admin::Session::opened(server, "pilote");
+        let revision = host.session.revision;
+        let board = |title: &str| json!({"active":"b1","boards":[{"id":"b1","title":title,"widgets":[],"slides":[]}]});
+        let save = |before: Value, after: &Value| json!({"action":"SaveSupervision","revision":revision,"previous":before,"supervision":after});
+        // Permis en lecture seule : rien ne quitte ce PC.
+        host.read_only = true;
+        let first = demande(&mut host, save(Value::Null, &board("Un")));
+        assert_eq!(first["ok"], true, "{first}");
+        assert_eq!(demande(&mut host, save(board("Un"), &board("Deux")))["ok"], true);
+        let seen = demande(&mut host, ask.clone());
+        assert_eq!(seen["data"]["versions"].as_array().unwrap().len(), 2, "{seen}");
+        host.disabled = json!(["boardVersions"]);
+        assert_eq!(demande(&mut host, save(board("Deux"), &board("Trois")))["ok"], true);
+        assert_eq!(demande(&mut host, ask.clone())["error"], OFF);
+        host.disabled = json!([]);
+        assert_eq!(demande(&mut host, ask)["data"], seen["data"], "rien gardé pendant la coupure");
+        // Le fichier maître ne reçoit que les tableaux.
+        assert!(!prefs::export_supervision(None).unwrap().to_string().contains("versions"));
+
+        let report = json!({"title":"Bilan","source":"s","date":"d","context":"c","widgets":[
+            {"id":"a","title":"Postes","section":"Parc","caption":"","type":"number","color":"#007f87","value":33,"rows":[]}],
+            "slides":[{"title":"Page","items":[{"id":"a","x":0,"y":0,"w":50,"h":50}]}]});
+        let export = |format: &str, extra: Value| {
+            let mut v = json!({"action":"ExportPresentation","revision":revision,"format":format,"report":report});
+            for (k, x) in extra.as_object().unwrap() {
+                match k.as_str() {
+                    "sections" | "charts" => v["report"][k] = x.clone(),
+                    _ => v[k] = x.clone(),
+                }
+            }
+            v
+        };
+        let letters = json!([{"letter":"Site A","code":"VA","name":"Lieu fictif"}]);
+        let cases = [
+            ("boardFiles", export("boardCsv", json!({}))),
+            ("boardFiles", export("boardHtml", json!({}))),
+            ("slideFiles", export("pdf", json!({"single":true}))),
+            ("slideFiles", export("xlsx", json!({"sections":true}))),
+            ("slideFiles", export("pptx", json!({"charts":true}))),
+            ("slideAnon", export("html", json!({"letters":letters}))),
+            ("slides", export("html", json!({}))),
+        ];
+        let folder = std::env::temp_dir().join(format!("waptext-presenter-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let anonymous = export("html", json!({"letters":letters}));
+        let history = json!({"action":"BoardMemory","op":"letters"});
+        choisir(None);
+        assert_eq!(demande(&mut host, anonymous.clone())["ok"], false);
+        let taken = folder.join("existant.html");
+        std::fs::write(&taken, "intact").unwrap();
+        choisir(Some(taken.clone()));
+        assert_eq!(demande(&mut host, anonymous)["ok"], false);
+        assert_eq!(std::fs::read_to_string(taken).unwrap(), "intact");
+        assert_eq!(demande(&mut host, history)["data"]["letters"], json!([]));
+        let bad = folder.join("invalide.html");
+        choisir(Some(bad.clone()));
+        assert_eq!(demande(&mut host, export("html", json!({"letters":[{}]})))["ok"], false);
+        assert!(!bad.exists());
+        for (i, (key, v)) in cases.iter().enumerate() {
+            let file = folder.join(format!("essai{i}.{}", string(&v["format"]).trim_start_matches("board").to_lowercase()));
+            host.disabled = json!([key]);
+            choisir(Some(file.clone()));
+            let refused = demande(&mut host, v.clone());
+            assert_eq!(refused["error"], OFF, "{key} {refused}");
+            assert!(!file.exists());
+            host.disabled = json!([]);
+            choisir(Some(file.clone()));
+            assert_eq!(demande(&mut host, v.clone())["ok"], true, "{key}");
+            assert!(file.exists());
+        }
+        std::fs::remove_dir_all(&folder).unwrap();
+        let kept = demande(&mut host, json!({"action":"BoardMemory","op":"letters"}));
+        assert_eq!(kept["data"]["letters"][0]["map"], letters);
+        host.session = admin::Session::opened(server, "second");
+        assert_eq!(demande(&mut host, json!({"action":"BoardMemory","op":"letters"}))["data"], json!({"letters":[]}));
     }
 
     /// Garanties : gardées sur ce PC par compte, permises en lecture seule, coupées dans Rust.

@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory() as tmp, patch('subprocess.run', fake), patch.
     codes['--audit'] = 11
     assert module['audit']() == 'WARNING'
     assert module['session_setup']() == 'RETRY'
-    cache = Path(tmp) / 'DEMO00-WaptExternalTools' / 'Retrait-3.5-31'
+    cache = Path(tmp) / 'DEMO00-WaptExternalTools' / 'Retrait-3.5-32'
     cache.mkdir(parents=True)
     shutil.copyfile(target / binary, cache / binary)
     marker = target / '.waptext-managed.json'

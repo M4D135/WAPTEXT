@@ -275,9 +275,15 @@ impl Queries {
             let title = short_text(&row["title"], 240);
             for kb in kbs(row) {
                 let i = *at.entry(kb.clone()).or_insert_with(|| {
-                    found.push(json!({"kb":kb,"titles":[],"severity":short_text(&row["severity"], 40),"product":short_text(&row["product"], 120)}));
+                    found.push(json!({"kb":kb,"ids":[],"titles":[],"severity":short_text(&row["severity"], 40),"product":short_text(&row["product"], 120)}));
                     found.len() - 1
                 });
+                let id = text(&row["update_id"]);
+                if let Some(ids) = found[i]["ids"].as_array_mut().filter(|a| a.len() < 12) {
+                    if (8..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') && !ids.iter().any(|v| *v == id) {
+                        ids.push(json!(id))
+                    }
+                }
                 let Some(titles) = found[i]["titles"].as_array_mut() else { continue };
                 if !title.is_empty() && titles.len() < 12 && !titles.iter().any(|t| *t == title) {
                     titles.push(json!(title))

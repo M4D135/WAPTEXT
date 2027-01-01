@@ -89,19 +89,21 @@ fn download(url: &str) -> Option<String> {
 }
 
 #[derive(Default)]
-pub(super) struct Cache(Option<(String, String)>);
+pub(super) struct Cache(Option<(String, String, u64)>);
 impl Cache {
     pub fn render(&mut self, frame: Frame, kind: &str) -> Option<Value> {
         let Request {
             url,
             rect: [x, y, width, height],
         } = frame.request(kind)?;
-        if !self.0.as_ref().is_some_and(|(key, _)| key == &url) {
+        if !self.0.as_ref().is_some_and(|(key, ..)| key == &url) {
             let jpeg = download(&url)?;
-            self.0 = Some((url, jpeg));
+            let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+            self.0 = Some((url, jpeg, at));
         }
+        let (_, jpeg, at) = self.0.as_ref()?;
         Some(
-            json!({"kind":kind, "jpeg":self.0.as_ref()?.1, "x":x, "y":y, "width":width, "height":height}),
+            json!({"kind":kind, "jpeg":jpeg, "at":at, "x":x, "y":y, "width":width, "height":height}),
         )
     }
 }
@@ -134,7 +136,7 @@ mod tests {
             .collect();
         assert!((x + (frame.center.1 - bbox[1]) / (bbox[3] - bbox[1]) * w - 320.).abs() < 1e-8);
         assert!((y + (bbox[2] - frame.center.0) / (bbox[2] - bbox[0]) * h - 193.).abs() < 1e-8);
-        let mut cache = Cache(Some((r.url, "image témoin".into())));
+        let mut cache = Cache(Some((r.url, "image témoin".into(), 1_798_000_000)));
         assert_eq!(
             cache.render(frame, "photo").unwrap()["jpeg"],
             "image témoin"

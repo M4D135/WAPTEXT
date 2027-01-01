@@ -546,6 +546,12 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 #Terrain .geo-empty .actions{justify-content:center}
 #Terrain .geo-feedback{color:var(--wx-warn);font-size:13px}
 #Terrain .geo-feedback:empty{display:none}
+#Terrain .geo-feedback.calm{color:var(--secondary)}#Terrain .geo-feedback button{margin-left:6px}
+#Terrain .geo-tools .ws-metric button{margin:0;align-self:start;min-height:0;padding:0;font-size:21px;font-weight:720;text-decoration:underline;text-underline-offset:3px}
+#Terrain .geo-picked{white-space:nowrap;justify-self:start;align-self:start}#Terrain .geo-list .geo-picked{display:inline-block;margin:2px 0 0 6px}
+#Terrain .geo-service{min-height:28px;padding:2px 10px;font-size:13px}
+.geo-tag rect{fill:var(--surface);opacity:.9}.geo-tag text{fill:var(--ink)}.geo-tag{pointer-events:none}
+.near-places .tw{--tw-height:34vh}
 #Terrain .geo-plane image{pointer-events:none}
 #Terrain .geo-plane.has-image .geo-offline{display:none}
 #Terrain .geo-stage{width:100%;max-width:112vh;align-self:center}
@@ -555,6 +561,10 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
  #Terrain .geo-layout.is-map:not(.is-expanded):has(.geo-stage) .geo-list{display:flex}
 }
 #Terrain .geo-info h3{font-size:18px}
+#Terrain .geo-step{gap:6px;align-items:center;flex-wrap:nowrap}#Terrain .geo-step button{min-width:32px;min-height:28px;padding:0 8px;font-size:18px;line-height:1}
+#Terrain .geo-cause{display:grid;gap:6px;justify-items:start;padding:10px 12px;border-radius:10px;background:var(--wx-soft)}#Terrain .geo-cause p,#Terrain .geo-trend{margin:0;overflow-wrap:anywhere}#Terrain .geo-cause button{background:var(--surface)}#Terrain .geo-cause .wx-extended{flex-wrap:wrap}
+#Terrain .geo-trend{font-size:13px;color:var(--secondary)}
+#Terrain .geo-batch{gap:10px;border-color:var(--blue)}#Terrain .geo-batch .ws-scroll>.tw{--tw-height:34vh}#Terrain .geo-batch .ws-scroll:not(:has(>.tw)){max-height:34vh}#Terrain .geo-batch :is(td,th):not(:first-child){text-align:right}
 .geo-meter{display:flex;align-items:center;gap:12px;color:var(--wx-warn);font-variant-numeric:tabular-nums}
 .geo-meter progress{width:0;flex:1;height:11px;accent-color:var(--wx-4)}
 #Terrain .geo-layers{gap:3px;padding:3px;background:var(--wx-soft);border-radius:10px}
@@ -702,7 +712,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 <aside>
  <div class="brand">
   <svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="brand" x2="95%" y2="100%"><stop stop-color="#02bfd2"/><stop offset=".5" stop-color="#1768ff"/><stop offset="1" stop-color="#8156f5"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#brand)"/><path d="M7.5 12 14 29 20 17 26 29 32.5 12" stroke="white" stroke-width="3.5" fill="none"/><circle cx="20" cy="10" r="2.3" fill="#93fbfa"/></svg>
-  <div><strong>WAPTEXT</strong><span>Parc WAPT &amp; AD · 3.5-31</span></div>
+  <div><strong>WAPTEXT</strong><span>Parc WAPT &amp; AD · 3.5-32</span></div>
  </div>
 
  <nav aria-label="Outils" id="nav"></nav>
@@ -1216,9 +1226,9 @@ const pages={
  deploiement:['Déploiement','Actions à distance','fleet','Vérifiez les cibles et lancez les actions signées par le client WAPT.'],
  Operations:['Déploiement','Suivi des opérations','list','Passez en revue les résultats à vérifier de cette session et retrouvez le journal daté des interventions.'],
  wads:['Déploiement','WADS','box','Contrôlez les médias et préparez les postes à partir de la sélection WAPT.'],
- Analyse:['Analyse','Analyse du parc','wave','Explorez les champs du relevé WAPT, repérez les anomalies et composez vos propres contrôles.'],
+ Analyse:['Analyse','Analyse du parc','wave','Cherchez dans le relevé déjà chargé. Rien n’est demandé au serveur sans un clic.'],
  Applications:['Analyse','Logiciels et correctifs','box','Cherchez un logiciel, un correctif Windows ou une valeur d’audit dans tout le parc. Lecture seule.'],
- Requetes:['Analyse','Requêtes WAPT','logs','Interrogez le serveur et consultez les résultats et l’historique de cette session.'],
+ Requetes:['Analyse','Requêtes WAPT','logs','Chaque recherche interroge le serveur WAPT. Les résultats et l’historique restent dans cette session.'],
  Console:['Analyse','Console','terminal','Consultez le parc et ouvrez les outils WAPTEXT au clavier. F12 vous ramène à l’écran précédent.'],
  Accueil:['Poste Windows','Vue du poste','monitor','Consultez WAPT, comparez la fiche Active Directory et préparez une intervention.'],
  Remplacement:['Poste Windows','Remplacer un poste','monitor','Comparez l’ancien et le nouveau poste, puis ouvrez chaque réglage restant sur le nouveau.'],
@@ -1258,7 +1268,7 @@ const modeSets=[
  {home:'Traiter',title:'À traiter',modes:{Traiter:'Notes et rappels',Garanties:'Garanties'}},
  {home:'Renommer',title:'Renommage',modes:{Renommer:'Un poste',Interventions:'Par lot',Ou:'Rangement OU'}},
  {home:'Service',title:'Maintenance',modes:{Service:'Service',Cache:'Cache',Journaux:'Journaux'}},
- {home:'Analyse',title:'Analyse du parc',modes:{Analyse:'Champs du relevé',Applications:'Logiciels et correctifs'}}
+ {home:'Analyse',title:'Analyse du parc',modes:{Analyse:'Parc chargé',Requetes:'Requêtes serveur',Applications:'Logiciels et correctifs'}}
 ];
 const modeSet=id=>modeSets.find(group=>Object.hasOwn(group.modes,id));
 const menuPage=id=>modeSet(id)?.home||id;
@@ -1285,7 +1295,7 @@ const adChanges=new Set([...typedDirectoryActions,'accountEnable','accountUnlock
 // page tient la même liste pour savoir ce qui peut rester utilisable.
 const lanes={
  wapt:'hosts catalog package host inventory tracking tasks reports report equipment agentUsers server software updates notes wakeInfo extended warranties fleetRead fleetSoftware fleetUpdates fleetUpdate fleetAudit depot packageCard fleetErrors fleetCauses'.split(' '),
- poste:'Network Ping Fleet Service Cache Journaux Diagnostic LiveHardware DirectoryCard DirectoryAccount KeptFleet Services Sessions Trust Admins Policies Crashes LastStart SeriesStates SeriesSessions QuickCheck Protection Profiles PingBatch'.split(' '),
+ poste:'Network Ping Fleet Service Cache Journaux Diagnostic LiveHardware DirectoryCard DirectoryAccount KeptFleet Services Sessions Trust Admins Policies Crashes LastStart SeriesStates SeriesSessions QuickCheck Protection Profiles PingBatch Summaries'.split(' '),
  annuaire:{
   actions:['RefreshAdMetrics'],confirmations:[...adChanges],
   // Ces commandes ouvrent une boîte de fichiers ou l’Explorateur devant la fenêtre.
@@ -1307,7 +1317,7 @@ const readNames={
  Diagnostic:'Diagnostic',LiveHardware:'Inventaire en direct',DirectoryCard:'Fiche Active Directory',DirectoryAccount:'Compte de l’annuaire',
  Services:'Services Windows',Sessions:'Sessions ouvertes',Trust:'Approbation du domaine',Admins:'Administrateurs locaux',
  Policies:'Stratégies appliquées',Crashes:'Événements du poste',LastStart:'Dernier démarrage',SeriesStates:'Services de la série',SeriesSessions:'Sessions de la série',
- KeptFleet:'Relevé gardé la veille',
+ KeptFleet:'Relevé gardé la veille',Summaries:'Résumés du parc',
  QuickCheck:'Contrôle rapide',Protection:'Protection',Profiles:'Profils Windows',PingBatch:'Test de connexion',wakeInfo:'Réveil par le réseau',extended:'Relevé étendu',
  fleetRead:'Relevés reçus du parc',fleetSoftware:'Logiciel dans le parc',fleetUpdates:'Correctifs connus de WAPT',fleetUpdate:'Correctif dans le parc',fleetAudit:'Valeurs d’audit',depot:'Dépôt WAPT complet',packageCard:'Fiche du paquet',fleetErrors:'Erreurs de paquets du parc',fleetCauses:'Causes des erreurs'
 };
@@ -1415,7 +1425,7 @@ window.addEventListener('wxAutoRefresh',e=>{
 const check=id=>$(id).checked;
 const setChoice=(first,second,secondOn)=>{$(first).setAttribute('aria-pressed',String(!secondOn));$(second).setAttribute('aria-pressed',String(secondOn))};
 const prompts={
- RefreshAdMetrics:'Actualisation des indicateurs de l’annuaire…',SaveSupervision:'Enregistrement du tableau…',ExportPresentation:'Préparation de la présentation…',
+ RefreshAdMetrics:'Actualisation des indicateurs de l’annuaire…',SaveSupervision:'Enregistrement du tableau…',ExportPresentation:'Préparation de la présentation…',BoardMemory:'Lecture des versions…',
  CreateHours:'Préparation du paquet local non signé…',
  Console:'Lecture de la commande…',
  Init:'Chargement…',Network:'Vérification du réseau…',System:'Interrogation de Windows…',Ping:'Mesures en cours…',Share:'Ouverture du partage…',Laps:'Consultation de Windows LAPS…',
@@ -1764,7 +1774,7 @@ const studioView=(()=>{
  const snapshot=()=>window.wxSource?.current?.(),revision=()=>snapshot()?.revision??0;
  const allow='svg g title rect text circle line path polyline polygon section div span p small h2 h3 h4 dl dt dd i b strong form input textarea option select label button meter progress code pre details summary br table caption thead tbody tr th td ul li ol time data'.toUpperCase().split(' ');
  const attrs=new Set('role tabindex viewBox width height x y x1 y1 x2 y2 cx cy r rx fill fill-rule stroke stroke-width stroke-dasharray opacity text-anchor font-size font-weight d points class title type name value autocomplete placeholder checked disabled readonly maxlength minlength spellcheck inputmode rows cols min max selected scope open aria-label aria-pressed aria-current data-op data-key data-host data-view data-site data-rename data-object data-also required colspan datetime'.split(' '));
- const geoAttributes=new Set(['data-terrain','data-atlas','data-map-pin','data-map-tool','data-map-tip']);
+ const geoAttributes=new Set(['data-terrain','data-atlas','data-map-pin','data-map-tool','data-map-tip','data-perimeter']);
  // Les listes d’une vue de Rust passent dans le tableau commun. Un aperçu avant et après garde son ordre, et une page
  // découpée par Rust ne se trie pas : seules ses quelques lignes bougeraient.
  const viewNames=new Map();
@@ -1818,6 +1828,7 @@ const studioView=(()=>{
    const [a,b=0]=(cell.dataset.sortValue??said).split('·').map(v=>Number(v.replace(/\s/g,'').replace(',','.')));
    return !Number.isFinite(a)||!Number.isFinite(b)?null:i===4?a:(a+90).toFixed(6)+' '+(b+180).toFixed(6)
   };
+  table.dataset.perimeter='Sites et lieux';
   wxTableau.adopt(table,{id:'lieux',label:'Sites et lieux',small:true,remember:true,search:true,value,after:row=>panels.get(row)})
  }
  function bindPlaceEditor(n){
@@ -1870,9 +1881,14 @@ const studioView=(()=>{
    form.insertBefore(panel,form.querySelector(':scope > .actions'))
   }
  }
- let geoExpanded=false,geoMap=false,geoBase='';
+ let geoExpanded=false,geoMap=false,geoBase='',geoRead=null,geoTry='',geoSaid=null;
+ const geoKeeps=['background','open','site','layer','zoom','wide','out','back','step','pan','filter','all','batch','sheet'];
+ // Le relevé étendu apporte les paquets en erreur : la cause d’un site se recalcule, sauf devant un aperçu de lot.
+ window.addEventListener('wxExtended',()=>{
+  setTimeout(()=>{if(page==='Terrain'&&!root()?.querySelector('.geo-batch'))run('open')})
+ });
  window.addEventListener('wxPage',()=>{
-  if(page!=='Terrain'){geoMap=geoExpanded=false;geoBase=''}
+  if(page!=='Terrain'){geoMap=geoExpanded=false;geoBase=geoTry='';geoSaid?.('')}
  });
  window.addEventListener('keydown',e=>{
   if(page==='Terrain'&&geoExpanded&&e.key==='Escape'&&!document.querySelector('dialog[open]')){
@@ -1885,10 +1901,22 @@ const studioView=(()=>{
   feedback.setAttribute('role','status');
   bar.setAttribute('role','group');bar.setAttribute('aria-label','Fond de carte');
   badge.replaceWith(bar);atlas.querySelector('.geo-stage').before(feedback);
+  // Chargement, échec ou heure du fond, toujours au même endroit. Un échec garde son bouton : aucun essai ne repart seul.
+  function say(text,kind='fail'){
+   feedback.classList.toggle('calm',kind!=='fail');feedback.replaceChildren(...text?[text]:[]);
+   if(!text||kind!=='fail'||!geoTry)return;
+   const again=button('Réessayer','refresh','outline',()=>{
+    if(locked()||!geoMap||!atlas.isConnected||!current(root()))return;
+    if(!wxFeatures.can('mapOnline')||!wxFeatures.can('map'))return wxFeatures.deny();
+    submit({dataset:{op:'background',background:geoTry}})
+   });
+   again.type='button';feedback.append(' ',again)
+  }
+  geoSaid=say;
   function select(kind,message=''){
    geoBase=kind;
    for(const b of bar.children)b.setAttribute('aria-pressed',String(b.dataset.mapTool===(kind||'local')));
-   feedback.textContent=message;
+   say(message);
    source.textContent=kind?(kind==='photo'?'Photographies aériennes':'Plan IGN')+' · © IGN · Géoplateforme':localSource;
    plane.classList.toggle('has-image',!!kind);
    if(!kind)plane.querySelector('image')?.remove()
@@ -1896,7 +1924,7 @@ const studioView=(()=>{
   for(const [key,text] of [['local','Hors ligne'],['plan','Plan IGN'],['photo','Photo aérienne']]){
    const b=button(text,'','link',()=>{
     if(locked()||!atlas.isConnected||!current(root())||b.getAttribute('aria-pressed')==='true')return;
-    if(key==='local'){select('');return}
+    if(key==='local'){geoTry='';select('');return}
     const request=()=>{
      if(page!=='Terrain'||!geoMap||!atlas.isConnected||locked()||!current(root()))return;
      if(!wxFeatures.can('mapOnline')||!wxFeatures.can('map'))return wxFeatures.deny();
@@ -1909,7 +1937,7 @@ const studioView=(()=>{
    });
    b.type='button';b.dataset.mapTool=key;bar.append(b)
   }
-  const fail=()=>select('','Fond IGN indisponible. La carte hors ligne reste utilisable.');
+  const fail=()=>select('','Fond IGN indisponible à '+new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})+'. La carte hors ligne reste utilisable.');
   if(background===undefined){select('');return}
   if(!background||!['photo','plan'].includes(background.kind)||!background.jpeg||
      ![background.x,background.y,background.width,background.height].every(Number.isFinite)){fail();return}
@@ -1919,7 +1947,8 @@ const studioView=(()=>{
   image.addEventListener('error',()=>{if(image.isConnected&&geoMap&&page==='Terrain')fail()});
   image.setAttribute('href','data:image/jpeg;base64,'+background.jpeg);
   plane.querySelector('.geo-offline').after(image);
-  select(background.kind)
+  select(background.kind);
+  say('Fond IGN · ','done');feedback.append(wxFormat.readNode(Number.isFinite(background.at)?background.at*1000:Date.now()))
  }
  function bindAtlas(n,previous,position,background){
   const atlas=n.querySelector('[data-atlas]'),map=atlas?.querySelector('svg[role=group]');
@@ -1977,7 +2006,20 @@ const studioView=(()=>{
   }
   map.addEventListener('keydown',e=>{
    if(e.altKey||e.ctrlKey||e.metaKey||locked())return;
-   const direction={ArrowRight:[96,0],ArrowLeft:[-96,0],ArrowUp:[0,-64],ArrowDown:[0,64]}[e.key];
+   const direction={ArrowRight:[96,0],ArrowLeft:[-96,0],ArrowUp:[0,-64],ArrowDown:[0,64]}[e.key],pin=e.target.closest('[data-map-pin]');
+   // Sur un repère, une flèche passe au plus proche de ce côté. Sur le fond, elle déplace la carte ou rejoint un repère.
+   if(direction&&(pin||!movable)){
+    e.preventDefault();if(!wxFeatures.can('siteTouches'))return;
+    const pins=[...map.querySelectorAll('g[data-map-pin]')],middle=n=>{const b=n.querySelector('path').getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2]};
+    if(!pin){(pins.find(n=>n.getAttribute('aria-pressed')==='true')||pins[0])?.focus({preventScroll:true});return}
+    const [x,y]=middle(pin),[dx,dy]=direction.map(Math.sign);
+    let best=null,least=Infinity;
+    for(const n of pins){
+     const [a,b]=middle(n),along=(a-x)*dx+(b-y)*dy,aside=Math.abs((a-x)*dy)+Math.abs((b-y)*dx);
+     if(n!==pin&&along>1&&along+2*aside<least){best=n;least=along+2*aside}
+    }
+    best?.focus({preventScroll:true});return
+   }
    if(direction&&movable){e.preventDefault();pan(...direction);return}
    const op={'+':'zoom','-':'out','Home':'wide'}[e.key];
    if(op){e.preventDefault();atlas.querySelector('button[data-op="'+op+'"]')?.click()}
@@ -2003,7 +2045,11 @@ const studioView=(()=>{
    map.addEventListener('pointermove',e=>move(e,false));
    for(const event of ['pointerup','pointercancel','lostpointercapture'])map.addEventListener(event,e=>move(e,true))
   }
-  if(previous?.closest('svg.ws-map'))map.focus({preventScroll:true});
+  const from=previous?.closest?.('[data-map-pin]')?.dataset.key,op=previous?.dataset?.op;
+  if(previous?.closest?.('svg.ws-map'))([...map.querySelectorAll('g[data-map-pin]')].find(n=>from&&n.dataset.key===from)||map).focus({preventScroll:true});
+  // Un bouton de cadrage se répète. S’il a disparu, la carte garde le clavier.
+  else if(['zoom','out','wide','back'].includes(op)&&previous.closest('.geo-zoom'))(atlas.querySelector('.geo-zoom [data-op='+op+']')||map).focus({preventScroll:true});
+  else if(previous?.closest?.('.geo-background,.geo-feedback'))atlas.querySelector('.geo-background [aria-pressed=true]')?.focus({preventScroll:true});
   if(previous?.dataset?.op==='layer')atlas.querySelector('button[data-op=layer][aria-pressed=true]')?.focus({preventScroll:true})
  }
  // Les flèches déplacent le focus. Entrée choisit le périmètre et seule
@@ -2119,7 +2165,7 @@ const studioView=(()=>{
   if(form&&['alignRead','adListRead','adListSave'].includes(op)&&!form.reportValidity())return;
   if(op==='adListRead'){args.lines=JSON.stringify(wxCollage.lines(args.text));delete args.text}
   if(page==='Annuaire'&&op==='deskFilter'&&(!args.column||!wxFeatures.can('adSummary')))delete args.column;
-  if(page==='Terrain'&&geoMap&&['background','previous','next','site','layer','zoom','wide','out','pan','filter','all'].includes(op)){
+  if(page==='Terrain'&&geoMap&&geoKeeps.includes(op)){
    const kind=op==='background'?button.dataset.background:geoBase;
    if(kind&&wxFeatures.can('mapOnline')&&wxFeatures.can('map'))args.background=kind
   }
@@ -2159,7 +2205,10 @@ const studioView=(()=>{
     form:root().querySelector('.ad-query')}:null;
   const map=new Map((snapshot()?.hosts||[]).map((h,i)=>[h,i]));
   const selected=(window.wxPostes?.selected?.()||[]).map(h=>map.get(h));
+  // La couche « Dégradation » compare au relevé précédent. Rust vérifie les effectifs.
+  const base=page==='Terrain'&&window.wxJours?.base();if(base)args.base=base;
   const sent=send('Studio',{module:page,form:args,selected,revision:revision()},{exportRequest,branchAction,next});
+  if(sent&&args.background&&page==='Terrain'){geoTry=args.background;geoSaid?.('Chargement du fond IGN…','wait')}
   if(sent&&pending&&page==='Annuaire'&&op!=='open'&&!change)hide('stop',false)
  }
  // Le même envoi que le bouton de la vue, demandé par le clic droit. `next` attend la réponse.
@@ -2381,6 +2430,7 @@ const studioView=(()=>{
   }
   if(!n)return;
   const fail=(message,kind='error')=>request?exportError(n,message):notice(message,kind);
+  if(!r.ok&&view==='Terrain')geoSaid?.(geoBase||geoTry?'Fond IGN non rechargé.':'');
   if(!r.ok)return asked.lane&&asked.stopping?notice(r.error||'Lecture arrêtée.','warn'):fail(r.error||'Opération impossible.');
   if(data.module!==view||data.revision!==revision())return fail('Vue indisponible ou relevé modifié. Rouvrez l’écran.','warn');
   if(data.module==='Lieux'&&data.mapsOpened===true){
@@ -2451,7 +2501,13 @@ const studioView=(()=>{
    $('main').scrollTop=0;
    n.querySelector('details[open] [name=label]')?.focus()
   }
-  if(data.module==='Terrain')bindAtlas(n,previousMapFocus,position,data.background);
+  if(data.module==='Terrain'){
+   bindAtlas(n,previousMapFocus,position,data.background);
+   // « Site suivant » et l’aperçu d’un lot se répètent au clavier : le même bouton garde le focus.
+   if(shown&&['step','batch'].includes(asked.op))queueMicrotask(()=>
+    regain(n.querySelector(asked.op==='step'?'[data-op=step][data-key="'+(asked.focus?.dataset?.key==='prev'?'prev':'next')+'"]':'.geo-batch [aria-pressed=true]')));
+   const read=n.querySelector('[data-map-tool=wide]');if(read&&window.wxEtendu)read.append(geoRead||=window.wxEtendu.button())
+  }
   if(data.module==='Interventions')window.wxPesto?.workRendered(n);
   if(data.module==='Annuaire'){
    restoreBranch(n,restore);window.wxAdSelection?.render(n);wxCollage.render(n);window.wxAdDesk?.render(n,restore?.form);window.wxCarnet?.render(n);window.wxEcarts?.render(n,data.gaps);window.wxVolets?.render(n,asked.op,height);
@@ -2467,7 +2523,9 @@ const studioView=(()=>{
   if(Array.isArray(data.focus)){
    const source=snapshot(),hosts=source?.hosts||[],label=data.label||'Sélection';
    const transfer=()=>{
-    if(source!==snapshot()||!window.wxPostes?.focus(data.focus.map(i=>hosts[i]),label,data.module==='Terrain'&&data.lots===true))notice('Actualisez le parc avant de transférer ce résultat.','warn')
+    if(source!==snapshot()||!window.wxPostes?.focus(data.focus.map(i=>hosts[i]),label,data.module==='Terrain'&&data.lots===true))notice('Actualisez le parc avant de transférer ce résultat.','warn');
+    // Le changement d’écran efface le message : redire ce que le lot garde et écarte.
+    else if(data.lots===true&&data.message&&page==='Lots')notice(data.message,'ok')
    };
    // Le technicien a changé de vue. Le transfert remplacerait le filtre et la sélection
    // sous ses yeux. Il le lance donc lui-même.
@@ -2483,6 +2541,8 @@ const studioView=(()=>{
    if(!read.isConnected||page!==view||locked()||!focusFree(n))return;
    read.querySelector('[role=status]')?.focus({preventScroll:true});read.scrollIntoView({block:'start'})
   });
+  // Rust compte et nomme le périmètre. La page y joint la date du relevé qu’elle affiche.
+  if(shown&&typeof data.copy==='string'){const text=data.copy+'\nRelevé WAPT du '+snapshot().stamp;queueMicrotask(()=>send('Copy',{text}))}
   if(shown&&asked.context.next)queueMicrotask(asked.context.next)
  }
  return {enter,run,result,link,restoreNavigation,settled}
@@ -3010,7 +3070,7 @@ function installPackage(name){
 }
 let fleetGrid=null;
 function resetFleet(){
- rows=[];set('fleetStats','');$('fleetFilter').value='';$('anomalies').checked=false;drawFleet();sync()
+ rows=[];window.wxFleet=null;set('fleetStats','');$('fleetFilter').value='';$('anomalies').checked=false;drawFleet();sync()
 }
 function fleetView(){
  const q=val('fleetFilter').toLocaleLowerCase('fr');
@@ -3140,7 +3200,7 @@ function deliver(action,response,data,asked){
  if(action==='Console'){sync();commandView.result(response);return}
  if(action==='Diagnostic'||action==='RefreshAdMetrics'){try{asked.context.reply?.(response,asked)}finally{sync()}return}
  if(action==='Admin'){try{window.wxAdmin.result(response)}finally{sync()}return}
- if(action==='SupervisionDemo'||action==='SaveSupervision'||action==='ExportPresentation'){try{window.wxSupervision?.result(response)}finally{sync()}return}
+ if(['SupervisionDemo','SaveSupervision','ExportPresentation','BoardMemory'].includes(action)){try{window.wxSupervision?.result(response)}finally{sync()}return}
  if(action==='SaveViews'){try{window.wxDashboard?.viewsResult(response)}finally{sync()}return}
  if(action==='SavePins'){try{window.wxPins?.saved?.(response)}finally{sync()}return}
  if(action==='Api'||action==='ApiLogout'){try{window.wxSource?.result(response,asked)}finally{sync()}return}
@@ -3162,7 +3222,7 @@ function deliver(action,response,data,asked){
    case 'Init':
     window.wxPortableSave=data.portableSave===true;
     displayState.restore(data.style);
-    if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-31'}
+    if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-32'}
     if(data.engine)document.querySelector('.brand span').title='Moteur '+data.engine;
     window.wxPins?.init?.(data.pins||[],data.portablePins||[]);initialTarget=str(data.target);initialIP=str(data.ip);$('target').value=initialTarget;
     profileData(data);show(data.page,null,false,true);notice(data.message||'Prêt.');window.wxVues?.init?.(data.hostViews);window.wxCarnet?.init(data.notes);window.wxGaranties?.init(data.notes);window.wxSource?.init?.(data);window.wxReprise?.propose(data);
@@ -3183,7 +3243,7 @@ function deliver(action,response,data,asked){
    case 'Cache':case 'Journaux':window.wxMaintenance.read(action,data,asked.context.wxq);break;
    case 'Fleet':
     if(asked.context.text!==undefined&&asked.context.text!==val('fleetInput')){notice('La liste a changé pendant le bilan. Résultat écarté.','warn');break}
-    if(data.warning)notice(data.warning,'warn');rows=arr(data.rows);drawFleet();set('fleetStats',rows.length+' postes · '+rows.filter(r=>r.status!=='OK').length+' à vérifier');break;
+    if(data.warning)notice(data.warning,'warn');rows=arr(data.rows);drawFleet();window.wxFleet={rows,at:Date.now(),partial:!!data.warning};window.dispatchEvent(new Event('wxFleetRead'));set('fleetStats',rows.length+' postes · '+rows.filter(r=>r.status!=='OK').length+' à vérifier');break;
    case 'Restart':set('rebootStatus',data.message);break;
    case 'Laps':
     lapsLegacy(data.legacy);

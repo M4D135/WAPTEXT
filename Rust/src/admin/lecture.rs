@@ -113,6 +113,8 @@ impl Session {
             hosts: self.hosts.clone(),
             revision: self.revision,
             stamp: self.stamp.clone(),
+            // Un relevé partiel, périmé ou rouvert depuis ce PC ne fait pas un résumé du jour.
+            complet: self.a_garder().is_some(),
             ..Self::default()
         }
     }

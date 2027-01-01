@@ -77,10 +77,14 @@ fn maintenant() -> PrimitiveDateTime {
     let t = ops::local_time(clock::utc());
     PrimitiveDateTime::new(t.date(), t.time())
 }
+/// Jours de calendrier écoulés depuis. Négatif pour une date à venir.
+pub(crate) fn jours_depuis(quand: PrimitiveDateTime) -> i64 {
+    (maintenant().date() - quand.date()).whole_days()
+}
 /// Vrai tant que la durée choisie n’est pas dépassée, en jours de calendrier.
 pub(crate) fn valable(quand: Option<PrimitiveDateTime>, jours: u8) -> bool {
     jours > 0
-        && quand.is_some_and(|q| (maintenant().date() - q.date()).whole_days() <= jours.into())
+        && quand.is_some_and(|q| jours_depuis(q) <= jours.into())
 }
 /// Durée en vigueur, si le technicien a accepté d’en garder.
 fn duree() -> Res<Option<u8>> {
@@ -207,6 +211,10 @@ pub(crate) fn etat() -> Res<Value> {
             Ok(n) => purger(&coffre, n.unwrap_or(0)).unwrap_or_default(),
             Err(_) => vec![],
         };
+        // Les résumés ont leur propre durée. Illisible, elle n’autorise aucun effacement.
+        if let Ok(n) = prefs::summary_days(None) {
+            let _ = crate::resumes::purger(&coffre, n.unwrap_or(0));
+        }
         let entrees = coffre.entries()?;
         let mut lignes = vec![];
         for usage in Usage::ALL {

@@ -166,7 +166,13 @@ function bridge(){
   const editor='#wxPresentation';
   for(const fmt of ['pptx','html']){
    await page.selectOption(editor+' [aria-label="Format d’export"]',fmt);
-   await button('Exporter',editor).click();await ready();
+   await button('Exporter',editor).click();
+   // Première demande : la mesure expirée et les petits effectifs se lisent, puis la même réserve ne revient pas.
+   if(fmt==='pptx'){
+    const lines=await page.locator(editor+' .pr-found').innerText();assert.match(lines,/Inactifs 90 j : mesure expirée|Alertes comptes : moins de 5 postes/);
+    await page.getByRole('checkbox',{name:'Continuer malgré tout'}).check();await button('Exporter malgré tout',editor).click()
+   }
+   await ready();
    await page.waitForFunction(ext=>document.querySelector('#wxPresentation').textContent.includes('Supervision-AD.'+ext),fmt)
   }
   const state=await page.evaluate(()=>({saved:window.saved,report:window.report}));
