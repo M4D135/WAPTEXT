@@ -172,14 +172,19 @@ const suites={
 
  // La hauteur revient quand le contenu arrive, sauf si le technicien a déjà bougé.
  async hauteur(browser){
-  for(const bouge of [false,true]){
-   const t=await start(browser,{...HORS,...reprise({page:'Reglages',groups:MENU,top:300}),viewport:{width:1100,height:620}}),{page}=t;
+  // Les seuils et le lancement de la démonstration occupent déjà plus de
+  // 300 px. Vérifier la reprise immédiate puis une position encore absente.
+  for(const [top,bouge] of [[300,false],[1600,false],[1600,true]]){
+   const t=await start(browser,{...HORS,...reprise({page:'Reglages',groups:MENU,top}),viewport:{width:1100,height:620}}),{page}=t;
    assert.match(await texte(t),/^Reprendre : Réglages et transferts Vue du .* à la même hauteur de page$/);
    await presser(t,'Reprendre');assert.equal(await t.on(),'Reglages');
    if(bouge)await page.keyboard.press('Shift');
-   const avant=await page.evaluate(()=>$('main').scrollTop);assert.ok(avant<300);
+   if(top===300)await page.waitForFunction(()=>$('main').scrollTop===300);
+   const [avant,limite]=await page.evaluate(()=>{const m=$('main');return [m.scrollTop,m.scrollHeight-m.clientHeight]});
+   if(top===300)assert.equal(avant,300);
+   else assert.ok(avant<=limite&&limite<top);
    await t.answer('Studio',{module:'Reglages',revision:0,html:'<p>Réglage fictif</p>'.repeat(120)});
-   await page.waitForTimeout(150);assert.equal(await page.evaluate(()=>$('main').scrollTop),bouge?avant:300);
+   await page.waitForTimeout(150);assert.equal(await page.evaluate(()=>$('main').scrollTop),bouge?avant:top);
    await t.end()
   }
  },
