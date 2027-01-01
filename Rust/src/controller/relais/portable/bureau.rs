@@ -225,7 +225,21 @@ impl Page {
             match action {
                 Geste::Developper(menu) => {
                     println!("Développer · {id}");
-                    menu.Expand().unwrap();
+                    if let Err(e) = menu.Expand() {
+                        assert_eq!(e.code().0 as u32, UIA_E_ELEMENTNOTAVAILABLE);
+                        // La vue précédente a été détruite. Seule l'ouverture
+                        // du menu replié est idempotente, jamais ses commandes.
+                        attendre("menu reconstruit", || {
+                            let b = self.controler(id)?;
+                            let m: IUIAutomationExpandCollapsePattern =
+                                b.GetCurrentPatternAs(UIA_ExpandCollapsePatternId).ok()?;
+                            match m.CurrentExpandCollapseState().ok()? {
+                                ExpandCollapseState_Expanded => Some(()),
+                                ExpandCollapseState_Collapsed => m.Expand().ok(),
+                                _ => None,
+                            }
+                        });
+                    }
                 }
                 Geste::Invoquer(c) => {
                     println!("Invoquer · {id}");
@@ -655,6 +669,15 @@ fn onglets() {
 
     // Actionner le titre immédiatement suivi de ses propres options. Ainsi le
     // raccourci de navigation "WADS" ne se confond pas avec le titre de la barre.
+    let bureau = |id: &str| {
+        unsafe {
+            let _ = SetForegroundWindow(h);
+        }
+        attendre("console active avant le titre", || unsafe {
+            (GetForegroundWindow() == h && page.controler(id)?.SetFocus().is_ok()).then_some(())
+        });
+        thread::sleep(Duration::from_millis(180));
+    };
     let mut libres = Vec::new();
     for (nom, titre) in [
         ("Inventaire", w!("WAPTEXT · Inventaire")),
@@ -671,7 +694,10 @@ fn onglets() {
         ("WADS", w!("WAPTEXT · wads")),
     ] {
         let id = format!("onglet-{nom}");
+        bureau(&id);
         page.bouton(&id);
+        thread::sleep(Duration::from_millis(350));
+        bureau("deskArrange");
         page.bouton("deskArrange");
         page.bouton("sortir");
         let handle = app.fenetre(w!("WAPTEXT.Onglet"), titre);
@@ -685,13 +711,7 @@ fn onglets() {
         println!("Cadres simultanés vérifiés · {}", libres.len());
     }
     for (id, handle) in libres.iter().rev() {
-        unsafe {
-            let _ = SetForegroundWindow(h);
-            page.element(id).SetFocus().unwrap();
-        }
-        attendre("bureau avant clic", || unsafe {
-            (GetForegroundWindow() == h).then_some(())
-        });
+        bureau(id);
         page.bouton(id);
         attendre("premier plan des neuf cadres", || unsafe {
             (GetForegroundWindow() == *handle).then_some(())
@@ -700,6 +720,7 @@ fn onglets() {
         assert_eq!(unsafe { GetForegroundWindow() }, *handle);
         println!("Rappel individuel vérifié · {id}");
     }
+    bureau("deskArrange");
     page.bouton("deskArrange");
     page.bouton("rappel");
     attendre("retour des neuf cadres", || {
