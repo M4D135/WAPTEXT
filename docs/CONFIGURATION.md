@@ -120,6 +120,38 @@ Un premier 401 sur `session_account` peut donc être suivi d’une connexion ré
 
 La connexion à la console ne déverrouille pas les écritures directes des ACL ou des attentes WADS. Le contrôle de version correspondant reste limité aux serveurs déjà validés. Pour la configuration du serveur, consultez les [méthodes d’authentification WAPT](https://www.wapt.fr/fr/doc-2.7/wapt-security-configuration-console.html).
 
+## Contrôler le serveur WAPT
+
+Dans **Serveur WAPT → Serveur**, commencez par **Ce que je peux faire maintenant**. Les cinq lignes concernent la consultation du parc, les actions sur les postes et les paquets, les mises à jour en attente, les droits des comptes et le déploiement d’images. Regardez la portée et la date. **Sur une partie du parc** demande de vérifier les postes concernés. **Inconnu** ne suffit pas pour conclure à un refus.
+
+Pour un droit modifié pendant la session, choisissez **Relire mes droits déclarés** ici ou dans **Configuration → Comptes**. Cette lecture demande le droit de consulter le parc ou l’administration. Une réponse valide remplace le bilan précédent et sa date. En cas d’échec, **Non relu** indique la cause et le bilan précédent reste visible. Le serveur décide de chaque demande. **Opérations concernées** mène au [répertoire des opérations](SUIVI-REQUETES.md#comprendre-un-refus-du-serveur).
+
+### Lire une carte
+
+Dans **Contrôles du serveur**, choisissez **Lire** sur une carte. **Tout lire** les enchaîne. Le bouton d’arrêt de la barre du bas interrompt la suite. Un tiret indique que le serveur n’a pas donné la valeur.
+
+| Carte | Point à vérifier |
+| --- | --- |
+| Écart d’horloge | Comparez les heures UTC et la précision de la mesure. L’alerte commence à une minute et devient rouge à cinq minutes. |
+| Licences déclarées | Contrôlez le produit, l’état, l’échéance et le nombre de postes. Une échéance à moins de soixante jours est signalée. Le numéro de licence, le titulaire et le contact restent masqués. |
+| CAB manquants | Distinguez le nombre de fichiers manquants de la date et de la taille du catalogue Windows Update. Cette lecture ne télécharge aucun fichier CAB. |
+| Synchronisation des dépôts | Consultez la version du fichier de synchronisation et l’activité du serveur. Ces valeurs ne permettent pas de conclure que chaque dépôt secondaire est à jour. |
+| Paramètres globaux | Relevez les options communiquées par le serveur. Une valeur inconnue reste distincte d’une option désactivée. |
+| Connexions refusées | Examinez les demandes non authentifiées des dernières 24 heures par compte. Vérifiez si le résultat est incomplet. |
+| Administrateurs WAPT | Distinguez les comptes sans expiration, ceux avec échéance, les comptes expirés et les échéances inconnues. |
+
+Si une carte disparaît après un refus, consultez la liste des contrôles refusés puis choisissez **Réessayer**. Vérifiez les droits, la version, l’édition de WAPT et les fonctions actives sur le serveur. Après une erreur, contrôlez la date du dernier résultat conservé. Comme pour les autres demandes Enterprise, le serveur peut activer une licence en attente lors de sa propre vérification.
+
+### Lire les rôles WAPT 2.7
+
+Dans **Serveur WAPT → Droits et ACL → Rôles WAPT 2.7**, choisissez **Lire les rôles**. Même si la liste est refusée, les rôles annoncés pour votre session peuvent rester visibles. La liste demande l’administration ou la gestion des comptes. Un résultat **Non reconnu** indique un nom annoncé sans définition correspondante. Il peut s’agir d’un groupe d’annuaire. WAPT 2.7 ne transmet pas le droit d’administration par un rôle.
+
+Les rôles et les comptes de la version 2.7 se consultent en lecture seule. Les formats ont été étudiés dans les sources 2.7.0.19718. Les écritures des droits et de WADS restent bloquées sur cette version en attendant des essais sur un serveur 2.7 de test.
+
+Sur une version 2.6.1 prise en charge, l’aperçu d’un retrait du droit d’administration compte les autres administrateurs nominatifs sans date d’expiration. Le retrait est refusé si aucun autre compte ne répond à cette condition. Un compte dont l’échéance est inconnue ne suffit pas.
+
+Dans **Configuration → Réglages et transferts → Fonctionnalités → Serveur WAPT**, réglez séparément les contrôles, la relecture des droits, les liens vers les opérations, le bilan du compte et les rôles.
+
 ## Vérifier cette installation
 
 Dans **Tableau de bord → État de WAPTEXT**, commencez par les lignes **À vérifier**. La carte résume le dossier local, le serveur, le client WAPT, le fichier maître, les sites et codes, les certificats et les fonctionnalités. Un tiret indique qu’une donnée manque ou qu’il n’y a rien à contrôler.
@@ -222,6 +254,20 @@ Dans **Configuration → Réglages et transferts**, choisissez **Ouvrir la démo
 Les simulations portent sur la mise à jour du lot et le téléphone des comptes fictifs. La fenêtre travaille en mémoire, sans accès à WAPT, à votre domaine ni aux postes distants. Elle ne modifie ni le journal, ni les reçus, ni le coffre. **Quitter la démonstration** ferme WAPTEXT et efface les exercices. Relancez le programme pour reprendre votre travail.
 
 Dans **Fonctionnalités → Interface**, décochez **Démonstration sans serveur** pour retirer cet accès. L’ouverture demande aussi **Postes**, **Lots** et **Annuaire**. La lecture seule interdit les deux simulations. Les réglages de planification des vagues, de mise à niveau et de correction des champs de la fiche restent respectés.
+
+## Comparer deux vues dans la même session
+
+Dans **Configuration → Réglages et transferts → Fonctionnalités → Interface**, cochez **Deuxième fenêtre** puis appliquez le réglage. Cette fonction est désactivée au départ, même après **Tout activé**. Elle n’est pas disponible dans la démonstration isolée.
+
+| Depuis la console | Commande | Données affichées |
+| --- | --- | --- |
+| Postes | Détacher tout le parc | Le parc complet du relevé courant, par nom, jusqu’à 20 000 postes. Les filtres et les cases cochées restent dans la console. |
+| Vue du poste | Détacher la fiche | Le résumé WAPT de la fiche. Il suit son UUID lors des relectures, même si vous consultez un autre poste entre-temps. |
+| Suivi des opérations | Détacher le journal | Le journal des interventions déjà lu avec le filtre de famille appliqué dans la console. |
+
+Déplacez la fenêtre sur le second écran. Une nouvelle demande remplace la vue dans cette même fenêtre. Le tableau Windows se consulte en lecture seule. La console reste le seul endroit où modifier une sélection, demander une intervention ou donner son accord.
+
+La fiche et le parc n’affichent ni les utilisateurs ni leurs adresses IP. Une fiche absente ou devenue ambiguë et un relevé périmé entraînent la fermeture de la vue du poste. Masquer la console, changer de session ou de compte, désactiver la fonction ou fermer la fenêtre principale ferme la vue détachée. Elle ne se rouvre jamais automatiquement.
 
 ## Enregistrer dans le dossier portable
 

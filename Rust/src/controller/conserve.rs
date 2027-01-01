@@ -661,3 +661,45 @@ fn effacer_les_commandes_ne_les_laisse_pas_revenir() {
         assert_eq!(f.dire(json!({"action":"Admin","op":op,"part":"generateur"}))["ok"], false);
     }
 }
+
+#[test]
+fn effacer_le_journal_ferme_la_copie_detachee() {
+    use super::seconde::Ordre;
+
+    if isole("effacer_le_journal_ferme_la_copie_detachee").is_none() {
+        return;
+    }
+    let mut f = Fenetre::ouvrir(json!([]));
+    let c = f.moteur.console();
+    let lien = c.seconde.clone();
+    let journal = &mut c.studio.book.journal;
+    journal.suivre(true);
+    journal.sample();
+    journal.render();
+
+    let detacher = || {
+        let mut demande = json!({"action":"Detacher","kind":"journal"}).to_string();
+        assert!(!lien.observer(&mut demande));
+        serde_json::from_str::<Value>(&demande).unwrap()
+    };
+    let r = f.dire(detacher());
+    assert_eq!(r["ok"], true, "{r}");
+    assert!(matches!(lien.prendre(), Some(Ordre::Afficher(v)) if !v.lignes.is_empty()));
+
+    let vu = f.dire(json!({"action":"Admin","op":"LocalPreview","part":"interventions"}));
+    assert_eq!(vu["ok"], true, "{vu}");
+    assert!(lien.prendre().is_none());
+    let r = f.dire(json!({
+        "action":"Admin", "op":"LocalClear", "part":"interventions", "seal":vu["data"]["seal"]
+    }));
+    assert_eq!(r["ok"], true, "{r}");
+    assert!(matches!(lien.prendre(), Some(Ordre::Fermer)));
+
+    // Même une nouvelle demande ne doit pas ressusciter les lignes effacées.
+    assert_eq!(f.dire(detacher())["ok"], false);
+    assert!(lien.prendre().is_none());
+    f.moteur.console().studio.book.journal.render();
+    let r = f.dire(detacher());
+    assert_eq!(r["ok"], true, "{r}");
+    assert!(matches!(lien.prendre(), Some(Ordre::Afficher(v)) if v.lignes.is_empty()));
+}

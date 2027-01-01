@@ -122,7 +122,8 @@ pub(super) fn ouvrir(e: &mut Etat, d: &Demande) -> Reponse {
     e.tours += 1;
     let session = e.tours;
     e.sessions.insert(session, nom.clone());
-    let auth = json!({"user":nom,"auth_method":"passwd","auth_date":parc::date(crate::clock::utc()),"roles":[]});
+    let auth = json!({"user":nom,"auth_method":"passwd","auth_date":parc::date(crate::clock::utc()),
+        "roles":if e.recente(){roles(&nom)}else{&[]}});
     let mut r = Reponse::ok(json!({
         "auth_result":auth,"server_uuid":"00000000-0000-4000-9000-000000000001",
         "version":e.version,"edition":"enterprise","server_domain":parc::DOMAINE,
@@ -131,6 +132,28 @@ pub(super) fn ouvrir(e: &mut Etat, d: &Demande) -> Reponse {
     }));
     r.cookie = Some(jeton(session, session));
     r
+}
+/// Rôles portés par un compte de la 2.7. Le second n’existe plus sur le serveur.
+pub(super) fn roles(compte: &str) -> &'static [&'static str] {
+    match compte {
+        "technicien" => &["equipe-nord", "role-retire"],
+        "nord" => &["equipe-nord"],
+        _ => &[],
+    }
+}
+/// Rôles définis sur une 2.7, au même format que les comptes.
+pub(super) fn definitions() -> Vec<Value> {
+    let role = |id: u32, nom: &str, droits: Value, fin: Option<&str>| {
+        json!({"id":id,"name":nom,"acls":droits,"auth_method":null,"managed_by":null,"is_role":true,"roles":null,
+            "description":null,"created_on":"2026-03-02 12:22:00","created_by":"pilote","updated_on":null,"updated_by":null,
+            "expiration_date":fin,"last_login_timestamp":null,"user_certificate":null,"user_fingerprint":null,
+            "user_fingerprint_sha1":null,"signature":null,"signer":null,"_has_otp":false,"_is_local_user":false})
+    };
+    vec![
+        role(41, "equipe-nord", json!({"view":[NORD],"trigger_host_action":[NORD]}), None),
+        role(42, "equipe-parc", json!({"admin":true,"view":true,"droit_futur":true}), None),
+        role(43, "renfort-ete", json!({"view":true}), Some("2026-09-01T00:00:00")),
+    ]
 }
 pub(super) fn fermer(e: &mut Etat, d: &Demande) -> Reponse {
     e.sessions.remove(&d.session);

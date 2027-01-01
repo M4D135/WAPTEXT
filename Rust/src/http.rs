@@ -348,7 +348,13 @@ fn allowed(path: &str, post: bool) -> bool {
             | "/api/v3/audit_data"
             | "/api/v3/packages_for_hosts"
             | "/api/v3/trusted_signers_certificates"
-    ) || posted(path).is_some()
+            | "/api/v3/get_current_user_acls"
+            | "/api/v3/licences"
+            | "/api/v3/get_sync_version"
+            | "/api/v2/wsusscan2_status"
+            | "/api/v3/show_download_missing_cabs"
+    ) || path == crate::queries::LOGONS
+        || posted(path).is_some()
 }
 /// Un texte codé dans un chemin par `queries::encoded`. Toute autre écriture est refusée.
 fn plain(raw: &str) -> Option<String> {
@@ -627,7 +633,7 @@ impl Client {
             agent: client,
             cookie: Mutex::new(cookie),
             user: string(&res["auth_result"]["user"]).to_owned(),
-            rights: json!({"user_acls":res["user_acls"].take()}),
+            rights: json!({"roles":res["auth_result"]["roles"].take(),"user_acls":res["user_acls"].take()}),
             version,
             method,
             mtls,
@@ -829,6 +835,24 @@ mod tests {
         ] {
             assert!(!allowed(u, false));
             assert!(!allowed(u, true))
+        }
+        // Des lectures en GET, voisines par leur nom, qui modifient pourtant le serveur.
+        for u in [
+            "/api/v3/download_missing_cabs",
+            "/api/v3/download_wsusscan",
+            "/api/v2/download_wsusscan",
+            "/api/v3/clear_auth_logs",
+            "/api/v3/createupdatefilesync",
+            "/api/v3/launch_sync_on_remotes_repos",
+            "/api/v3/broadcast_sync_on_remotes_repo",
+            "/api/v3/get_auth_logs",
+            "/api/v3/get_auth_logs?columns=args",
+        ] {
+            assert!(!allowed(u, false) && !allowed(u, true), "{u}");
+        }
+        assert!(allowed(crate::queries::LOGONS, false));
+        for u in ["/api/v3/licences", "/api/v3/get_current_user_acls", "/api/v3/get_sync_version", crate::queries::LOGONS] {
+            assert!(!allowed(u, true), "{u}");
         }
         assert!(!allowed("/api/v3/users_acls?cmd=x", true));
         assert!(allowed("/api/v3/users_acls", true));

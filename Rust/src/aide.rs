@@ -11,11 +11,11 @@ pub const FOLDER: &str = "Aide";
 pub const CONTENTS: &str = "index";
 /// Trois à cinq lignes, chacune avec l’endroit où regarder.
 const NEWS: &[&str] = &[
-    "Les guides s’ouvrent sans Internet : « Ouvrir le guide » dans Réglages et transferts, dans la fenêtre « Raccourcis de cet écran » et dans Ctrl + K.",
-    "État de WAPTEXT, sur le Tableau de bord, dit ce qui est prêt sur ce PC et ouvre l’écran à corriger.",
-    "Sites et codes contrôle les rattachements, repère les doublons et reçoit un fichier de lieux déposé dans la page.",
-    "Configuration portable compare un fichier maître rubrique par rubrique et garde des copies datées pour revenir en arrière.",
-    "Réglages et transferts propose des préréglages de fonctions et règle les seuils du parc en un seul endroit.",
+    "Dans Serveur WAPT, contrôlez les droits du compte et consultez les sept cartes du serveur.",
+    "Dans Comptes, choisissez « Relire mes droits déclarés » pour vérifier les changements sans vous reconnecter.",
+    "Dans Droits et ACL, les rôles WAPT 2.7 se consultent en lecture seule. Les écritures de droits et de WADS restent bloquées sur cette version.",
+    "Dans Écarts, filtrez les copies privées de l’annuaire par responsable après activation dans Fonctionnalités et nouvelle lecture.",
+    "Activez « Deuxième fenêtre » dans les fonctionnalités pour détacher une fiche, la liste des postes ou le journal en lecture seule.",
 ];
 const MISSING: &str =
     "Guide absent du dossier Aide. Extrayez de nouveau tout le ZIP portable, sans déplacer WAPTEXT.exe seul.";

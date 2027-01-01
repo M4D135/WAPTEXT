@@ -712,7 +712,7 @@ footer{min-height:38px;padding-block:6px;font-size:12px}
 <aside>
  <div class="brand">
   <svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="brand" x2="95%" y2="100%"><stop stop-color="#02bfd2"/><stop offset=".5" stop-color="#1768ff"/><stop offset="1" stop-color="#8156f5"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#brand)"/><path d="M7.5 12 14 29 20 17 26 29 32.5 12" stroke="white" stroke-width="3.5" fill="none"/><circle cx="20" cy="10" r="2.3" fill="#93fbfa"/></svg>
-  <div><strong>WAPTEXT</strong><span>Parc WAPT &amp; AD · 3.5-33</span></div>
+  <div><strong>WAPTEXT</strong><span>Parc WAPT &amp; AD · 3.5-34</span></div>
  </div>
 
  <nav aria-label="Outils" id="nav"></nav>
@@ -1247,7 +1247,7 @@ const pages={
  Renommer:['Annuaire','Renommage','edit','Vérifiez la disponibilité du nouveau nom dans le domaine.'],
  Ou:['Annuaire','Rangement OU','tree','Vérifiez les deux emplacements avant de déplacer le poste dans l’annuaire.'],
  Laps:['Annuaire','Windows LAPS','key','Consultez le compte local géré du poste sélectionné avec les droits du compte actif.'],
- Serveur:['Serveur WAPT','Serveur','network','État du serveur, sites Active Directory et unités d’organisation.'],
+ Serveur:['Serveur WAPT','Serveur','network','Vos droits, l’état du serveur, les sites Active Directory et les unités d’organisation.'],
  Depot:['Serveur WAPT','Dépôt privé','box','Consultez les versions, suivez les installations, examinez un fichier .wapt et préparez vos paquets.'],
  acl:['Serveur WAPT','Droits et ACL','key','Identifiez les habilitations déclarées et les points à vérifier.'],
  ClientWapt:['Configuration','Client WAPT','client','Localisez wapt-get et vérifiez les fonctions disponibles sur ce poste.'],
@@ -1297,7 +1297,7 @@ const adChanges=new Set([...typedDirectoryActions,'accountEnable','accountUnlock
 // leur numéro et se terminent dans n’importe quel ordre. Rust décide de la voie. La
 // page tient la même liste pour savoir ce qui peut rester utilisable.
 const lanes={
- wapt:'hosts catalog package host inventory tracking tasks reports report equipment agentUsers server software updates notes wakeInfo extended warranties fleetRead fleetSoftware fleetUpdates fleetUpdate fleetAudit depot packageCard fleetErrors fleetCauses'.split(' '),
+ wapt:'hosts catalog package host inventory tracking tasks reports report equipment agentUsers server software updates notes wakeInfo extended warranties fleetRead fleetSoftware fleetUpdates fleetUpdate fleetAudit depot packageCard fleetErrors fleetCauses serverCard myRights roles'.split(' '),
  poste:'Network Ping Fleet Service Cache Journaux Diagnostic LiveHardware DirectoryCard DirectoryAccount KeptFleet Services Sessions Trust Admins Policies Crashes LastStart SeriesStates SeriesSessions QuickCheck Protection Profiles PingBatch Summaries AppState'.split(' '),
  annuaire:{
   actions:['RefreshAdMetrics'],confirmations:[...adChanges],
@@ -1322,7 +1322,8 @@ const readNames={
  Policies:'Stratégies appliquées',Crashes:'Événements du poste',LastStart:'Dernier démarrage',SeriesStates:'Services de la série',SeriesSessions:'Sessions de la série',
  KeptFleet:'Relevé gardé la veille',Summaries:'Résumés du parc',
  QuickCheck:'Contrôle rapide',Protection:'Protection',Profiles:'Profils Windows',PingBatch:'Test de connexion',AppState:'État de WAPTEXT',wakeInfo:'Réveil par le réseau',extended:'Relevé étendu',
- fleetRead:'Relevés reçus du parc',fleetSoftware:'Logiciel dans le parc',fleetUpdates:'Correctifs connus de WAPT',fleetUpdate:'Correctif dans le parc',fleetAudit:'Valeurs d’audit',depot:'Dépôt WAPT complet',packageCard:'Fiche du paquet',fleetErrors:'Erreurs de paquets du parc',fleetCauses:'Causes des erreurs'
+ fleetRead:'Relevés reçus du parc',fleetSoftware:'Logiciel dans le parc',fleetUpdates:'Correctifs connus de WAPT',fleetUpdate:'Correctif dans le parc',fleetAudit:'Valeurs d’audit',depot:'Dépôt WAPT complet',packageCard:'Fiche du paquet',fleetErrors:'Erreurs de paquets du parc',fleetCauses:'Causes des erreurs',
+ serverCard:'Contrôle du serveur',myRights:'Droits déclarés',roles:'Rôles WAPT'
 };
 // Ces lectures portent sur plusieurs postes. Changer de poste ne les périme pas.
 const severalHosts=action=>['Fleet','PingBatch'].includes(action)||action.startsWith('Series');
@@ -1684,13 +1685,14 @@ const waveView=(()=>{
  const elem=(tag,text,id='')=>{const el=document.createElement(tag);el.textContent=text;if(id)el.id=id;return el};
  const btn=(name,id,fn)=>{const b=elem('button',name,id);b.type='button';b.className='outline';b.onclick=()=>{if(!locked())fn()};return b};
  const count=n=>Number(n).toLocaleString('fr-FR');
+ const accord=(n,nom,pluriel)=>window.wxFormat.plural(n,nom,pluriel);
  function discard(){plan=source=asked=null;if(mounted){result.replaceChildren();update()}}
  function update(){
   if(!mounted)return;
   const n=info()?.indices?.length||0;
   build.disabled=!n;$('waveUrgent').disabled=!n;$('wavePreview').hidden=!!plan;
   window.dispatchEvent(new Event('wxWaves'));
-  summary.textContent=n?count(n)+' postes dans la sélection active. Chaque vague remplace les cases cochées. Vérifiez la sélection avant Déployer.':'Cochez les résultats et levez les filtres qui masquent des postes pour préparer les vagues.'
+  summary.textContent=n?accord(n,'poste')+' dans la sélection active. Chaque vague remplace les cases cochées. Vérifiez la sélection avant Déployer.':'Cochez les résultats et levez les filtres qui masquent des postes pour préparer les vagues.'
  }
  function mount(){
   const target=$('machineWaves');if(!target||mounted)return;
@@ -1740,24 +1742,25 @@ const waveView=(()=>{
   source=request;plan=data;$('wavePreview').hidden=true;const hosts=window.wxSource.current()?.hosts||[];
   const row=elem('div','');row.className='pc-bar';
   const choice=elem('select','','waveNumber');choice.setAttribute('aria-label','Vague à examiner');
-  data.waves.forEach((v,i)=>choice.add(new Option(v.title+' · '+count(v.indices.length)+' postes',i)));
+  data.waves.forEach((v,i)=>choice.add(new Option(v.title+' · '+accord(v.indices.length,'poste'),i)));
   const details=elem('details',''),caption=elem('summary',''),names=elem('pre','','waveNames');names.style.maxHeight='140px';names.style.overflow='auto';
   details.append(caption,names);details.hidden=true;
   const describe=(ids,text)=>{details.hidden=false;caption.textContent=text;names.textContent=ids.map(i=>hosts[i]?.fqdn||hosts[i]?.name||'Nom manquant').join('\n');};
-  const preview=()=>{const v=plan?.waves[choice.selectedIndex];if(v)describe(v.indices,count(v.online)+' joignables · '+count(v.sites)+' sites · Voir les postes de la vague')};
+  const preview=()=>{const v=plan?.waves[choice.selectedIndex];if(v)describe(v.indices,accord(v.online,'joignable')+' · '+accord(v.sites,'site')+' · Voir les postes de la vague')};
   choice.onchange=preview;
   const choose=(ids,what)=>{
     if(!plan||!ids?.length||window.wxSource.current()?.revision!==plan.revision||!window.wxPostes.useBatch(ids,plan.revision)){
      notice('Les filtres ou le relevé ont changé. Vérifiez le périmètre avant de reprendre.','warn');return
     }
-    const msg=what+' · '+count(ids.length)+' postes cochés. Vérifiez la sélection avant Déployer.';
+    const msg=what+' · '+accord(ids.length,'poste coché','postes cochés')+'. Vérifiez la sélection avant Déployer.';
     summary.textContent=msg;notice(msg,'ok')
   };
   if(data.waves.length){row.append(choice,btn('Cocher cette vague','waveChoose',()=>{preview();choose(plan.waves[choice.selectedIndex].indices,plan.waves[choice.selectedIndex].title)}));preview()}
   const extra=(ids,label,id)=>{if(ids.length)row.append(btn(count(ids.length)+' '+label,id,()=>{describe(ids,count(ids.length)+' '+label);details.open=true}))};
   extra(data.excluded,'à vérifier','waveExcluded');extra(data.offline,'hors ligne ou inconnus','waveOffline');extra(held,'mis de côté','waveAside');extra(spare,'autres postes des mêmes sites','waveSpare');
   row.append(btn('Rétablir la sélection initiale','waveRestore',()=>choose(source.indices,'Sélection initiale')),btn('Fermer le plan','waveDiscard',discard));
-  result.append(elem('strong',count(data.waves.length)+' vagues · '+count(request.indices.length-data.excluded.length-data.offline.length-held.length-spare.length)+' retenus sur '+count(request.indices.length)),row,details);
+  const retenus=request.indices.length-data.excluded.length-data.offline.length-held.length-spare.length;
+  result.append(elem('strong',accord(data.waves.length,'vague')+' · '+accord(retenus,'poste retenu','postes retenus')+' sur '+count(request.indices.length)),row,details);
   if(data.waves.length)notice('Vagues préparées. Choisissez une vague puis contrôlez les postes.','ok');
   else notice('Aucune vague. Tous les postes choisis sont écartés, hors ligne ou d’état inconnu.','warn')
  }
@@ -3152,6 +3155,7 @@ function receive(event){
  const action=response.action;
  // La Boîte à outils traite ses propres échanges. Une archive lue que personne n’attend plus est ignorée.
  if(['Inspect','AtelierCopy','AtelierSave'].includes(action)&&exclusive?.action!==action)return;
+ if(action==='ErreurSeconde'){notice('La deuxième fenêtre ne peut pas afficher cette vue. La console reste disponible.','warn');return}
  if(action==='SaveStyle'){displayState.result(response);return}
  if(action==='LastView'){window.wxReprise?.result(response);return}
  // Le masquage n’attend pas son tour. Sa réponse peut croiser celle d’une commande.
@@ -3241,7 +3245,7 @@ function deliver(action,response,data,asked){
     window.wxPortableSave=data.portableSave===true;
     window.wxDemonstration?.start(data);
     displayState.restore(data.style);
-    if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-33'}
+    if(data.enterprise){window.wxEnterprise=data.enterprise;document.querySelector('.brand span').textContent=data.enterprise.label+' · 3.5-34'}
     if(data.engine)document.querySelector('.brand span').title='Moteur '+data.engine;
     window.wxPins?.init?.(data.pins||[],data.portablePins||[]);initialTarget=str(data.target);initialIP=str(data.ip);$('target').value=initialTarget;
     profileData(data);show(data.page,null,false,true);notice(data.message||'Prêt.');window.wxVues?.init?.(data.hostViews);window.wxCarnet?.init(data.notes);window.wxGaranties?.init(data.notes);window.wxSource?.init?.(data);window.wxReprise?.propose(data);window.wxEtat.init(data);window.wxAide.init(data.help);

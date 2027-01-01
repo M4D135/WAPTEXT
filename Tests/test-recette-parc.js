@@ -103,6 +103,7 @@ async function parc(browser,commun){
  })
 }
 
+const changer=async(s,compte)=>{await s.page.locator('#apiOpen').click();await s.apres(()=>s.page.locator('#apiLogout').click());await s.connexion(compte)};
 const scenarios={
  async lecture(s){
   const {page}=s,total=await s.wapt('compter');
@@ -739,11 +740,10 @@ const scenarios={
    await question.locator('#perm-answer').fill(await question.locator('.field code').innerText());
    await s.apres(()=>question.locator('#perm-apply').click());await s.calme();return s.lire('#perm-status')
   };
-  const changer=async compte=>{await page.locator('#apiOpen').click();await s.apres(()=>page.locator('#apiLogout').click());await s.connexion(compte)};
   // Ce compte ne lit aucun rapport avant le changement.
   await s.connexion('lecteur');await s.vers('Requetes');
   assert.deepEqual(await page.evaluate(()=>wxReports.list()||[]),[]);
-  await changer('pilote');await s.vers('acl');
+  await changer(s,'pilote');await s.vers('acl');
   await preparer();await s.vue('parc-droits');
   await s.wapt('droits',{compte:'lecteur',droits:{view:true,wads_view:true}});
   assert.match(await appliquer(),/Les droits ou l’identité ont changé. Rechargez les comptes/);
@@ -754,9 +754,46 @@ const scenarios={
   const {route,corps:[ligne,...autres]}=recues[0];
   assert.deepEqual([route,ligne.username,ligne.acls,autres],['users_acls','lecteur',{view:true,wads_view:true,run_report:true},[]]);
   // Le droit sert dès la connexion suivante de ce compte.
-  await changer('lecteur');await page.waitForFunction(()=>wxReports.list()?.length===5)
+  await changer(s,'lecteur');await page.waitForFunction(()=>wxReports.list()?.length===5)
  },
 
+ // Page Serveur : les droits de la session, puis les contrôles lus sur le serveur fictif. Rien ne s’écrit.
+ async serveur(s){
+  const {page}=s,ligne=cle=>page.locator('#sv-can [data-can='+cle+']').getAttribute('data-state');
+  const carte=cle=>page.locator('#sv-cards [data-card='+cle+']');
+  const toutLire=async()=>{await s.apres(()=>page.locator('#sv-all').click());await page.waitForFunction(()=>!document.getElementById('sv-all').disabled)};
+  await s.connexion('lecteur');await s.vers('Serveur');
+  assert.deepEqual([await ligne('view'),await ligne('act'),await ligne('accounts')],['yes','no','no']);
+  await toutLire();
+  assert.match(await s.lire('#sv-cards .note'),/WAPT a refusé : Licences déclarées, Connexions refusées, Administrateurs WAPT/);
+  assert.equal(await carte('licences').isVisible(),false);
+  assert.match(await s.lire(carte('cabs')),/Lecture refusée/);assert.match(await s.lire(carte('sync')),/14/);
+  await changer(s,'pilote');await s.vers('Serveur');assert.equal(await ligne('accounts'),'yes');await toutLire();
+  assert.match(await s.lire(carte('licences')),/WAPT Enterprise/);assert.match(await s.lire(carte('logons')),/lecteur/);
+  assert.match(await s.lire(carte('admins')),/Sans date d’expiration/);assert.doesNotMatch(await s.lire('#sv-cards'),/FICTIF|contact@/);
+  assert.deepEqual(await s.wapt('journal'),[]);await s.vue('parc-serveur')
+ },
+
+ // Droits relus pendant la session, puis refusés. Ensuite un serveur 2.7 : rôles et comptes se lisent, rien ne s’écrit.
+ async roles(s){
+  const {page}=s,relire=async()=>{await s.apres(()=>page.locator('#accessWaptRead .rights-read').click());await s.calme();return s.lire('#accessWaptRead')};
+  await s.connexion('lecteur');await s.vers('Compte');
+  assert.match(await s.lire('#accessWaptRead'),/Droits déclarés à la connexion/);
+  await s.wapt('droits',{compte:'lecteur',droits:{view:true,run_report:true}});
+  assert.match(await relire(),/Droits déclarés, relus/);assert.match(await s.lire('#accessWaptRights summary'),/2 entrées/);
+  await s.wapt('droits',{compte:'lecteur',droits:{register_host:true}});
+  assert.match(await relire(),/relus .*Non relu WAPT a refusé/);assert.match(await s.lire('#accessWaptRights summary'),/2 entrées/);
+  const lire=async()=>{await s.vers('acl');await s.apres(()=>page.locator('#acl-roles .between button').click());await s.calme();return s.lire('#acl-roles')};
+  await changer(s,'pilote');assert.match(await lire(),/arrivent avec WAPT 2\.7/);
+  await s.wapt('version',{version:'2.7.0'});
+  await changer(s,'technicien');assert.match(await lire(),/ma session : equipe-nord, role-retire\..*WAPT a refusé la liste des rôles/);
+  await changer(s,'pilote');const vu=await lire();
+  assert.match(vu,/equipe-nord . Reconnu/);assert.match(vu,/renfort-ete . Expiré/);assert.match(vu,/role-retire . Non reconnu/);assert.match(vu,/ne transmet pas par un rôle/);assert.doesNotMatch(vu,/droit_futur/);
+  await s.apres(()=>page.locator('#perm-load').click());await s.calme();
+  assert.match(await s.lire('#perm-status'),/lecture seule/i);assert.equal(await page.locator('#perm-accounts button').count(),6);
+  assert.deepEqual([await page.locator('#perm-detail select').count(),await page.locator('#perm-preview').count()],[0,0]);
+  assert.deepEqual(await s.wapt('journal'),[]);await s.vue('parc-roles')
+ },
  // Un poste connu de WADS et un poste à y créer. La réponse se perd, l’état se relit, puis l’attente s’annule.
  async reinstallation(s){
   const {page}=s,ecran=page.locator('#wads'),question=page.locator('#imaging-confirm');

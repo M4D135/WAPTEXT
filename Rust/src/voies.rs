@@ -44,6 +44,9 @@ pub(crate) const WAPT: &[&str] = &[
     "packageCard",
     "fleetErrors",
     "fleetCauses",
+    "serverCard",
+    "myRights",
+    "roles",
 ];
 /// Actions qui lisent un poste, sa fiche d’annuaire ou un compte.
 pub(crate) const POSTE: &[&str] = &[
@@ -190,7 +193,7 @@ mod tests {
         }
         assert!(POSTE.iter().all(|a| voie(&json!({"action":a})) == Voie::Poste));
         for action in [
-            "Init", "Demonstration", "Decision", "ApiLogout", "Admin", "UseAccount", "SaveAccount", "Laps", "BitLocker", "BitLockerKey", "CopyBitLocker",
+            "Init", "Demonstration", "Detacher", "Decision", "ApiLogout", "Admin", "UseAccount", "SaveAccount", "Laps", "BitLocker", "BitLockerKey", "CopyBitLocker",
             "CopyLaps", "FindOU", "Move", "Rename", "Restart", "StartService", "RestartService",
             "SaveStyle", "LastView", "OpenLogs", "OpenCache", "Share", "Console", "ExportFleet", "Autre",
             "RemoteDesktop", "PurgeCache",

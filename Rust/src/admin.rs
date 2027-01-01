@@ -194,6 +194,10 @@ pub struct Session {
     /// Fin du délai demandé par le serveur WAPT.
     attente: Option<crate::clock::Instant>,
     rights: Value,
+    /// Heure de la connexion qui a déclaré ces droits, en UTC.
+    declared: String,
+    /// Ces droits ont été relus depuis la connexion.
+    reread: bool,
     inventory: Inventory,
     pending: Option<Pending>,
     campaign: Option<Campaign>,
@@ -462,14 +466,18 @@ impl Session {
                 json!({"error":"Le parc a changé. Rouvrez le suivi.","closed":false}),
             ));
         }
-        let task = transport::task(&input, &self.server, &self.windows_user)?;
-        let mut task = task;
+        let mut task = transport::task(&input, &self.server, &self.windows_user)?;
         // La version d’avant vient du coffre. Illisible, la fiche reste utile sans elle.
         if op == "packageCard" && !self.back_off {
             match retour::known(&self.server, &self.user, string(&task["package"])) {
                 Ok(before) => task["before"] = before,
                 Err(e) => task["backIssue"] = json!(e),
             }
+        }
+        if op == "roles" {
+            // Seul un administrateur du serveur lit tous les comptes.
+            task["mine"] = self.rights["roles"].clone();
+            task["entire"] = json!(self.rights["user_acls"]["admin"] == true);
         }
         let agent_target = if op == "agentUsers" {
             match self.agent_target(&input) {
@@ -489,6 +497,8 @@ impl Session {
             let client = crate::http::Client::login(&task, &self.seal)?;
             self.changer_de_compte(&client.user);
             self.rights = client.rights.clone();
+            self.declared = crate::clock::iso(crate::clock::utc());
+            self.reread = false;
             self.transport = Some(crate::http::Liaison::new(client));
             self.check()?;
             progress(json!({"status":"Session ouverte. Lecture de l’inventaire…","canStop":true}));
@@ -648,6 +658,9 @@ impl Session {
         if op == "tasks" {
             self.fiche.queued(&data, input["signed"] == true);
         }
+        if op == "myRights" {
+            self.relire(&mut data)
+        }
         if op == "wakeInfo" && actuel {
             self.fiche.woke(&data);
         }
@@ -693,7 +706,7 @@ impl Session {
     fn completer(&mut self, data: &mut Value) {
         self.marquer(data);
         self.inventory.process(data);
-        data["sessionAcl"] = session_acl(&self.rights);
+        self.droits(data);
         match crate::prefs::supervision(&json!({"server": self.server, "user": self.user})) {
             Ok(boards) => data["supervision"] = boards,
             // Sans cette phrase, la page montrerait le tableau de départ comme si rien n’existait.
@@ -701,6 +714,22 @@ impl Session {
         }
         data["sends"] = self.sends();
         data["keptCampaign"] = self.campagne_gardee();
+    }
+    fn droits(&self, data: &mut Value) {
+        data["sessionAcl"] = session_acl(&self.rights);
+        data["sessionCan"] = acl::able(&self.rights, &self.declared);
+        data["sessionCan"]["reread"] = json!(self.reread);
+    }
+    /// Les droits relus remplacent ceux de la connexion, avec leur date. Une lecture refusée,
+    /// absente ou illisible n’y touche pas. La réponse du serveur ne va jamais à la page.
+    fn relire(&mut self, data: &mut Value) {
+        let acls = data.as_object_mut().and_then(|d| d.remove("acls"));
+        if let (true, Some(acls)) = (data["state"] == "ok", acls) {
+            self.rights["user_acls"] = acls;
+            self.declared = crate::clock::iso(crate::clock::utc());
+            self.reread = true;
+        }
+        self.droits(data)
     }
     /// Envois directs sans résultat confirmé, pour ce compte et ce serveur.
     fn sends(&self) -> Value {
@@ -1302,6 +1331,7 @@ impl Session {
             "tracking" | "tasks" | "agentUsers" | "wakeInfo" | "wake" | "wuaScan"
             | "removeHost" | "HostCopy" | "cancelTask" => "host",
             "fleetRead" | "fleetSoftware" | "fleetUpdates" | "fleetUpdate" | "fleetAudit" | "fleetErrors" | "fleetCauses" => "fleet",
+            "serverCard" | "myRights" | "roles" => "server",
             "CampaignPreview" | "CampaignRead" | "CampaignPrepare" | "Deploy" | "DeployConfirm" => {
                 "deployment"
             }

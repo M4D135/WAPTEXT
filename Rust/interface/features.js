@@ -43,7 +43,7 @@
   "slides":["slidePages"],
   "adSelection":["adSeries","adPaste"],
   "nestedGroups":["groupAlign","accountDeparture"],
-  "adTeam":["accountDeparture"],
+  "adTeam":["accountDeparture","adCopyManagers"],
   "adRetire":["leafDelete"],
   "adHealth":["adHealthLive"],
   "records":["adReview","adUndo"],
@@ -53,10 +53,11 @@
   "adDesk":["adIndex","adCensus","adMigration","adShare","adCollect","adAssignments","adTicket","adProcedures","adLibrary","adSupervision","adProbes","adMaintenance","adDefault"],
   "adTicket":["adSelectionSummary"],
   "adProbes":["adSelectionSummary"],
-  "adIndex":["adCensus","adMigration"],
+  "adIndex":["adCensus","adMigration","adCopyManagers"],
   "adLibrary":["adShare"],
   "ldapSearch":["adLibrary","adSupervision"],
-  "acl":["aclWrite"],
+  "Serveur":["serverCards"],
+  "acl":["aclWrite","waptRoles"],
   "Depot":["build","upload"],
   "Compte":["profiles"],
   "Pack":["masterCompare","masterCopies"],
@@ -90,6 +91,7 @@
  }
  const controls=[
   ['Interface','motion','Animations'],
+  ['Interface','secondWindow','Deuxième fenêtre','#wxDetach','Detacher'],
   ['Interface','demonstration','Démonstration sans serveur','#wxDemoStart','Demonstration'],
   ['Interface','quick','Recherche rapide et Ctrl + K','#finder'],
   // Rust suit la même règle pour la recherche de Ctrl + K dans l’annuaire.
@@ -270,6 +272,7 @@
   ['Annuaire','adSummary','Synthèse des comptes à traiter','#Annuaire .ad-summary',''],
   ['Annuaire','lastLogons','Dernière connexion par contrôleur','#Annuaire .ad-logons,#Annuaire [data-op=lastLogons]','Studio.lastLogons'],
   ['Annuaire','adDesk','Espace de travail local','#Annuaire .ad-desk,#Annuaire .ad-default,#Annuaire .ad-copy,#Annuaire [data-op=deskPin],#Annuaire [data-op=deskProcedureBefore],#Annuaire [data-op=deskProcedureAfter],#Annuaire [data-op=deskTemplate],#Annuaire [data-op=desk]','Studio.desk'],
+  ['Annuaire','adCopyManagers','Garder les responsables dans les copies privées pour comparer les comptes','#Annuaire .ad-copy-managers'],
   ['Annuaire','adIndex','Copies hors connexion et écarts','#Annuaire .ad-section-index,#Annuaire .ad-section-audit,#Annuaire [data-op=deskIndex],#Annuaire [data-op=deskAudit],#Annuaire [data-op=deskSave],#Annuaire [data-op=deskRestore],#Annuaire [data-op=deskRestoreApply],#Annuaire [data-op=deskItem],#Annuaire [data-op=deskLive],#Annuaire [data-op=deskFilter],#Annuaire [data-op=deskAuditCompare]','Studio.deskIndex Studio.deskAudit Studio.deskSave Studio.deskRestore Studio.deskRestoreApply Studio.deskItem Studio.deskLive Studio.deskFilter Studio.deskAuditCompare'],
   ['Annuaire','adCensus','Recensement des unités','#Annuaire .ad-census,#Annuaire [data-op^=deskCensus],#Annuaire [data-op=deskCensusSync],#Annuaire [data-op=deskCensusSyncApply]','Studio.deskCensusStart Studio.deskCensusResume Studio.deskCensusSkip Studio.deskCensusClear Studio.deskCensusClearApply Studio.deskCensusSave Studio.deskCensusSaveApply Studio.deskCensusSync Studio.deskCensusSyncApply Studio.deskCensusExport Studio.deskCensusExportSave Studio.deskCensusOpen Studio.deskCensusPlan Studio.deskCensusPlanApply Studio.deskCensusNext Studio.deskCensusStop Studio.deskCensusStopApply'],
   ['Annuaire','adMigration','Import hors connexion','#Annuaire .ad-section-migration,#Annuaire [data-op^=deskMigration]','Studio.deskMigration Studio.deskMigrationToggle Studio.deskMigrationPreview Studio.deskMigrationApply Studio.deskMigrationRestore Studio.deskMigrationRestoreApply'],
@@ -337,6 +340,11 @@
   ['Annuaire','move','Déplacement dans l’annuaire','#move,#peFollow,#peStep2,#Annuaire .ad-Move,#Annuaire [data-view=Ou][data-key]','Move'],
   ['Annuaire','rename','Exécution du renommage','#rename','Rename'],
   ['Annuaire','copyLaps','Copie du mot de passe géré','#copyLaps','CopyLaps'],
+  ['Serveur WAPT','serverCan','Ce que je peux faire maintenant','#sv-can',''],
+  ['Serveur WAPT','serverCards','Contrôles du serveur','#sv-cards','Api.serverCard'],
+  ['Serveur WAPT','rightsRead','Relire mes droits déclarés','.rights-read','Api.myRights'],
+  ['Serveur WAPT','rightsLink','Mes droits dans le répertoire des opérations WAPT','.rights-link,#qbRights',''],
+  ['Serveur WAPT','waptRoles','Rôles WAPT 2.7 en lecture seule','#acl-roles','Api.roles'],
   ['Serveur WAPT','aclWrite','Modification des autorisations','#perm-preview,#perm-apply,[id^=perm-right-]','Admin.PermissionsPreview Admin.PermissionsApply'],
   ['Serveur WAPT','packageCard','Fiche d’un paquet','[data-command=pkg-card]','Api.packageCard'],
   ['Serveur WAPT','repoHealth','Contrôle du dépôt','#dpCheck','Api.depot'],
@@ -369,8 +377,8 @@
   add('Déploiement','deploy.'+op,b.querySelector('strong').textContent,'[data-deploy-op="'+op+'"]'+others)
  }
  const css=el('style');document.head.append(css);
- // Livrées éteintes : elles effacent quelque chose hors de cette fenêtre. Rust garde la même liste.
- const optional=/*facultatif*/["cachePurge","removeHost","cancelTask"]/*facultatif*/;
+ // Livrées éteintes. Seule leur propre case les allume. Rust garde la même liste.
+ const optional=/*facultatif*/["cachePurge","removeHost","cancelTask","secondWindow","adCopyManagers"]/*facultatif*/;
  let disabled=new Set(),enabled=new Set();
  const chosen=key=>!disabled.has(key)&&(!optional.includes(key)||enabled.has(key));
  // Une fonction n’est active que si celles dont elle dépend le sont aussi.
@@ -540,6 +548,10 @@
  const also={adTimeline:['adDesk','adIndex'],adRetireDisable:['accountDisable'],adRetireUndo:['ouDelete'],adPlanDisable:['accountDisable'],
   adPlanExpiry:['accountExpiry'],adPlanForceChange:['accountForceChange'],adPlanEnable:['enableAccount'],adPlanUnlock:['unlockAccount']};
  function allow(action,params){
+  if(action==='Detacher'){
+   const vue={fiche:'Accueil',tableau:'Postes',journal:'operationJournal'}[params.kind];
+   if(!can('secondWindow')||typeof vue!=='string'||!can(vue)||window.wxGarde?.masked())return deny()
+  }
   if(action==='Demonstration'&&['demonstration','Postes','Lots','Annuaire'].some(k=>!can(k)))return deny();
   if(action==='Studio'&&!can(params.module))return deny();
   const op=params.form?.op||params.op;
@@ -551,6 +563,7 @@
   if(action==='Summaries'&&!(op==='days'&&params.days===0)&&(!can('Supervision')||!can('summaries')))return deny();
   if(action==='Studio'&&params.module==='Annuaire'){
    if(['adPlanEnable','adPlanUnlock','adPlanDisable','adPlanExpiry','adPlanForceChange','adResumeSeries','adReviewNext','adSkip','adSaveSeries'].includes(op)&&!can('adSelection')||['reviewRecord','undoRecord'].includes(op)&&!can('records'))return deny();
+   if(op==='deskAuditCompare'&&(params.form?.manager||params.form?.what==='manager')&&!can('adCopyManagers'))return deny();
    if(op==='adAccountReview'&&!can('adHygiene'))return deny();
    if(op==='adHealthLive'&&!can('adHealth')||op==='adGroupUse'&&(!can('adDelegation')||!can('privileges')))return deny();
    if(['leafDelete','adRetireLeaf'].includes(op)&&(!can('leafDelete')||!can('adRetire')))return deny();
@@ -583,6 +596,7 @@
   if(action==='DirectoryAccount'&&!can('quickAccounts'))return deny();
   // Chronologie et plantages lisent les mêmes événements : l’une des deux suffit.
   if(action==='Crashes'&&!can('history')&&(!can('Toolbox')||!can('crashes')))return deny();
+  if(action==='Api'&&op==='roles'&&!can('acl'))return deny();
   // Le tableau entier et la présentation partagent leur export, chacun avec sa case.
   const board=action==='ExportPresentation'&&String(params.format).startsWith('board'),key=board?'boardFiles':op?commands.get(action+'.'+op):commands.get(action);
   if(!can(key))return deny();

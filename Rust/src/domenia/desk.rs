@@ -116,6 +116,16 @@ fn project(row: &Value) -> Value {
     }
     out
 }
+/// Champ réservé aux copies locales. Les files de collecte, imports, empreintes et
+/// historiques ordinaires continuent de passer par la projection sans responsable.
+fn project_copy(row: &Value) -> Value {
+    let mut out = project(row);
+    let dn = field(row, "copyManager");
+    if row["kind"] == "user" && relations::target(dn).is_some() {
+        out["manager"] = json!(dn);
+    }
+    out
+}
 fn prepend(doc: &mut Value, k: &str, item: Value, limit: usize) -> Result<(), String> {
     if doc[k].is_null() {
         doc[k] = json!([])
@@ -318,6 +328,23 @@ fn category(op: &str) -> Option<&'static str> {
     })
 }
 impl State {
+    pub(crate) fn set_copy_managers(&mut self, enabled: bool) {
+        if enabled == self.desk.audit.managers {
+            return;
+        }
+        self.desk.audit.reset(enabled);
+        if !enabled {
+            // Les lectures encore en mémoire ne doivent plus enrichir une copie.
+            for row in self.history.iter_mut().flat_map(|r| r.rows.iter_mut()) {
+                if let Some(obj) = row.as_object_mut() {
+                    obj.remove("copyManager");
+                }
+            }
+            if matches!(self.desk.pending, Some(("deskScopeApply" | "deskCensusSyncApply", _))) {
+                self.desk.pending = None;
+            }
+        }
+    }
     pub(crate) fn stop_following_library(&mut self) {
         self.desk.source = None;
         if self
@@ -382,7 +409,7 @@ impl State {
         }
         Ok(doc["columns"].take())
     }
-    fn capture(&self, index: &Index) -> Data {
+    fn capture(&self, index: &Index, managers: bool) -> Data {
         let r = self
             .current()
             .filter(|r| !r.past && self.tab == "search")
@@ -393,7 +420,7 @@ impl State {
         }
         let mut snapshot = Vec::new();
         for (i, _) in visible {
-            let row = project(&r.rows[i]);
+            let row = if managers { project_copy(&r.rows[i]) } else { project(&r.rows[i]) };
             if !crate::directory::group_lifecycle::guid(field(&row, "id")) {
                 return Err(INVALID.into());
             }
@@ -494,7 +521,7 @@ impl State {
             String::new()
         };
         if opening || source {
-            self.desk.audit = Default::default();
+            self.desk.audit.reset(self.desk.audit.managers);
             self.desk.candidates = Default::default();
             self.desk.page = 0;
             self.desk.text.clear();
@@ -578,7 +605,7 @@ impl State {
                 return Ok(json!({"message":"Unité préférée relue et sélectionnée."}));
             }
             "deskSave" | "deskQueue" => {
-                let snap = self.capture(index)?;
+                let snap = self.capture(index, op == "deskSave" && self.desk.audit.managers)?;
                 if op == "deskSave" {
                     prepend(&mut doc, "snapshots", snap, 3)?;
                     notice =

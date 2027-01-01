@@ -29,6 +29,8 @@ use windows::{
     },
 };
 
+mod seconde;
+
 const CLASS: PCWSTR = w!("DEMO00.WAPTEXT.WebView2");
 const HOST: PCWSTR = w!("waptext.invalid");
 const PAGE: &str = "https://waptext.invalid/index.html";
@@ -396,6 +398,7 @@ pub(crate) enum Mode {
 pub(crate) fn run(
     root: &Path,
     mode: Mode,
+    partage: Option<&crate::controller::seconde::Lien>,
     mut handler: impl FnMut(String) + 'static,
     replies: Receiver<String>,
 ) -> Result<(), String> {
@@ -429,6 +432,8 @@ pub(crate) fn run(
     let mut closing = false;
     let mut msg = MSG::default();
     let mut taskbar = crate::taskbar::Taskbar::default();
+    // Détruite avant le cadre principal sur toute sortie, erreur comprise.
+    let mut secondaire = seconde::Fenetre::default();
 
     // La même boucle pompe Win32 pendant le démarrage asynchrone et après Init.
     // Les appels au contrôleur restent en dehors des callbacks COM.
@@ -472,9 +477,10 @@ pub(crate) fn run(
         }
         if !verif && !closing && CLOSE.replace(false) {
             closing = true;
+            secondaire.fermer();
             handler(crate::END.to_owned());
         }
-        for request in requests.try_iter().take(24) {
+        for mut request in requests.try_iter().take(24) {
             // Le contrôleur termine les travaux en cours et envoie son accusé de fermeture.
             if closing {
                 continue;
@@ -492,6 +498,9 @@ pub(crate) fn run(
             }
             // L’icône et la taille du texte appartiennent à la fenêtre. Le contrôleur
             // ne voit pas ces messages.
+            if partage.is_some_and(|lien| lien.observer(&mut request)) {
+                continue;
+            }
             if mode == Mode::Demonstration {
                 handler(request);
             } else if let Some(factor) = crate::zoom::read(&request) {
@@ -505,6 +514,17 @@ pub(crate) fn run(
         }
         if mode == Mode::Console {
             taskbar.tick(hwnd);
+            if let Some(lien) = partage.filter(|_| !closing) {
+                if secondaire.suivre(hwnd, lien).is_err() {
+                    secondaire.fermer();
+                    lien.fermer();
+                    if let Some(view) = core.as_ref().filter(|v| trusted(v)) {
+                        unsafe {
+                            let _ = view.PostWebMessageAsJson(w!(r#"{"action":"ErreurSeconde"}"#));
+                        }
+                    }
+                }
+            }
         }
         for _ in 0..32 {
             let reply = match replies.try_recv() {

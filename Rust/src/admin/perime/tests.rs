@@ -27,7 +27,11 @@ fn banc() -> Banc {
         vus.lock().unwrap().push(chemin.to_owned());
         let (code, attente) = *lu.lock().unwrap();
         let parc = json!([{"uuid":"u-1","computer_name":"PC-1"}]);
-        let corps = if chemin.contains("hosts") { parc } else { json!([]) };
+        let corps = match chemin {
+            _ if chemin.contains("hosts") => parc,
+            "/api/v3/get_current_user_acls" => json!({"view":true,"run_report":["PORTEE"]}),
+            _ => json!([]),
+        };
         Reponse { attente, ..Reponse::code(code, corps) }
     });
     let mut session = Session::opened(SERVEUR, "pilote").relier(serveur);
@@ -123,6 +127,41 @@ fn le_delai_demande_bloque_toute_lecture_jusqu_a_son_terme() {
     crate::clock::avancer(Duration::from_secs(31));
     assert_eq!(b.lire("hosts")["data"]["hosts"][0]["name"], "PC-1");
     crate::clock::remettre();
+}
+
+#[test]
+fn des_droits_non_relus_laissent_ceux_de_la_connexion() {
+    if isole("des_droits_non_relus_laissent_ceux_de_la_connexion").is_none() {
+        return;
+    }
+    let mut b = banc();
+    b.session.rights = json!({"roles":["equipe"],"user_acls":{"admin":true}});
+    b.session.declared = "2026-12-30T18:24:00Z".into();
+    // Refus, route absente, panne : les droits et leur date ne bougent pas.
+    for (code, state) in [(403, json!("denied")), (404, json!("absent")), (500, Value::Null)] {
+        b.regler(code, None);
+        let r = b.lire("myRights");
+        assert_eq!((&r["ok"], &r["data"]["state"]), (&json!(true), &state), "{r}");
+        assert_eq!(b.session.rights["user_acls"], json!({"admin":true}));
+        assert_eq!(b.session.declared, "2026-12-30T18:24:00Z");
+        if code != 500 {
+            assert_eq!((&r["data"]["sessionCan"]["at"], &r["data"]["sessionCan"]["reread"]), (&json!("2026-12-30T18:24:00Z"), &json!(false)));
+        } else {
+            assert!(r["data"]["error"].is_string(), "{r}");
+        }
+        assert!(!b.session.perime());
+    }
+    b.regler(200, None);
+    let r = b.lire("myRights");
+    let can = &r["data"]["sessionCan"];
+    assert!(can["reread"] == true && can["at"] != "2026-12-30T18:24:00Z", "{r}");
+    assert_eq!((&can["rows"][0]["state"], &can["rows"][3]["state"]), (&json!("yes"), &json!("no")));
+    // La portée et la réponse du serveur restent ici. Les rôles viennent toujours de la connexion.
+    assert!(!r.to_string().contains("PORTEE") && r["data"].get("acls").is_none(), "{r}");
+    assert_eq!(b.session.rights["roles"], json!(["equipe"]));
+    // Un relevé du parc relu ensuite garde les droits relus et leur date.
+    let at = can["at"].clone();
+    assert_eq!(b.lire("hosts")["data"]["sessionCan"]["at"], at);
 }
 
 #[test]

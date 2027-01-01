@@ -58,7 +58,7 @@
  const status=id(el('div','note'),'status');status.setAttribute('role','status');status.hidden=true;
  const panel=id(box('card pa-card',
    box('per-head',box('icon-box',window.icon('shield')),box('fill',el('h2','','Droits des utilisateurs'),
-      el('small','','WAPT Enterprise 2.6.1 · Accès administrateur. Sélectionnez un compte existant pour consulter ou modifier ses droits directs.')),load),
+      el('small','','WAPT Enterprise 2.6.1 · Accès administrateur. Sélectionnez un compte existant pour consulter ou modifier ses droits directs. Avec WAPT 2.7, la liste se consulte seulement.')),load),
    status,body),'panel');
  host.prepend(panel);
  const dialog=id(el('dialog','pa-admin'),'confirm');dialog.setAttribute('aria-labelledby','perm-title');dialog.setAttribute('aria-describedby','perm-facts');document.body.append(dialog);
@@ -199,6 +199,7 @@
    wording.append(el('code','',account.name));verify.append(wording,answer);
    const inner=box('dialog-content stack',id(el('h2','','Modifier les droits de '+account.name),'title'),diff);
    if(data.diff.some(c=>c.code==='admin'&&c.after==='allow'))inner.append(el('div','note warning','Le compte obtiendra les droits d’administration sur tout le serveur.'));
+   if(Number.isSafeInteger(data.admins))inner.append(el('p','per-admins','Autres administrateurs nominatifs sans expiration : '+number(data.admins)));
    delay?.stop();delay=window.wxMessages.limit(data,expire);
    inner.append(facts.length?id(box('wx-facts',...facts),'facts'):el('small','','Le serveur sera relu avant et après l’enregistrement. La confirmation expire après trois minutes.'),
     verify,box('between',...delay?[delay.node,delay.voice]:[],cancel,apply));

@@ -21,7 +21,7 @@ function fake(){
     window.calls.push([op,params]);
     switch(op){
      case 'PermissionsList':return emit(action,{accounts:users,rights});
-     case 'PermissionsPreview':return emit(action,{name:'Alice',token:'jeton',diff:[{code:'view',title:'Consulter le parc',before:'allow',after:'deny'}]});
+     case 'PermissionsPreview':return emit(action,{name:'Alice',token:'jeton',admins:3,diff:[{code:'view',title:'Consulter le parc',before:'allow',after:'deny'}]});
      case 'PermissionsApply':
       if(window.conflict)return emit(action,{},false,'Conflit de modification.');
       users[1].rights.view='deny';
@@ -76,6 +76,7 @@ function fake(){
   assert.deepEqual(await last(),['PermissionsPreview',{id:2,changes:{view:false}}]);
   // Le nom à recopier se lit avec sa casse exacte, même sous une étiquette en capitales.
   assert.match(await page.locator('#perm-confirm label').innerText(),/\bAlice\b/);
+  assert.equal(await page.locator('#perm-confirm .per-admins').innerText(),'Autres administrateurs nominatifs sans expiration : 3');
   assert.ok(await disabled('apply'));await page.fill('#perm-answer','alice');assert.ok(await disabled('apply'));
   await page.keyboard.press('Escape');assert.equal((await last())[0],'PermissionsPreview');
   await click('preview');await page.fill('#perm-answer','Alice');await page.evaluate(()=>window.conflict=true);

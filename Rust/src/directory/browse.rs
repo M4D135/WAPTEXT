@@ -181,6 +181,8 @@ pub(super) struct Request {
     prefix: bool,
     /// Comptes d’une branche avec ce qui sert à les revoir.
     pub(super) review: bool,
+    /// Réglage du contrôleur, jamais un champ accepté depuis la page.
+    pub(super) copy_manager: bool,
     /// Recherche d’un compte ou d’un groupe d’après un nom, un identifiant ou un numéro.
     pub(super) lookup: bool,
 }
@@ -369,6 +371,7 @@ impl Request {
             prefix,
             lookup,
             review,
+            copy_manager: false,
         })
     }
 

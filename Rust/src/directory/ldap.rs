@@ -872,6 +872,9 @@ fn read_object(
             keys.extend(membership::MARKERS);
         }
     }
+    if request.copy_manager {
+        keys.push("manager");
+    }
     if request.review {
         keys.extend(review::KEYS);
     }
@@ -955,6 +958,9 @@ fn read_object(
                 }
                 object.delegation = entry.delegation();
                 object.barrier = membership::barrier(entry, request.kind);
+            }
+            if request.copy_manager {
+                object.manager = entry.get("manager").unwrap_or_default();
             }
             object.review = request.review.then(|| review::signals(entry));
             if person {

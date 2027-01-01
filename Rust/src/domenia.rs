@@ -471,6 +471,9 @@ impl Reading {
     fn stable(row: &Value) -> Value {
         let mut value = row.clone();
         if let Some(fields) = value.as_object_mut() {
+            // Le responsable facultatif sert aux copies privées. Changer de réglage
+            // ou de droits ne doit pas modifier l’empreinte d’une recherche.
+            fields.remove("copyManager");
             fields.remove("lastLogonDays");
             fields.remove("changedDays");
             fields.remove("pwdExpiry");

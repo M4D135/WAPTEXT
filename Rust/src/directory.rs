@@ -963,9 +963,19 @@ impl Directory {
     /// Consultation bornée à la branche de l’établissement. Aucun plan
     /// de modification ni aucune donnée LAPS ne transite par ce chemin.
     pub(crate) fn browse(&mut self, v: &Value, stop: &(dyn Fn() -> bool + Sync)) -> Data {
+        self.browse_for_copy(v, stop, false)
+    }
+    pub(crate) fn browse_for_copy(
+        &mut self,
+        v: &Value,
+        stop: &(dyn Fn() -> bool + Sync),
+        managers: bool,
+    ) -> Data {
         self.expire();
         permitted(false)?;
-        let request = browse::Request::parse(v)?;
+        let mut request = browse::Request::parse(v)?;
+        request.copy_manager = managers && v["op"] == "list"
+            && matches!(request.kind, browse::Kind::User | browse::Kind::All);
         if stop() {
             return Err(browse::CANCELLED.into());
         }

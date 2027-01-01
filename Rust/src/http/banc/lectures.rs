@@ -254,6 +254,34 @@ pub(super) fn reglages(_: &mut Etat, _: &Demande) -> Reponse {
         "waptwua_enable":true,"wads_enable":true,"reporting_enable":true,"repo_rules_enable":false,
         "repo_sync_enable":false,"require_totp_for_admin":false,"cspn_toe":false}))
 }
+/// Licences au format relevé dans la 2.7. Le numéro et le contact ne doivent jamais s’afficher.
+pub(super) fn licences(_: &mut Etat, _: &Demande) -> Reponse {
+    let jour = |n: i64| date(crate::clock::utc() + time::Duration::days(n))[..10].to_owned();
+    let ligne = |produit: &str, nombre: u64, fin: i64, serveur: &str| {
+        json!({"product":produit,"licenced_to":"Société fictive","licence_nr":"NUMERO-FICTIF","count":nombre,
+            "valid_from":jour(-300),"valid_until":jour(fin),"server_uuid":serveur,"contact_email":"contact@exemple.invalid"})
+    };
+    Reponse::ok(json!([ligne("WAPT Enterprise", 100, 200, "00000000-0000-4000-9000-000000000001"),
+        ligne("WAPT Enterprise", 20, 30, "")]))
+}
+pub(super) fn journal(_: &mut Etat, d: &Demande) -> Reponse {
+    // Une colonne que la console n’a pas à lire trahirait une demande trop large.
+    assert_eq!(d.liste("columns"), ["created_on", "user", "authenticated"]);
+    let quand = |h: i64| date(crate::clock::utc() - time::Duration::hours(h))[..19].to_owned();
+    Reponse::ok(json!([(1, "lecteur"), (2, "lecteur"), (3, "inconnu"), (40, "ancien")].map(|(h, nom)| {
+        json!({"created_on":quand(h),"user":nom,"authenticated":false})
+    })))
+}
+pub(super) fn synchro(_: &mut Etat, _: &Demande) -> Reponse {
+    Reponse::ok(json!({"version":14,"id":1,"progression":null,"sync_in_progress":false}))
+}
+pub(super) fn catalogue(_: &mut Etat, _: &Demande) -> Reponse {
+    let quand = (crate::clock::utc() - time::Duration::days(2)).unix_timestamp();
+    Reponse::ok(json!({"wsus_timestamp":quand,"wsus_size":734_003_200u64}))
+}
+pub(super) fn cabs(_: &mut Etat, _: &Demande) -> Reponse {
+    Reponse::ok(json!(["https://exemple.invalid/a.cab", "https://exemple.invalid/b.cab"]))
+}
 pub(super) fn droits(e: &mut Etat, _: &Demande) -> Reponse {
     if !e.recente() {
         return Reponse::ok(json!(e.droits));
@@ -261,12 +289,19 @@ pub(super) fn droits(e: &mut Etat, _: &Demande) -> Reponse {
     // La 2.7 nomme autrement les mêmes comptes et y ajoute les rôles.
     let lignes = e.droits.iter().map(|r| {
         json!({"id":r["id"],"name":r["username"],"acls":r["acls"],"auth_method":"passwd","managed_by":null,
-            "is_role":false,"roles":[],"description":null,"created_on":r["created_on"],"created_by":r["created_by"],
+            "is_role":false,"roles":comptes::roles(texte(&r["username"]).as_str()),"description":null,"created_on":r["created_on"],"created_by":r["created_by"],
             "updated_on":r["updated_on"],"updated_by":r["updated_by"],"expiration_date":r["expiration_date"],
             "last_login_timestamp":null,"user_certificate":null,"user_fingerprint":null,"user_fingerprint_sha1":null,
             "signature":null,"signer":null,"_has_otp":r["_has_otp"],"_is_local_user":true})
     });
-    Reponse::ok(json!(lignes.collect::<Vec<_>>()))
+    let mut lignes = lignes.collect::<Vec<_>>();
+    lignes.extend(comptes::definitions());
+    Reponse::ok(json!(lignes))
+}
+/// Droits de la session, recalculés par le serveur à chaque demande.
+pub(super) fn mes_droits(e: &mut Etat, d: &Demande) -> Reponse {
+    let compte = e.comptes.iter().find(|c| c.nom == d.compte);
+    Reponse::ok(compte.map_or(json!({}), |c| c.droits.clone()))
 }
 pub(super) fn diffusions(e: &mut Etat, d: &Demande) -> Reponse {
     let uuids = d.liste("uuids");

@@ -115,7 +115,8 @@
  const caption=el('small'),badge=el('span','tag'),body=box(''),grid=box('');
  card.id='qualityDesk';body.id='qualityBody';grid.id='qualityGrid';badge.id='qualityStatus';badge.setAttribute('role','status');
  title.append(caption);summary.append(box('icon-box',icon('shield')),title,badge);
- card.append(summary,body);root.prepend(card);
+ card.append(summary,body);// La page ouvre sur ce que le compte peut faire.
+ const can=document.getElementById('sv-can');can?can.after(card):root.prepend(card);
  let generation=0,known=null;
  // Une ligne par fiche, rangée sous la valeur commune : trois fiches se lisent comme deux.
  const board=box('stack'),boardTitle=el('h3'),boardNote=el('p'),group=r=>r.value;

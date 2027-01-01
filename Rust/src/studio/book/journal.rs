@@ -435,9 +435,25 @@ pub struct Journal {
     last: u64,
     family: String,
     ask: Option<Ask>,
+    // Les sept colonnes déjà affichées, sans nouvelle lecture du profil.
+    pub(crate) detache: Option<(u64, Vec<Vec<String>>)>,
 }
 
 impl Journal {
+    pub(crate) fn suivre(&mut self, actif: bool) {
+        if actif {
+            self.detache.get_or_insert_with(Default::default);
+        } else {
+            self.detache = None;
+        }
+    }
+    fn afficher_aussi(&mut self, lignes: &[Shown]) {
+        if let Some((revision, donnees)) = &mut self.detache {
+            *revision = revision.saturating_add(1);
+            *donnees = lignes.iter().filter(|l| self.family.is_empty() || self.family == l.family)
+                .map(|l| l.cells.to_vec()).collect();
+        }
+    }
     fn line(&mut self, what: &str, posts: Option<u64>, decision: Decision) -> Line {
         self.last = now().max(self.last + 1);
         Line { id: self.last, what: what.into(), posts, decision, result: None, why: None }
@@ -447,7 +463,13 @@ impl Journal {
         self.memory.push(line.clone());
         let extra = self.memory.len().saturating_sub(MAX);
         self.memory.drain(..extra);
-        self.sync(None);
+        // Une seule synchronisation, y compris si le journal est détaché.
+        if self.detache.is_some() {
+            let (_, lignes) = self.lines();
+            self.afficher_aussi(&lignes);
+        } else {
+            self.sync(None);
+        }
     }
     /// Écrire les lignes en attente, retirer les anciennes et relire le profil,
     /// sous un seul verrou. Un refus laisse les lignes en mémoire.
@@ -752,6 +774,7 @@ impl Journal {
             return String::new();
         }
         let (days, all) = self.lines();
+        self.afficher_aussi(&all);
         let of = |key: &'static str| all.iter().filter(move |l| key.is_empty() || l.family == key);
         let key = FAMILIES.iter().find(|f| f.0 == self.family).map_or("", |f| f.0);
         let total = of(key).count();

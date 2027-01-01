@@ -56,6 +56,8 @@ function bridge(options){
    natif.calls.push(q);
    if(q.action==='Init')return later({api:true,page:options.page||'Parc',views:options.views||[],pins:options.pins||[],accounts:options.accounts||[],active:'',local:'POSTE-ADMIN',target:options.target||'',
     style:options.style||{},resume:options.resume,reportDirectory:false,...(options.profile?{connection:{server,certificate:''}}:{}),...options.init});
+   // Le masquage est immédiat, hors de la file des demandes numérotées.
+   if(q.action==='Mask')return setTimeout(()=>natif.emit({action:'Mask',ok:true,data:{refresh:[]}}),4);
    if(q.action==='SaveStyle')return setTimeout(()=>natif.emit({action:'SaveStyle',ok:true,data:{style:q.style}}),4);
    if(q.action==='LastView')return setTimeout(()=>natif.emit({action:'LastView',ok:true,data:{}}),4);
    if(q.action==='Api'&&q.op==='probe')return later({server,savedUser:options.connect===false?'':user});
@@ -124,7 +126,9 @@ exports.start=async(browser,options={})=>{
   async end(){
    // Chaque demande porte un entier positif unique. Rust s’en sert pour répondre et arrêter.
    // L’icône de la barre des tâches et la taille du texte n’attendent aucune réponse.
-   const calls=await page.evaluate(()=>natif.calls),numbered=calls.filter(q=>!['SaveStyle','LastView','Decision','Stop','Taskbar','Zoom'].includes(q.action));
+   const calls=await page.evaluate(()=>natif.calls);
+   for(const q of calls)if(q.action==='Mask')assert.deepEqual(q,{action:'Mask'},'Masquage sans cible ni contenu');
+   const numbered=calls.filter(q=>!['SaveStyle','LastView','Decision','Stop','Taskbar','Zoom','Mask'].includes(q.action));
    assert(numbered.every(q=>Number.isInteger(q.rid)&&q.rid>0),'Demande sans numéro');
    assert.equal(new Set(numbered.map(q=>q.rid)).size,numbered.length,'Numéro réutilisé');
    assert.deepEqual(faults,[]);await context.close()

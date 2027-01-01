@@ -6,6 +6,14 @@ Ouvrez **Explorateur AD → Espace local**. Les lectures, campagnes et déclarat
 
 Dans **Écarts**, choisissez les copies de départ et d’arrivée parmi les trois versions conservées. Recherchez un GUID, un nom ou une ancienne valeur. Les résultats se parcourent par pages de 40. Une identité commune affiche les changements champ par champ. La réutilisation d’un compte, d’un DNS ou d’un chemin par un autre GUID déclenche une alerte distincte.
 
+### Filtrer les écarts par responsable
+
+Dans **Configuration → Réglages et transferts → Fonctionnalités**, activez **Garder les responsables dans les copies privées pour comparer les comptes**. Cette option est désactivée au départ. Elle exige les fonctions d’équipe et de copie de l’annuaire. Relisez ensuite les utilisateurs du périmètre et conservez une nouvelle copie.
+
+Dans **Écarts**, choisissez le responsable. Son chemin distingue les homonymes. Une personne peut apparaître si elle dépendait de ce responsable dans la première ou la seconde copie. Le filtre sur l’unité et celui sur le responsable doivent correspondre du même côté. Les totaux continuent de décrire toute la comparaison.
+
+**Responsable inconnu** peut signaler une copie antérieure à l’activation, un renseignement absent ou un accès limité. Un changement de responsable est signalé uniquement si les deux valeurs sont connues. Désactiver l’option coupe la collecte et masque les valeurs existantes. La purge de l’index retire les copies de l’espace actif et crée d’abord une sauvegarde de protection hors rotation automatique. Le recensement en cours et les sauvegardes locales peuvent donc encore contenir les responsables. Vérifiez le recensement séparément et consultez **Entretien → Sauvegardes locales** pour examiner les sauvegardes conservées.
+
 Un absent peut résulter des filtres, des droits ou d’un déplacement. Contrôlez le périmètre et les avertissements puis relisez l’identité dans l’explorateur avant de conclure.
 
 ## Vérifier l’historique individuel

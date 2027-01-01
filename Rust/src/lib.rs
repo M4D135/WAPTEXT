@@ -285,7 +285,7 @@ fn route(raw: &str) -> Route {
             | "tracking" | "tasks" | "reports" | "equipment" | "agentUsers" | "server"
             | "software" | "updates" | "notes" | "warranties" | "wakeInfo" | "extended" | "fleetRead" | "fleetSoftware"
             | "fleetUpdates" | "fleetUpdate" | "fleetAudit" | "depot" | "packageCard" | "fleetErrors"
-            | "fleetCauses" => (),
+            | "fleetCauses" | "serverCard" | "myRights" | "roles" => (),
             "report" => {
                 let arg = string(&v["arg"]);
                 if arg.is_empty()
@@ -323,7 +323,7 @@ fn route(raw: &str) -> Route {
         | "CopyLaps" | "Fleet" | "Names" | "Network" | "Ping" | "Service" | "StartService"
         | "RestartService" | "Cache" | "Journaux" | "OpenLogs" | "OpenCache" | "Share" | "Laps"
         | "FindOU" | "Move" | "FindName" | "Rename" | "Restart" | "Diagnostic" | "Decision"
-        | "ResetLaps" | "BitLocker" | "BitLockerKey" | "CopyBitLocker" | "DirectoryCard" | "DirectoryAccount" | "KeptFleet" | "Summaries" | "LastView" | "Link" | "Studio"
+        | "ResetLaps" | "Detacher" | "BitLocker" | "BitLockerKey" | "CopyBitLocker" | "DirectoryCard" | "DirectoryAccount" | "KeptFleet" | "Summaries" | "LastView" | "Link" | "Studio"
         | "ReadOnly" | "Mask" | "Services" | "ChangeService"
         | "Sessions" | "SessionMessage" | "CloseSession" | "PlanRestart" | "CancelRestart"
         | "Trust" | "Admins" | "Policies" | "RefreshPolicies" | "Crashes" | "LastStart"
@@ -389,17 +389,20 @@ fn app() -> Result<(), String> {
     }
     let (to_view, from_engine) = mpsc::channel::<String>();
     if args.test {
-        return window::run(root, window::Mode::Verification, |_| {}, from_engine);
+        return window::run(root, window::Mode::Verification, None, |_| {}, from_engine);
     }
     let (tx, rx) = mpsc::channel::<Evenement>();
     let home = root.to_path_buf();
     let arrets = Arc::new(Arrets::default());
     let (registre, retour) = (arrets.clone(), tx.clone());
+    let seconde = controller::seconde::Lien::default();
+    let partage = seconde.clone();
     controller::garder_les_paniques();
     let writer = thread::Builder::new()
         .name(controller::FIL.into())
         .spawn(move || {
-            let console = controller::Controller::new(&home, args);
+            let mut console = controller::Controller::new(&home, args);
+            console.seconde = partage;
             Moteur::new(console, registre, to_view, retour).tourner(&rx)
         })
         .map_err(|_| "Démarrage du contrôleur Windows impossible.")?;
@@ -408,6 +411,7 @@ fn app() -> Result<(), String> {
     let result = window::run(
         root,
         window::Mode::Console,
+        Some(&seconde),
         move |s| {
             // Le contrôleur est prévenu, pour répondre si la demande attendait.
             let suite = if stops(&s, &registre) {
@@ -432,7 +436,7 @@ fn app() -> Result<(), String> {
     // Une page neuve ne reçoit ni les réponses ni le canal de la console.
     if let Some(options) = exercice {
         let (vue, messages) = mpsc::channel();
-        window::run(root, window::Mode::Demonstration, options.pont(vue), messages)?;
+        window::run(root, window::Mode::Demonstration, None, options.pont(vue), messages)?;
     }
     Ok(())
 }

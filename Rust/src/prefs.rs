@@ -625,9 +625,9 @@ fn merge(mut previous: Vec<Value>, requested: Vec<Value>, (server, user): (&str,
     Ok(json!({"pins":previous}))
 }
 
-/// Fonctions livrées éteintes : elles effacent quelque chose hors de cette fenêtre.
+/// Fonctions livrées éteintes, dont la vue sur un deuxième écran.
 /// Le technicien les allume lui-même. `features.js` porte la même liste.
-pub(crate) const OPTIONAL: [&str; 3] = ["cachePurge", "removeHost", "cancelTask"];
+pub(crate) const OPTIONAL: [&str; 5] = ["cachePurge", "removeHost", "cancelTask", "secondWindow", "adCopyManagers"];
 /// Fonctions coupées : celles que le technicien a éteintes, et celles livrées éteintes
 /// qu’il n’a pas allumées.
 pub(crate) fn switched_off(style: &Value) -> Value {
@@ -676,7 +676,7 @@ pub(crate) const PARENTS: &[(&str, &[&str])] = &[
     ("slides", &["slidePages"]),
     ("adSelection", &["adSeries", "adPaste"]),
     ("nestedGroups", &["groupAlign", "accountDeparture"]),
-    ("adTeam", &["accountDeparture"]),
+    ("adTeam", &["accountDeparture", "adCopyManagers"]),
     ("adRetire", &["leafDelete"]),
     ("adHealth", &["adHealthLive"]),
     ("records", &["adReview", "adUndo"]),
@@ -686,10 +686,11 @@ pub(crate) const PARENTS: &[(&str, &[&str])] = &[
     ("adDesk", &["adIndex", "adCensus", "adMigration", "adShare", "adCollect", "adAssignments", "adTicket", "adProcedures", "adLibrary", "adSupervision", "adProbes", "adMaintenance", "adDefault"]),
     ("adTicket", &["adSelectionSummary"]),
     ("adProbes", &["adSelectionSummary"]),
-    ("adIndex", &["adCensus", "adMigration"]),
+    ("adIndex", &["adCensus", "adMigration", "adCopyManagers"]),
     ("adLibrary", &["adShare"]),
     ("ldapSearch", &["adLibrary", "adSupervision"]),
-    ("acl", &["aclWrite"]),
+    ("Serveur", &["serverCards"]),
+    ("acl", &["aclWrite", "waptRoles"]),
     ("Depot", &["build", "upload"]),
     ("Compte", &["profiles"]),
     ("Pack", &["masterCompare", "masterCopies"]),
@@ -1007,7 +1008,7 @@ fn une_fonction_qui_efface_reste_eteinte_tant_qu_elle_n_est_pas_allumee() {
     for style in [json!(null), json!({}), json!({"disabled":[]}), json!({"enabled":"removeHost"}), json!({"enabled":[]}), json!({"enabled":["RemoveHost", "autre"]})] {
         assert_eq!(off(style.clone()), OPTIONAL, "{style}");
     }
-    assert_eq!(off(json!({"disabled":["Ping"],"enabled":["cachePurge"]})), ["Ping", "removeHost", "cancelTask"]);
+    assert_eq!(off(json!({"disabled":["Ping"],"enabled":["cachePurge"]})), ["Ping", "removeHost", "cancelTask", "secondWindow", "adCopyManagers"]);
     assert!(off(json!({"enabled":OPTIONAL})).is_empty());
     // Éteindre l’emporte sur allumer.
     assert_eq!(off(json!({"disabled":["removeHost"],"enabled":OPTIONAL})), ["removeHost"]);

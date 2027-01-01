@@ -80,7 +80,8 @@ fn right(code: &str) -> Option<&'static str> {
         "wads_host_deploy" => "Déploiement de machines WADS",
         "wads_view" => "Consultation WADS",
         "edit_repo" | "edit_repo_rules" => "Modification des dépôts secondaires",
-        "accounts_manage" => "Gestion de comptes",
+        "accounts_manage" | "manage_accounts" => "Gestion de comptes",
+        "edit_audit_package" => "Modification des paquets d’audit",
         "add_asset" => "Ajout de ressources",
         _ => return None,
     })
@@ -95,7 +96,7 @@ fn assessment(code: &str, profile: &str, wildcard: bool) -> (&'static str, &'sta
         "run_report" | "run_reports" => ("review", "Confirmer le besoin de consulter les résultats des rapports."),
         "edit_report" | "edit_reports" => ("high", "Séparer la création des requêtes de leur exécution. Pour lire des rapports existants, vérifier le seul droit d’exécution."),
         "unregister_host" | "unregister_hosts" => ("high", "Vérifier la justification des retraits de machines et limiter ce droit au parc concerné."),
-        "accounts_manage" => ("high","Contrôler la délégation et les comptes placés sous la responsabilité de ce gestionnaire."),
+        "accounts_manage" | "manage_accounts" => ("high","Contrôler la délégation et les comptes placés sous la responsabilité de ce gestionnaire."),
         "wads_admin" => ("high","Distinguer la gestion des images et le droit de déploiement sur les postes."),
         "wads_host_deploy" => ("high","Confirmer les postes autorisés pour le déploiement de systèmes et la procédure de validation."),
         "wads_view" | "view_audit_data" => ("review","Vérifier si la consultation de ces données fait partie des missions du compte."),
@@ -292,7 +293,7 @@ pub fn audit(login: &Value, profile: &str) -> Value {
             "Lecture partielle. Des entrées vides ou de format inconnu ont été ignorées. ",
         );
     }
-    warning.push_str("Instantané de connexion. WAPT décide de chaque accès selon les restrictions et les certificats applicables.");
+    warning.push_str("Droits déclarés par WAPT, avec leur date. WAPT décide de chaque accès selon les restrictions et les certificats applicables.");
     review.finish("Session WAPT", profile, &summary, &warning)
 }
 
@@ -365,6 +366,74 @@ fn flag(value: &str) -> Option<bool> {
     } else {
         None
     }
+}
+
+/// Cinq gestes de la console et les droits qui les permettent. Un seul suffit.
+const GESTURES: [(&str, &str, &[&str]); 5] = [
+    ("view", "Consulter le parc", &["view"]),
+    ("act", "Agir sur un poste ou installer un paquet", &["trigger_host_action"]),
+    ("upgrade", "Lancer les mises à jour en attente", &["trigger_host_upgrade", "trigger_host_action"]),
+    ("accounts", "Gérer les droits des comptes", &["manage_accounts"]),
+    ("images", "Préparer un déploiement d’image", &["wads_host_deploy", "wads_admin"]),
+];
+/// Droits de WAPT 2.6.1 et 2.7 cités par le répertoire des opérations de la page.
+const DECLARED: &[&str] = &[
+    "admin", "view", "register_host", "unregister_host", "trigger_host_action", "trigger_host_upgrade",
+    "assign_package", "edit_host_package", "edit_base_package", "edit_group_package", "edit_unit_package",
+    "edit_profile_package", "edit_wsus_package", "edit_selfservice_package", "edit_audit_package",
+    "edit_repo_rules", "run_report", "edit_report", "update_audit_data", "wads_view", "wads_host_deploy",
+    "wads_admin", "add_asset", "manage_accounts",
+];
+/// Nom français d’un droit connu. Un code inconnu n’est jamais répété.
+pub(crate) fn title(code: &str) -> Option<&'static str> {
+    right(code)
+}
+/// Une réponse donne-t-elle au moins un droit lisible ?
+pub(crate) fn readable(acls: &Value) -> bool {
+    !audit(&json!({"user_acls":acls}), "audit")["rows"].as_array().is_none_or(Vec::is_empty)
+}
+/// Ce que le compte peut faire d’après les droits déclarés à la connexion. WAPT garde la
+/// décision à chaque demande. Une réponse illisible ou contradictoire reste inconnue.
+pub fn able(login: &Value, at: &str) -> Value {
+    let known = !audit(login, "audit")["rows"].as_array().is_none_or(Vec::is_empty);
+    let found = ["/user_acls", "/result/user_acls", "/auth_result/user_acls", "/result/auth_result/user_acls"]
+        .iter()
+        .find_map(|p| login.pointer(p))
+        .and_then(Value::as_object)
+        .filter(|_| known);
+    // 2 : partout, 1 : sur une partie du parc, 0 : non accordé.
+    let level = |code: &str| {
+        let Some(map) = found else { return 0 };
+        let direct = match map.get(code) {
+            Some(Value::Bool(true)) => 2,
+            Some(Value::Array(l)) if l.iter().any(|v| v.as_str().is_some_and(|s| !s.trim().is_empty())) => 1,
+            _ => 0,
+        };
+        // Forme historique : périmètre, puis liste de droits.
+        let listed = map.iter().filter(|(id, _)| right(id).is_none() && scope_label(id).is_some());
+        listed
+            .filter(|(_, v)| {
+                v.as_array().is_some_and(|l| {
+                    let same = |s: &str| s.to_ascii_lowercase().replace(' ', "_") == code;
+                    l.iter().any(|v| v.as_str().is_some_and(same))
+                })
+            })
+            .map(|(id, _)| if id == "*" { 2 } else { 1 })
+            .fold(direct, i32::max)
+    };
+    let word = |best: i32| match best {
+        _ if found.is_none() => "unknown",
+        2 => "yes",
+        1 => "scope",
+        _ => "no",
+    };
+    let rows = GESTURES.map(|(key, title, rights)| {
+        let best = rights.iter().copied().chain(["admin"]).map(level).max().unwrap_or(0);
+        json!({"key":key,"title":title,"state":word(best),"needs":rights})
+    });
+    // Chaque droit tel que déclaré : l’administration, qui les vaut tous, reste une ligne à part.
+    let rights = DECLARED.iter().map(|code| json!({"code":code,"title":right(code),"state":word(level(code))}));
+    json!({"at":at,"rows":rows,"rights":rights.collect::<Vec<_>>()})
 }
 
 /// Lecture de waptserver.ini côté natif. Aucun chemin, groupe, identifiant,
@@ -623,5 +692,39 @@ mod tests {
             let err = review_ini(&format!("{bad}\nwapt_password={SECRET}")).unwrap_err();
             assert!(!err.contains(SECRET));
         }
+    }
+
+    #[test]
+    fn able_reads_both_forms_and_never_guesses() {
+        let states = |v: Value| {
+            let rows = able(&v, "2026-12-30T18:24:00Z")["rows"].clone();
+            rows.as_array().unwrap().iter().map(|r| r["state"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+        };
+        assert_eq!(states(json!({"user_acls":{"admin":true}})), ["yes"; 5]);
+        assert_eq!(
+            states(json!({"user_acls":{"admin":false,"view":true,"trigger_host_action":[SECRET],"wads_view":true}})),
+            ["yes", "scope", "scope", "no", "no"]
+        );
+        assert_eq!(states(json!({"user_acls":{"*":["view"],"0123456789012345678901234567890123456789":["trigger_host_upgrade"]}})),
+            ["yes", "no", "scope", "no", "no"]);
+        assert_eq!(states(json!({"user_acls":{"view":true,"trigger_host_action":[]}})), ["yes", "no", "no", "no", "no"]);
+        // Rien de reçu, liste vide ou réponses contradictoires : aucun refus n’est inventé.
+        for v in [json!(null), json!({"user_acls":{}}), json!({"user_acls":null}),
+            json!({"user_acls":{"admin":true},"result":{"user_acls":{"view":true}}})] {
+            assert_eq!(states(v), ["unknown"; 5]);
+        }
+        assert!(!able(&json!({"user_acls":{"view":[SECRET]}}), "").to_string().contains(SECRET));
+        // Droit par droit, sans l’étendre par l’administration. Chaque code a son nom.
+        let of = |v: Value, code: &str| {
+            let all = able(&v, "")["rights"].as_array().unwrap().clone();
+            assert!(all.len() == DECLARED.len() && all.iter().all(|r| r["title"].is_string()));
+            all.iter().find(|r| r["code"] == code).unwrap()["state"].clone()
+        };
+        let some = json!({"user_acls":{"admin":true,"view":[SECRET],"run_report":false}});
+        assert_eq!(["admin", "view", "run_report", "add_asset"].map(|c| of(some.clone(), c)), ["yes", "scope", "no", "no"]);
+        assert_eq!(of(json!({"user_acls":{}}), "view"), "unknown");
+        // La délégation de comptes de la 2.7 se lit, même seule.
+        assert_eq!(states(json!({"user_acls":{"manage_accounts":true}})), ["no", "no", "no", "yes", "no"]);
+        assert!(readable(&json!({"view":true})) && !readable(&json!({})) && !readable(&json!({"zzz":true})) && !readable(&json!([])));
     }
 }

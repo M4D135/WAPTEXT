@@ -19,7 +19,7 @@ const CLOSED: &str = "Fermez la console WAPT avant la mise à jour du menu.";
 const MISSING: &str = "Fichier INI introuvable. Ouvrez puis fermez la console WAPT.";
 const MOVED: &str =
     "Le menu a changé depuis la comparaison. Comparez de nouveau avant de le remplacer.";
-pub(crate) const VERSION: &str = "3.5-33";
+pub(crate) const VERSION: &str = "3.5-34";
 static SERIAL: Mutex<()> = Mutex::new(());
 
 fn same_path(value: &Value, p: &Path) -> bool {

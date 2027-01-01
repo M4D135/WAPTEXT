@@ -933,7 +933,7 @@
  const checkAcl=identify(button('Examiner mes droits','shield',()=>readAcl(false),'pa-main'),'acl-review');
  const fileAcl=identify(button('Choisir waptserver.ini…','folder',()=>readAcl(true)),'acl-file');
  const review=box('stack'),aclNotice=message();
- const aclSession=card(heading('user','Droits de la session WAPT',el('small','','Analyse des droits déclarés à la connexion, par périmètre.')),
+ const aclSession=card(heading('user','Droits de la session WAPT',el('small','','Analyse des derniers droits déclarés par WAPT, par périmètre.')),
   box('pa-flow',field('Mission de référence',profile),checkAcl),
   el('p','','Le choix de la mission adapte les recommandations. Aucun droit ni rôle n’est modifié.'));
  aclSession.classList.add('pa-hero');

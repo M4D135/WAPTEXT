@@ -35,6 +35,7 @@ const computers=[c(1),c(2,{enabled:false}),c(3),c(4),c(8,{days:null}),c(9,{enabl
   const text=(await app.innerText()).replace(/\s+/g,' ');
   assert.match(text,/Lecture de l’annuaire · .*il y a 10 min · 6 ordinateurs · Parc WAPT · .* · 7 postes/);
   assert.match((await table()).join(),/PC-2 Joignable Désactivé/);await t.shot('Ecarts-desactives');
+  assert(await app.locator('#adGapsHolder').evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Le constat de cette courte liste doit tenir à 1 366 px');
   await tile('system').click();assert.match((await table()).join(),/PC-3 Windows 10 Pro Windows 11 Professionnel/);
   // Le seuil de silence se choisit et ne change que les fantômes.
   await tile('ghosts').click();assert.equal((await table()).length,1);

@@ -68,7 +68,9 @@
    fleetRead:'Lecture des relevés du parc non terminée',fleetSoftware:'Recherche du logiciel non terminée',
   fleetUpdates:'Lecture des correctifs non terminée',fleetUpdate:'Recherche du correctif non terminée',fleetAudit:'Lecture des audits non terminée',
   depot:'Contrôle du dépôt non terminé',packageCard:'Lecture de la fiche du paquet non terminée',
-  fleetErrors:'Lecture des erreurs non terminée',fleetCauses:'Lecture des causes non terminée'
+  fleetErrors:'Lecture des erreurs non terminée',fleetCauses:'Lecture des causes non terminée',
+  serverCard:'Contrôle du serveur non terminé',
+  myRights:'Droits déclarés non relus',roles:'Lecture des rôles non terminée'
  };
  const saves={
   SaveAccount:'Enregistrement du profil non terminé',SaveViews:'Enregistrement des vues non terminé',SavePins:'Enregistrement des widgets non terminé',

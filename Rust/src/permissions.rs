@@ -3,7 +3,7 @@
 //! Le transport vérifie la session, l'édition et la version avant écriture.
 //! Ni création ni suppression. Une seule entrée modifiée par confirmation.
 use serde_json::{json, Value};
-use std::collections::{hash_map::RandomState, HashSet};
+use std::collections::{hash_map::RandomState, BTreeMap, HashSet};
 use std::hash::BuildHasher;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -37,6 +37,12 @@ const RIGHTS: &[(&str, &str)] = &[
     ("wads_admin", "Administrer WADS"),
     ("admin", "Administrer WAPT"),
 ];
+/// Droits propres à la 2.7. Affichés, jamais modifiables d’ici.
+const LATER: &[(&str, &str)] = &[
+    ("edit_audit_package", "Modifier les paquets d’audit"),
+    ("add_asset", "Ajouter des équipements"),
+    ("manage_accounts", "Gérer les comptes"),
+];
 const CERT_FIELDS: [&str; 3] = [
     "_waptusers_user_certificate",
     "_waptusers_user_fingerprint",
@@ -57,8 +63,10 @@ struct Preview {
     created: Instant,
 }
 
+/// `username` en 2.6.1. `name` en 2.7, reconnue à son champ `is_role`.
 fn account_name(row: &Value) -> &str {
-    row["username"].as_str().unwrap_or("")
+    let later = row.get("is_role").and(row["name"].as_str());
+    row["username"].as_str().or(later).unwrap_or("")
 }
 fn local_part(name: &str) -> String {
     name.rsplit('\\')
@@ -161,19 +169,25 @@ fn otp(row: &Value) -> bool {
 
 fn describe(rows: &[Value], owner: &str) -> Value {
     let roles = has_roles(rows);
+    let rights = RIGHTS.iter().chain(LATER.iter().filter(|_| roles)).collect::<Vec<_>>();
+    // Un rôle n’est pas un compte : il a sa propre liste.
     let list = rows
         .iter()
+        .filter(|r| r["is_role"] != true)
         .map(|r| {
-            let mut rights = json!({});
+            let mut states = json!({});
+            let certificate = ["_waptusers_user_certificate", "user_certificate"]
+                .iter()
+                .any(|k| r[k].as_str().is_some_and(|s| !s.is_empty()));
             let mut scopes = json!({});
             let mut hidden = 0;
             if let Some(fields) = r["acls"].as_object() {
                 for (key, value) in fields {
-                    if !RIGHTS.iter().any(|&(code, _)| code == key) {
+                    if !rights.iter().any(|(code, _)| code == key) {
                         hidden += 1;
                         continue;
                     }
-                    rights[key] = json!(state(Some(value)));
+                    states[key] = json!(state(Some(value)));
                     if let Some(items) = value.as_array() {
                         scopes[key] = json!(items.len())
                     }
@@ -188,12 +202,97 @@ fn describe(rows: &[Value], owner: &str) -> Value {
                 })
                 .unwrap_or("");
             json!({"id":r["id"],"name":account_name(r),"locked":protection(r,owner,roles),
-            "certificate":r["_waptusers_user_certificate"].as_str().is_some_and(|s|!s.is_empty()),
+            "certificate":certificate,
             "local":r["_is_local_user"]==true,"otp":otp(r),"expires":expires,
-            "rights":rights,"scopes":scopes,"hidden":hidden})
+            "rights":states,"scopes":scopes,"hidden":hidden})
         })
         .collect::<Vec<_>>();
-    json!({"accounts":list,"rights":RIGHTS,"roles":roles})
+    json!({"accounts":list,"rights":rights,"roles":roles})
+}
+
+/// Rôles déclarés par une 2.7, en lecture seule. Une ligne par rôle défini, puis les noms portés
+/// par un compte ou reçus à la connexion sans rôle correspondant.
+pub(crate) fn roles(rows: &[Value], mine: &Value, now: i64) -> Value {
+    // La 2.6.1 ne connaît pas ce champ.
+    if !rows.is_empty() && rows.iter().all(|r| r.get("is_role").is_none()) {
+        return json!({"state":"old","rows":[]});
+    }
+    let safe = |s: &str| !s.is_empty() && s.chars().count() <= 200 && !s.chars().any(char::is_control);
+    let names = |v: &Value| {
+        let list = v.as_array().into_iter().flatten().filter_map(Value::as_str);
+        list.filter(|s| safe(s)).map(str::to_owned).collect::<HashSet<_>>()
+    };
+    let received = names(mine);
+    let mut carried = BTreeMap::new();
+    for name in rows.iter().filter(|r| r["is_role"] != true).flat_map(|r| names(&r["roles"])) {
+        *carried.entry(name).or_insert(0) += 1
+    }
+    let mut unnamed = 0;
+    let mut list = vec![];
+    for r in rows.iter().filter(|r| r["is_role"] == true) {
+        let name = account_name(r);
+        if !safe(name) {
+            unnamed += 1;
+            continue;
+        }
+        let (mut notes, mut hidden) = (vec![], 0);
+        let rights = match r.get("acls") {
+            Some(Value::Object(fields)) => {
+                let mut rights = vec![];
+                for (key, value) in fields {
+                    match (crate::acl::title(key), state(Some(value))) {
+                        (_, "deny" | "unset") => (),
+                        (_, "scope") if value == &json!([]) => (),
+                        // `get_user_acls` retire ce droit de tout rôle avant de l’appliquer.
+                        (_, "allow" | "scope") if key == "admin" => notes
+                            .push("Il porte le droit d’administration, que WAPT 2.7 ne transmet pas par un rôle.".to_owned()),
+                        (Some(title), "allow") => rights.push(json!({"title":title,"scope":null})),
+                        (Some(title), "scope") => rights.push(json!({"title":title,"scope":value.as_array().map(Vec::len)})),
+                        _ => hidden += 1,
+                    }
+                }
+                json!(rights)
+            }
+            // Aucun droit enregistré. Un champ absent ou d’une autre forme reste inconnu.
+            Some(Value::Null) => json!([]),
+            _ => Value::Null,
+        };
+        if hidden > 0 {
+            notes.push(format!("Droits que cette console ne reconnaît pas : {hidden}."))
+        }
+        let end = r["expiration_date"].as_str().filter(|s| !s.is_empty());
+        let until = end.and_then(crate::queries::moment);
+        let level = match (r.get("expiration_date"), until) {
+            (_, Some(end)) if end <= now => "expired",
+            (_, Some(_)) => "defined",
+            (Some(Value::Null), _) => "defined",
+            (Some(Value::String(s)), _) if s.is_empty() => "defined",
+            _ => "unknown",
+        };
+        if level == "expired" {
+            notes.push("Il a expiré : WAPT ne l’applique plus.".into())
+        }
+        let accounts = carried.remove(name).unwrap_or(0);
+        if accounts == 0 {
+            notes.push("Aucun compte lu ne le porte directement. Un groupe d’annuaire peut le donner.".into())
+        }
+        list.push(json!({"name":name,"level":level,"until":until.and(end),"rights":rights,"accounts":accounts,
+            "mine":mine.is_array().then(|| received.contains(name)),"notes":notes}))
+    }
+    let known = list.iter().filter_map(|r| r["name"].as_str().map(str::to_owned)).collect::<HashSet<_>>();
+    for name in received.iter().filter(|n| !known.contains(*n)) {
+        carried.entry(name.clone()).or_insert(0);
+    }
+    for (name, accounts) in carried {
+        let note = if accounts > 0 {
+            "Un compte porte ce rôle, mais le serveur ne le définit pas."
+        } else {
+            "Reçu à la connexion. Ce peut être un simple groupe d’annuaire."
+        };
+        list.push(json!({"name":name,"level":"undefined","until":null,"rights":null,"accounts":accounts,
+            "mine":mine.is_array().then(|| received.contains(&name)),"notes":[note]}))
+    }
+    json!({"state":"ok","rows":list,"unnamed":unnamed})
 }
 
 // L'horodatage de connexion évolue sans changement de droits. Tous les
@@ -209,18 +308,56 @@ fn snapshot(mut r: Value, after: bool) -> Value {
     }
     r
 }
+/// Compte nominatif qui peut ouvrir une session. La 2.7 nomme autrement les comptes et y ajoute les rôles.
+fn nominative(r: &Value) -> bool {
+    let name = r["username"].as_str().or(r["name"].as_str()).unwrap_or("");
+    !name.is_empty()
+        && !name.contains(['*', '?'])
+        && if r["username"].is_string() {
+            positive(&r["_waptusers_id"]).is_some() && r["_waptusers_name"] == name
+        } else {
+            r["is_role"] == false
+        }
+}
+/// Administrateurs nominatifs sans date d’expiration, en dehors du compte modifié.
+fn others(rows: &[Value], target: &Value) -> usize {
+    let lasting = |r: &&Value| {
+        r["id"] != target["id"]
+            && r["acls"]["admin"] == true
+            && r.get("expiration_date").is_some_and(Value::is_null)
+            && nominative(r)
+    };
+    rows.iter().filter(lasting).count()
+}
+/// Comptes qui portent directement l’administration, pour la page Serveur.
+pub(crate) fn admins(rows: &[Value], now: i64) -> Value {
+    let (mut list, mut generic, mut roles) = (vec![], 0, 0);
+    for r in rows.iter().filter(|r| r["acls"]["admin"] == true) {
+        if r["is_role"] == true {
+            roles += 1;
+            continue;
+        }
+        if !nominative(r) {
+            generic += 1;
+            continue;
+        }
+        let name = r["username"].as_str().or(r["name"].as_str()).unwrap_or("");
+        let end = r["expiration_date"].as_str().and_then(crate::queries::moment);
+        let level = match (r.get("expiration_date"), end) {
+            (Some(Value::Null), _) => "lasting",
+            (_, Some(end)) if end <= now => "expired",
+            (_, Some(_)) => "dated",
+            _ => "unknown",
+        };
+        list.push(json!({"name":name,"until":end.map(|_| r["expiration_date"].clone()),"level":level}))
+    }
+    let count = |level: &str| list.iter().filter(|r| r["level"] == level).count();
+    // WAPT 2.7 retire l’administration d’un rôle avant de l’appliquer à un compte (`get_user_acls`).
+    json!({"lasting":count("lasting"),"dated":count("dated"),"expired":count("expired"),"unknown":count("unknown"),
+        "generic":generic,"roles":roles,"rows":list})
+}
 fn validate_admin(rows: &[Value], target: &Value, next: &Value) -> Result<(), String> {
-    if target["acls"]["admin"] == true
-        && next["admin"] != true
-        && !rows.iter().any(|r| {
-            r["id"] != target["id"]
-                && r["acls"]["admin"] == true
-                && r["expiration_date"].is_null()
-                && !account_name(r).contains(['*', '?'])
-                && positive(&r["_waptusers_id"]).is_some()
-                && r["_waptusers_name"] == account_name(r)
-        })
-    {
+    if target["acls"]["admin"] == true && next["admin"] != true && others(rows, target) == 0 {
         return Err(
             "Conservez au moins un autre administrateur nominatif sans date d’expiration.".into(),
         );
@@ -340,7 +477,8 @@ impl Permissions {
                 }
                 validate_admin(&self.accounts, row, &next)?;
                 let token = format!("{:x}", RandomState::new().hash_one(id));
-                let mut response = json!({"name":account_name(row),"token":token,"diff":diff});
+                let mut response = json!({"name":account_name(row),"token":token,"diff":diff,
+                    "admins":others(&self.accounts, row)});
                 let created = Instant::now();
                 crate::effects::rights()
                     .join(&mut response, CONFIRM.saturating_sub(created.elapsed()));
@@ -425,7 +563,7 @@ mod tests {
     fn row(id: u64, name: &str) -> Value {
         json!({"id":id,"username":name,"_waptusers_name":name,"_waptusers_id":id+10,
           "acls":{"admin":false,"view":true,"edit_base_package":[PRIVATE],"future_right":PRIVATE},
-          "signature":null,"created_on":"2025-03-02 12:22:00","created_by":"admin",
+          "signature":null,"expiration_date":null,"created_on":"2025-03-02 12:22:00","created_by":"admin",
           "_waptusers_user_fingerprint":PRIVATE,"_waptusers_user_fingerprint_sha1":PRIVATE,
           "_waptusers_user_certificate":PRIVATE,"_has_otp":false,"_waptusers_description":PRIVATE})
     }
@@ -455,6 +593,63 @@ mod tests {
         assert!(r["effects"][0].is_string() && r["untouched"][0].is_string());
         assert!(matches!(r["expires"].as_u64(), Some(170..=180)), "{}", r["expires"]);
         json!({"op":"PermissionsApply","token":r["token"],"answer":"alice","changes":{"admin":true},"username":"intrus"})
+    }
+    #[test]
+    fn later_accounts_read_without_ever_being_editable() {
+        let list = json!([
+            {"id":1,"name":"alice","is_role":false,"roles":["equipe"],"acls":{"view":true,"manage_accounts":true,"zzz":PRIVATE},
+             "expiration_date":null,"user_certificate":PRIVATE,"_has_otp":true,"_is_local_user":true},
+            {"id":2,"name":"equipe","is_role":true,"acls":{"view":true},"expiration_date":null}]);
+        let mut p = Permissions::default();
+        let seen = p.run(&json!({"op":"PermissionsList"}), OWNER, |_, _| Ok(list.clone())).unwrap();
+        assert!(!seen.to_string().contains(PRIVATE));
+        // Le rôle a sa propre liste. Le droit de la 2.7 porte un nom.
+        let accounts = seen["accounts"].as_array().unwrap();
+        assert_eq!((accounts.len(), &accounts[0]["name"], &accounts[0]["hidden"]), (1, &json!("alice"), &json!(1)));
+        assert_eq!((&accounts[0]["rights"]["manage_accounts"], &accounts[0]["certificate"]), (&json!("allow"), &json!(true)));
+        assert!(accounts[0]["locked"].as_str().unwrap().contains("rôles"));
+        assert!(seen["rights"].as_array().unwrap().iter().any(|r| r[0] == "manage_accounts"));
+        for id in [1, 2] {
+            let ask = json!({"op":"PermissionsPreview","id":id,"changes":{"view":false}});
+            assert!(p.run(&ask, OWNER, |_, _| panic!()).is_err());
+        }
+        // Une ligne sans `username` ni `is_role` n’est d’aucune version connue.
+        let odd = p.run(&json!({"op":"PermissionsList"}), OWNER, |_, _| Ok(json!([{"id":1,"name":"alice","acls":{}}])));
+        assert!(odd.is_err());
+        // La 2.6.1 garde sa liste de droits.
+        let old = Permissions::default().run(&json!({"op":"PermissionsList"}), OWNER, |_, _| Ok(json!([row(1, "alice")]))).unwrap();
+        assert_eq!(old["rights"], json!(RIGHTS));
+    }
+    #[test]
+    fn roles_are_named_counted_and_never_guessed() {
+        let now = crate::queries::moment("2026-12-31T12:00:00Z").unwrap();
+        let rows = json!([
+            {"id":1,"name":"alice","is_role":false,"roles":["equipe","fantome","equipe"],"acls":null},
+            {"id":2,"name":"bruno","is_role":null,"roles":["equipe"],"acls":null},
+            {"id":3,"name":"equipe","is_role":true,"acls":{"admin":true,"view":true,"run_report":false,"wads_view":[],"trigger_host_action":[PRIVATE,PRIVATE],"zzz":true},"expiration_date":null},
+            {"id":4,"name":"ancien","is_role":true,"acls":null,"expiration_date":"2026-12-01T00:00:00"},
+            {"id":5,"name":"muet","is_role":true,"expiration_date":"bientôt"},
+            {"id":6,"name":"a\u{1}b","is_role":true,"acls":{}}]);
+        let rows = rows.as_array().unwrap();
+        let seen = roles(rows, &json!(["equipe", "groupe@demo"]), now);
+        assert!(!seen.to_string().contains(PRIVATE) && !seen.to_string().contains("zzz"), "{seen}");
+        assert_eq!((&seen["state"], &seen["unnamed"]), (&json!("ok"), &json!(1)));
+        let of = |name: &str| seen["rows"].as_array().unwrap().iter().find(|r| r["name"] == name).unwrap().clone();
+        assert_eq!(seen["rows"].as_array().unwrap().len(), 5);
+        let team = of("equipe");
+        assert_eq!((&team["level"], &team["accounts"], &team["mine"]), (&json!("defined"), &json!(2), &json!(true)));
+        // L’administration n’est pas un droit transmis. Un refus et une liste vide n’en sont pas non plus.
+        assert_eq!(team["rights"], json!([{"title":"Actions distantes sur les postes","scope":2},{"title":"Consultation du parc","scope":null}]));
+        assert!(team["notes"].to_string().contains("ne transmet pas") && team["notes"].to_string().contains("reconnaît pas : 1"));
+        assert_eq!((&of("ancien")["level"], &of("ancien")["rights"]), (&json!("expired"), &json!([])));
+        assert!(of("ancien")["notes"].to_string().contains("ne l’applique plus"));
+        // Droits absents et échéance illisible : inconnus, ni vides ni valides.
+        assert_eq!((&of("muet")["level"], &of("muet")["rights"], &of("muet")["mine"]), (&json!("unknown"), &Value::Null, &json!(false)));
+        assert_eq!((&of("fantome")["level"], &of("fantome")["accounts"]), (&json!("undefined"), &json!(1)));
+        assert!(of("groupe@demo")["notes"].to_string().contains("groupe d’annuaire"));
+        // Rôles de la session non communiqués : inconnu, pas « non ».
+        assert_eq!(roles(rows, &Value::Null, now)["rows"][0]["mine"], Value::Null);
+        assert_eq!(roles(&[row(1, "alice")], &json!([]), now), json!({"state":"old","rows":[]}));
     }
     #[test]
     fn protected_accounts_and_signed_acl() {
@@ -495,6 +690,16 @@ mod tests {
         }
         let mut b = row(2, "bob");
         b["acls"]["admin"] = json!(true);
+        assert_eq!(preview(&mut init(&json!([r, b])), json!({"view":false})).unwrap()["admins"], 1);
+        // Un seul remplaçant qui expire, générique, sans compte ou sans échéance connue ne suffit pas.
+        for (key, value) in [("expiration_date", json!("2030-01-01")), ("username", json!("*")), ("_waptusers_id", Value::Null)] {
+            let mut weak = b.clone();
+            weak[key] = value;
+            assert!(preview(&mut init(&json!([r, weak])), json!({"admin":false})).is_err(), "{key}");
+        }
+        let mut silent = b.clone();
+        silent.as_object_mut().unwrap().remove("expiration_date");
+        assert!(preview(&mut init(&json!([r, silent])), json!({"admin":false})).is_err());
         let mut p = init(&json!([r, b]));
         let request = approval(&mut p, json!({"admin":false}));
         assert!(p

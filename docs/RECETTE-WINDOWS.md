@@ -729,3 +729,14 @@ Sur macOS arm64, le [banc des vues](../Tests/bench-vues.js) a exécuté vingt cy
 ## Limites
 
 Les tests utilisent des postes fictifs. Aucun accès au parc ni déploiement. La signature WAPT, la lecture de la file et des journaux sur un agent réel, le client installé dans un dossier personnalisé, les délégations d’annuaire et les effets d’une campagne restent à vérifier sur un banc adapté. Consulter la [matrice de parité](PARITE.md).
+
+
+## Deuxième fenêtre à qualifier sur le bureau Windows isolé
+
+La recette native reste à faire. La fonction est désactivée au départ. Utiliser uniquement le profil de test et les données fictives du banc.
+
+1. Vérifier l’absence du bouton au premier lancement et après **Tout activé**. Activer **Deuxième fenêtre** puis vérifier les trois boutons sur les pages concernées.
+2. Cocher deux postes fictifs, ouvrir une fiche avec UUID unique et la détacher. Passer à un autre poste dans la console. Contrôler que le tableau Windows conserve la première fiche et que les cases restent cochées.
+3. Modifier la version de l’agent dans le jeu fictif et relire le relevé dans la console. Vérifier la mise à jour de la deuxième fenêtre et l’absence de seconde demande réseau. Faire disparaître la fiche ou dupliquer son UUID. Vérifier la fermeture.
+4. Détacher le parc puis le journal déjà affiché. Vérifier la présence d’une seule fenêtre secondaire et l’absence de bouton d’écriture. Contrôler le clavier, la liste avec le lecteur d’écran, la réduction, le changement de moniteur et les échelles 100 %, 125 % et 150 %.
+5. Contrôler la fermeture lors du masquage, de la déconnexion, d’un changement de compte, de la désactivation de la fonction et de la sortie de WAPTEXT. Après reprise, vérifier qu’aucune fiche ne se rouvre sans demande.

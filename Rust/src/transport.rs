@@ -42,12 +42,14 @@ pub fn task(input: &Value, server: &str, windows_user: &str) -> Result<Value, St
         "depot" => v["uuids"] = input["arg"].clone(),
         "fleetSoftware" => v["name"] = input["arg"].clone(),
         "fleetUpdate" => v["kb"] = input["arg"].clone(),
+        "serverCard" => v["card"] = input["arg"].clone(),
         "fleetAudit" => {
             v["preset"] = input["arg"]["preset"].clone();
             v["uuids"] = input["arg"]["uuids"].clone();
         }
         "fleetErrors" | "fleetCauses" => v["uuids"] = input["arg"]["uuids"].clone(),
-        "probe" | "hosts" | "server" | "catalog" | "reports" | "extended" | "fleetRead" | "fleetUpdates" => (),
+        "probe" | "hosts" | "server" | "catalog" | "reports" | "extended" | "fleetRead" | "fleetUpdates"
+        | "myRights" | "roles" => (),
         _ => return Err("Requête inconnue.".into()),
     }
     Ok(v)

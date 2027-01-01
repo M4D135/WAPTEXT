@@ -6,7 +6,8 @@ const assert=require('node:assert/strict'),{chromium}=require('playwright'),{sta
  const saves=t=>t.page.evaluate(()=>natif.calls.filter(q=>q.action==='SaveStyle').map(q=>q.style));
  const open=async(options={})=>{
   const t=await start(browser,{connect:false,viewport:{width:1366,height:768},...options,style:{disabled:[],origin:{disabled:'profile',thresholds:'default'},...options.style}});
-  await t.page.evaluate(()=>show('Reglages'));await t.answer('Studio',{module:'Reglages',html:'<p>Transferts</p>'});
+  await t.page.evaluate(()=>show('Reglages'));await t.answer('Studio',{module:'Reglages',revision:0,html:'<p>Transferts</p>'});
+  assert.doesNotMatch(await t.status(),/Vue indisponible|relevé modifié/);
   await t.click('#wxFeatures > summary');return t
  };
  const box=(t,key)=>t.page.locator('#wxFeatures [data-feature="'+key+'"]'),preset=(t,name)=>t.page.locator('#wxFeatures').getByRole('button',{name,exact:true}).click();
@@ -30,8 +31,8 @@ const assert=require('node:assert/strict'),{chromium}=require('playwright'),{sta
    for(const key of ['restart','groupAdd','passwordReset','deploy.install','accountHarden','technicalEdit','upload','removeHost'])assert(cut.read.has(key),key);
    for(const key of ['Postes','Annuaire','lockouts','Supervision','services','sessions','readOnly'])assert(!cut.read.has(key),key);
    for(const key of ['Parc','Postes','Terrain','map','services','restart','groupAdd','send','deploy.install','tracking','Accueil','bitlocker','guides','news'])assert(!cut.field.has(key),key);
-   for(const key of ['Supervision','slides','Analyse','wads','imageWrite','campaign','Depot','build','upload','acl','aclWrite','Menu','menuWrite','campaignRule','slideCheck','boardWall'])assert(cut.field.has(key),key);
-   for(const key of ['Supervision','slides','map','analyses','fleetSoftware','Annuaire','Postes','tableExport','summaries','slideCheck','boardWall'])assert(!cut.watch.has(key),key);
+   for(const key of ['Supervision','slides','Analyse','wads','imageWrite','campaign','Depot','build','upload','acl','aclWrite','Menu','menuWrite','campaignRule','slideCheck','boardWall','rightsLink','rightsRead','waptRoles'])assert(cut.field.has(key),key);
+   for(const key of ['Supervision','slides','map','analyses','fleetSoftware','Annuaire','Postes','tableExport','summaries','slideCheck','boardWall','serverCards','rightsRead','waptRoles'])assert(!cut.watch.has(key),key);
    for(const key of ['Toolbox','services','Ping','Reboot','send','deploy.install','remoteDesktop'])assert(cut.watch.has(key),key);
    for(const [k,set] of Object.entries(cut))assert(!set.has('readOnly')&&(k!=='all'||!set.size),k);
    await t.end()
@@ -63,7 +64,7 @@ const assert=require('node:assert/strict'),{chromium}=require('playwright'),{sta
    assert(await t.page.locator('#nav [data-go=Supervision]').isVisible());
    const folds=t.page.locator('#wxFeatures .wx-pending details');assert(await folds.count()>=4);await t.shot('prereglages-terrain');
    await folds.first().locator('summary').focus();await t.page.keyboard.press('Enter');assert(await folds.first().evaluate(n=>n.open),'L’aperçu s’ouvre au clavier');
-   await preset(t,'Annuler');assert.equal((await off(t)).join(),'cachePurge,cancelTask,removeHost','Annuler rend les cases d’avant');
+   await preset(t,'Annuler');assert.equal((await off(t)).join(),'adCopyManagers,cachePurge,cancelTask,removeHost,secondWindow','Annuler rend les cases d’avant');
    await preset(t,'Terrain');await preset(t,'Appliquer');
    for(const id of ['Supervision','wads','Depot','Analyse'])assert(await t.page.locator('#nav [data-go='+id+']').isHidden(),id);
    // Une rubrique repliée du menu cache ses entrées sans les couper.
@@ -71,9 +72,22 @@ const assert=require('node:assert/strict'),{chromium}=require('playwright'),{sta
    assert.equal((await saves(t)).length,1);
    // Un autre préréglage repart de zéro, et le dernier remet tout sauf ce qui est livré éteint.
    await preset(t,'Lecture seule');assert(await box(t,'Supervision').isChecked()&&!await box(t,'restart').isChecked());
-   await preset(t,'Tout activé');assert.deepEqual(await off(t),['cachePurge','cancelTask','removeHost']);
+   await preset(t,'Tout activé');assert.deepEqual(await off(t),['adCopyManagers','cachePurge','cancelTask','removeHost','secondWindow']);
    await box(t,'removeHost').check();await preset(t,'Tout activé');assert(await box(t,'removeHost').isChecked(),'Une case allumée exprès le reste');
    await preset(t,'Appliquer');assert.deepEqual((await saves(t)).at(-1),{disabled:[],enabled:['removeHost']});await t.end()
+  },
+  async responsables(){
+   const t=await open();
+   assert(!await t.page.evaluate(()=>wxFeatures.can('adCopyManagers')));
+   const avant=(await t.calls('Studio')).length;
+   for(const form of [{manager:'inconnu'},{what:'manager'}])
+    assert.equal(await t.page.evaluate(f=>send('Studio',{module:'Annuaire',form:{op:'deskAuditCompare',...f}}),form),false);
+   assert.equal((await t.calls('Studio')).length,avant);
+   await box(t,'adCopyManagers').check();await preset(t,'Appliquer');
+   assert(await t.page.evaluate(()=>wxFeatures.can('adCopyManagers')));
+   await box(t,'adTeam').uncheck();await preset(t,'Appliquer');
+   assert(!await t.page.evaluate(()=>wxFeatures.can('adCopyManagers')));
+   await t.end()
   },
   async copie(){
    const t=await open({style:{disabled:['Toolbox','inconnuePlusTard']}});
