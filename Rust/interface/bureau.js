@@ -123,16 +123,31 @@
  // Le cadre Windows ne possède ni pont ni formulaire propre. Le nœud original
  // change de document et revient à son marqueur, y compris si le cadre se ferme.
  const dehors=new Map();
- const sortable=id=>available()&&can('secondWindow')&&can('tiling')&&safe(id)&&visited.includes(id)&&!dehors.has(id)&&!window.wxDemonstration?.active;
- let controle=0;
+ const sortable=id=>available()&&can('secondWindow')&&can('tiling')&&chosen(id)&&(safe(id)||page===id)&&visited.includes(id)&&!dehors.has(id)&&!window.wxDemonstration?.active;
+ let controle=0,apercu=null;
+ function apercuPrincipal(){
+  const suivant=dehors.has(page)&&safe(page)&&!blocked()?visited.find(k=>safe(k)&&!dehors.has(k)):null;
+  if(apercu&&apercu.id!==suivant){
+   apercu.noeud.inert=apercu.avant;apercu.noeud.hidden=apercu.id!==page;
+   apercu.barre.remove();apercu=null
+  }
+  if(!suivant)return;
+  if(!apercu){
+   const noeud=$(suivant),barre=el('div','dk-retour');
+   barre.append(cmd('Activer '+label(suivant),'',()=>go(suivant)));
+   noeud.before(barre);apercu={id:suivant,noeud,barre,avant:noeud.inert}
+  }
+  apercu.noeud.inert=true;apercu.noeud.hidden=false
+ }
  function activer(id){
-  const f=dehors.get(id);if(!f||!available()||!safe(id))return;
+  const f=dehors.get(id);if(!f||!available()||!chosen(id))return;
   if(id!==page)show(id);
   actualiser();if(page===id&&!f.w.closed)f.w.focus()
  }
  function actualiser(){
+  apercuPrincipal();
   for(const [id,f] of dehors){
-   if(f.w.closed||!safe(id)||!can('secondWindow')||!can('tiling')||window.wxGarde?.masked()){rattacher(id);continue}
+   if(f.w.closed||!chosen(id)||(!safe(id)&&page!==id)||!can('secondWindow')||!can('tiling')||window.wxGarde?.masked()){rattacher(id);continue}
    f.repere.hidden=page!==id;
    const actif=page===id&&!blocked();
    f.noeud.inert=f.inactif||!actif;f.noeud.hidden=false;
@@ -149,7 +164,7 @@
  }
  function rattacher(id,devant){
   const f=dehors.get(id);if(!f)return;
-  dehors.delete(id);wxDocuments.delete(id);
+  dehors.delete(id);wxDocuments.delete(id);apercuPrincipal();
   f.noeud.inert=f.inactif;f.noeud.hidden=id!==page;
   f.repere.replaceWith(f.noeud);
   if(devant!=null&&devant!==id){
@@ -163,11 +178,13 @@
  window.wxRattacher=nom=>{for(const id of dehors.keys())if(nom==='WAPTEXT_'+id)rattacher(id)};
  function sortir(id,x,y){
   close();if(!sortable(id))return;
+  if(!safe(id))rentrer();
   const w=window.open('about:blank','WAPTEXT_'+id,'popup,width=960,height=680'+(x?',left='+(x-100)+',top='+(y-20):''));
   if(!w||w.closed)return notice('Fenêtre indisponible. L’onglet reste ici.','warn');
   try{
    if(w.opener!==window||w.location.href!=='about:blank'||!sortable(id)){w.close();return}
    const d=w.document;
+   window.wxGarde?.suivreFenetre(w);
    d.documentElement.lang='fr';d.title=label(id)+' · WAPTEXT';
    for(const css of document.head.querySelectorAll('style'))d.head.append(css.cloneNode(true));
    d.body.dataset.page=id;d.body.className=document.body.className;
@@ -182,6 +199,7 @@
    const repere=el('div','dk-retour');
    repere.append(cmd('Afficher la fenêtre · '+label(id),'external',()=>activer(id)),cmd('Rattacher ici','copy',()=>rattacher(id)));
    last=null;tiles=[];arrangement='';teardown();
+   if(apercu?.id===id){apercu.noeud.inert=apercu.avant;apercu.barre.remove();apercu=null}
    const noeud=$(id);noeud.before(repere);
    dehors.set(id,{w,d,noeud,repere,inactif:noeud.inert,activer:bouton});
    wxDocuments.set(id,d);contenu.append(noeud);
@@ -205,6 +223,7 @@
    w.addEventListener('keydown',e=>{
     if(e.key==='Escape')annuler();
     if(e.altKey&&e.shiftKey&&e.code==='KeyD'){e.preventDefault();rattacher(id)}
+    if(e.altKey&&e.code==='KeyR'&&available()){e.preventDefault();rentrer()}
    });
    w.addEventListener('pagehide',()=>rattacher(id),{once:true});
    w.addEventListener('focus',()=>{if(page!==id&&available())activer(id)});
@@ -569,8 +588,10 @@
  new ResizeObserver(resizeDesk).observe(tree);
  pcView.watch(what=>{if(what.load||what.clear||what.mask)branches()});
  function visit(){
+  if(!safe(page))rentrer();
+  else for(const id of dehors.keys())if(!safe(id))rattacher(id);
   if(chosen(page))visited=[page,...visited.filter(x=>x!==page&&chosen(x))];
-  draw();queueMicrotask(()=>{paint();actualiser()})
+  apercuPrincipal();draw();queueMicrotask(()=>{paint();actualiser()})
  }
  window.addEventListener('wxPage',visit);
  for(const name of ['wxFeaturesChanged','wxMask','wxClear','wxStale','wxUnmask'])window.addEventListener(name,()=>{

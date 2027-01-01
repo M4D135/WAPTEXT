@@ -379,6 +379,32 @@ fn onglets() {
     assert!(page.controler("machineQuery").is_none());
     fen.ecrire("machineQuery", "PC-ESSAI-1");
     println!("Fenêtre d’inventaire active et filtre modifié");
+    let placer = |index: usize| unsafe {
+        use windows::Win32::Foundation::{LPARAM, RECT, WPARAM};
+        let mut pid = 0;
+        GetWindowThreadProcessId(h2, Some(&mut pid));
+        assert_eq!(pid, app.0.id());
+        let _ = SendMessageW(
+            h2,
+            WM_SYSCOMMAND,
+            Some(WPARAM(0x5800 + index * 16)),
+            Some(LPARAM(0)),
+        );
+        let mut r = RECT::default();
+        GetWindowRect(h2, &mut r).unwrap();
+        assert!(r.right > r.left && r.bottom > r.top);
+        r
+    };
+    let zones = (0..13).map(placer).collect::<Vec<_>>();
+    assert_eq!(zones[0].right, zones[1].left);
+    assert_eq!(zones[2].bottom, zones[3].top);
+    assert_eq!(zones[4].right, zones[5].left);
+    assert_eq!(zones[4].bottom, zones[6].top);
+    assert_eq!(zones[8].right, zones[9].left);
+    assert_eq!(zones[10].right, zones[11].left);
+    assert!(zones[8].right > zones[0].right && zones[0].right > zones[10].right);
+    println!("Treize placements Windows, limites des moitiés, des quarts et des tiers vérifiées");
+
     invoquer(&fen.element("retour"));
     let filtre = page.element("machineQuery");
     unsafe {
@@ -387,6 +413,36 @@ fn onglets() {
         assert_eq!(saisie.CurrentValue().unwrap().to_string(), "PC-ESSAI-1");
     }
     println!("Onglet rattaché, filtre conservé");
+    attendre("fermeture du premier cadre", || unsafe {
+        (!IsWindow(Some(h2)).as_bool()).then_some(())
+    });
+    invoquer(&page.element("deskArrange"));
+    invoquer(&page.element("sortir"));
+    let h3 = app.fenetre(w!("WAPTEXT.Onglet"), w!("WAPTEXT · Inventaire"));
+    let fen = unsafe {
+        Page {
+            racine: ui.ElementFromHandle(h3).unwrap(),
+            tout: ui.CreateTrueCondition().unwrap(),
+        }
+    };
+    fen.element("machineQuery");
+    unsafe {
+        PostMessageW(
+            Some(h3),
+            WM_CLOSE,
+            windows::Win32::Foundation::WPARAM(0),
+            windows::Win32::Foundation::LPARAM(0),
+        )
+        .unwrap();
+    }
+    let filtre = page.element("machineQuery");
+    unsafe {
+        let saisie: IUIAutomationValuePattern =
+            filtre.GetCurrentPatternAs(UIA_ValuePatternId).unwrap();
+        assert_eq!(saisie.CurrentValue().unwrap().to_string(), "PC-ESSAI-1");
+    }
+    println!("Fermeture de la fenêtre détachée et retour du filtre confirmés");
+
     fs::rename(&ini, profil.join("profil-retire.ini")).unwrap();
     let q = json!({"v":1,"op":"call","id":9,"name":"inventory.count","revision":rev,"args":{}});
     writeln!(app.0.stdin.as_mut().unwrap(), "{q}").unwrap();

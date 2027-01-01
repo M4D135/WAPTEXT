@@ -17,7 +17,7 @@ pub(super) const FOCUS: &str = "workspace.focus";
 const DELAI: Duration = Duration::from_secs(4);
 // Seules les pages consultables de l'espace de travail sont proposées.
 // Une page avec des secrets ou un outil de maintenance reste locale.
-pub(crate) const PAGES: &[&str] = &[
+const PAGES: &[&str] = &[
     "Postes",
     "Parc",
     "Supervision",
