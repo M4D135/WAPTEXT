@@ -1,0 +1,101 @@
+name: WAPTEXT · Contrôles macOS et types MSVC
+# Une branche de recette distincte et quatre révisions fixes. Aucune publication.
+on:
+  push:
+    branches:
+      - codex/recette-waptext-31-a-34
+    paths:
+      - .github/workflows/recette-mac.yml
+      - recette-mac/**
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: '1'
+  PYTHONDONTWRITEBYTECODE: '1'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  CARGO_PROFILE_TEST_DEBUG: '0'
+  CARGO_INCREMENTAL: '0'
+
+jobs:
+  types:
+    if: github.repository == 'M4D135/WAPTEXT'
+    runs-on: windows-latest
+    timeout-minutes: 35
+    env:
+      RUSTUP_TOOLCHAIN: 1.90.0-x86_64-pc-windows-msvc
+    steps:
+      - name: Lire les révisions de recette
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Sélectionner les outils MSVC et Rust
+        shell: python
+        run: |
+          import os, subprocess
+          from pathlib import Path
+          vswhere = Path(os.environ["ProgramFiles(x86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe"
+          vs = subprocess.check_output([vswhere, "-latest", "-products", "*", "-requires",
+              "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-property", "installationPath",
+              "-utf8"], encoding="utf-8-sig").strip()
+          dev = Path(vs) / "Common7/Tools/VsDevCmd.bat"
+          if not dev.is_file():
+              raise SystemExit("Outils C++ x64 absents")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
+              print("WX_VS=" + str(dev), file=f)
+          subprocess.run(["rustup", "toolchain", "install", os.environ["RUSTUP_TOOLCHAIN"],
+                          "--profile", "minimal", "--no-self-update"], check=True)
+      - name: Construire Horaires et vérifier les types MSVC sur les quatre sources
+        shell: cmd
+        run: call recette-mac\ag\controle-msvc.cmd
+      - name: Transmettre uniquement le moteur de test et les contrôles de types
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: controle-msvc
+          path: |
+            recette-mac/msvc/Waptext-Horaires.exe
+            recette-mac/msvc/*.json
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+
+  mac:
+    if: always() && !cancelled() && github.repository == 'M4D135/WAPTEXT'
+    needs: types
+    name: Recette complète 3.5-${{ matrix.version }}
+    runs-on: macos-latest
+    timeout-minutes: 85
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        version: ['34', '31', '32', '33']
+    env:
+      RUSTUP_TOOLCHAIN: '1.90.0'
+      JOBS: '2'
+    steps:
+      - name: Lire les révisions de recette
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Récupérer le moteur et les contrôles de cette exécution
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: controle-msvc
+          path: recette-mac/msvc
+      - name: Exécuter tous les contrôles sur le commit candidat
+        shell: bash
+        run: bash recette-mac/ag/controle-mac.sh '${{ matrix.version }}'
+      - name: Conserver le rapport de cette révision
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: recette-mac-3.5-${{ matrix.version }}
+          path: recette-mac/tmp/c${{ matrix.version }}/tout.json
+          retention-days: 7
+          if-no-files-found: error
+          overwrite: true
